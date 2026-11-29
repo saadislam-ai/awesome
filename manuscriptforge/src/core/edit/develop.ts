@@ -1,7 +1,7 @@
 import { AiError, type AiProvider, type ChatMessage, type ChatOptions } from '../ai/provider';
 import { languageName } from '../text/language';
 import { countWords } from '../text/words';
-import { isUsableRevision } from './gates';
+import { isUsableRevision, mixedUpParagraphs } from './gates';
 import { markupToPlain } from './markup';
 import { checkNewText, type NewTextContext } from './newtext';
 import { parseEditReply, type ParsedParagraph } from './parse';
@@ -155,6 +155,11 @@ export async function developChunk(
   const parsed = parseDevelopReply(reply.text, lineBreaks);
   if (!parsed.paragraphs.size && !parsed.cuts.size && !parsed.additions.length && chunk.items.length) {
     throw new AiError('The model did not reply in the expected format.', true);
+  }
+  // When paragraphs come back under the wrong numbers, nothing in the reply can be placed with confidence:
+  // not the rewrites, not the cuts, not the additions. The passage is asked for again, and failing that left alone.
+  if (mixedUpParagraphs(chunk.items, parsed.paragraphs).length) {
+    throw new AiError('The model lost track of which paragraph was which, so its changes to this passage were not used.', true);
   }
   const nonfiction = options.bookType === 'nonfiction';
   const byNumber = new Map(chunk.items.map((item) => [item.n, item]));

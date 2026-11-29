@@ -64,7 +64,9 @@ export function checkNewText(paragraphs: string[], context: NewTextContext): { f
   const knownLower = new Set([...properNouns(context.chapterText)].map((n) => n.toLowerCase()));
   for (const name of context.knownNames) for (const part of name.split(/\s+/)) knownLower.add(part.toLowerCase());
   const chapterLower = context.chapterText.toLowerCase();
-  const invented = [...properNouns(plain)].filter((n) => !knownLower.has(n.toLowerCase()) && !chapterLower.includes(n.toLowerCase()));
+  // "Thorne's" is the name Thorne.
+  const bare = (name: string) => name.replace(/['’]s?$/, '');
+  const invented = [...new Set([...properNouns(plain)].map(bare))].filter((n) => n.length > 1 && !knownLower.has(n.toLowerCase()) && !chapterLower.includes(n.toLowerCase()));
   if (invented.length) {
     flags.push('new-names');
     warnings.push(`New name${invented.length === 1 ? '' : 's'}: ${invented.slice(0, 6).join(', ')}`);

@@ -49,7 +49,7 @@ function AiChip() {
     await openBook(bookId);
     setView('analysis');
   };
-  const { model, jobs, activeAnalysis } = useAi();
+  const { model, jobs, activeAnalysis, activePlan, setReviewTab } = useAi();
   const active = jobs.find((j) => j.status === 'running' || j.status === 'queued');
   const paused = jobs.find((j) => j.status === 'paused');
   return (
@@ -65,7 +65,20 @@ function AiChip() {
       </button>
       {(active || paused) && (
         <button className="ai-chip-job" onClick={() => setView('review')}>
-          {active ? `Editing: ${active.tasksDone} of ${active.tasks} passages` : 'An editing job is on hold'}
+          {active ? `${active.level === 'expand' ? 'Writing' : 'Editing'}: ${active.tasksDone} of ${active.tasks} ${active.level === 'expand' ? 'additions' : 'passages'}` : 'An editing job is on hold'}
+        </button>
+      )}
+      {activePlan && (
+        <button
+          className="ai-chip-job"
+          data-testid="ai-chip-plan"
+          onClick={async () => {
+            await openBook(activePlan.bookId);
+            setReviewTab('plans');
+            setView('review');
+          }}
+        >
+          {activePlan.status === 'paused' ? 'A plan is on hold' : `Planning: ${activePlan.tasksDone + activePlan.tasksFailed} of ${activePlan.tasks} steps`}
         </button>
       )}
       {activeAnalysis && (

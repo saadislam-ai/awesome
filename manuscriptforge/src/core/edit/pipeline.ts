@@ -1,6 +1,6 @@
 import { AiError, isAbort, type AiProvider, type ChatOptions } from '../ai/provider';
 import { applyDecisions, diffText, type ChangeKind, type Decisions, type Hunk } from './diff';
-import { checkRevision, isUsableRevision } from './gates';
+import { checkRevision, isUsableRevision, mixedUpParagraphs } from './gates';
 import { isNoChangeNote, parseEditReply } from './parse';
 import { buildEditMessages, buildRegenerateMessages, replyTokenLimit } from './prompt';
 import type { Chunk, ChunkResult, EditOptions, ParagraphEdit } from './types';
@@ -78,6 +78,8 @@ export async function editChunk(provider: AiProvider, chunk: Chunk, options: Edi
   let missing = 0;
   // A reply cut off by the token limit ends mid-paragraph: its last paragraph cannot be trusted.
   const cutOffId = reply.finishReason === 'length' ? Math.max(...parsed.keys()) : -1;
+  // A paragraph returned under another paragraph's number is not an edit of it.
+  const mixedUp = new Set(mixedUpParagraphs(chunk.items, parsed));
   for (const item of chunk.items) {
     const entry = parsed.get(item.n);
     if (!entry || item.n === cutOffId) {
@@ -85,7 +87,7 @@ export async function editChunk(provider: AiProvider, chunk: Chunk, options: Edi
       continue;
     }
     if (entry.text === item.markup) continue;
-    if (!isUsableRevision(item.markup, entry.text)) {
+    if (mixedUp.has(item.n) || !isUsableRevision(item.markup, entry.text)) {
       discarded++;
       continue;
     }

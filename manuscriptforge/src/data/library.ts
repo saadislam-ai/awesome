@@ -400,6 +400,16 @@ export class Library {
     await this.reorder(rows[0].book_id, order, nowIso());
   }
 
+  /** How many times a marker such as "[VERIFY" occurs in the text of a book, without loading the book. */
+  async countInText(bookId: string, marker: string): Promise<number> {
+    if (!marker) return 0;
+    const rows = await this.db.select<{ n: number }>(
+      'SELECT coalesce(sum((length(plain) - length(replace(plain, ?, \'\'))) / ?), 0) AS n FROM chapters WHERE book_id = ?',
+      [marker, marker.length, bookId],
+    );
+    return Math.round(rows[0]?.n ?? 0);
+  }
+
   /** Puts a chapter straight after another one, or first in the book when `afterId` is null. */
   async placeChapterAfter(id: string, afterId: string | null): Promise<void> {
     const rows = await this.db.select<{ book_id: string }>('SELECT book_id FROM chapters WHERE id = ?', [id]);

@@ -807,7 +807,8 @@ code {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-height: 100%;
+  /* Never taller than the window: the body scrolls and the buttons stay in view. */
+  max-height: calc(100vh - 48px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -3135,4 +3136,268 @@ input[type='checkbox'] {
 .startup {
   flex-direction: column;
   gap: 14px;
+}
+
+/* ----- Plans, new text and the fact check ------------------------------ */
+
+.inline-field {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inline-field input[type='number'] {
+  width: 96px;
+  padding: 3px 6px;
+}
+
+.review-view > .tabs {
+  margin-bottom: 0;
+}
+
+.review-body[hidden] {
+  display: none;
+}
+
+.review-view > .review-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 28px 40px;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.review-view > .review-scroll > * {
+  width: 100%;
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+/* Suggestions that add or remove whole paragraphs. */
+
+.whole-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--ui-font);
+  font-size: 13px;
+}
+
+.new-text {
+  padding: 4px 14px;
+  border-left: 3px solid var(--ins-text);
+  background: var(--ins-bg);
+  border-radius: 0 6px 6px 0;
+}
+
+.new-text.is-rejected,
+.cut-text.is-rejected {
+  background: none;
+  border-left-color: var(--border);
+}
+
+.new-text.is-rejected {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.cut-text {
+  padding: 4px 14px;
+  border-left: 3px solid var(--del-text);
+  background: var(--del-bg);
+  border-radius: 0 6px 6px 0;
+  text-decoration: line-through;
+  text-decoration-color: var(--del-text);
+}
+
+.cut-text.is-rejected {
+  text-decoration: none;
+}
+
+.ai-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--ui-font);
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+
+.ai-question svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.warning-list {
+  margin: 0;
+  padding-left: 18px;
+  font-family: var(--ui-font);
+  font-size: 13px;
+  color: var(--warning);
+}
+
+/* The plan. */
+
+.plan-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.plan-top h2 {
+  font-size: 17px;
+}
+
+.plan-top select {
+  width: auto;
+}
+
+.plan-summary {
+  font-size: 14px;
+}
+
+.plan-group {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-group > header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.plan-group h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.plan-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.plan-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.plan-item.is-skipped {
+  opacity: 0.6;
+}
+
+.plan-item-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-item-head select {
+  width: auto;
+  font-weight: 600;
+}
+
+.plan-place {
+  font-size: 13px;
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.plan-words input {
+  width: 86px;
+  padding: 3px 6px;
+  text-align: right;
+}
+
+.plan-field {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-question {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+
+.plan-question p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.plan-question svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.plan-add-form h3 {
+  font-size: 14px;
+}
+
+/* The fact check. */
+
+.verify-mark {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fact-intro {
+  max-width: 78ch;
+}
+
+.review-view .review-body {
+  border-top: 0;
+}
+
+/* A short box for a number, inside a sentence or a row. */
+input.num-input:not([type='checkbox']):not([type='range']):not([type='radio']) {
+  width: 96px;
+  min-height: 30px;
+  padding: 3px 8px;
+  text-align: right;
+}
+
+.radio-row:has(.inline-field) {
+  align-items: center;
+}
+
+.radio-row:has(.inline-field) input[type='radio'] {
+  margin-top: 0;
 }

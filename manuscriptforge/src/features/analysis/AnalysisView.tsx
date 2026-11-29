@@ -14,6 +14,7 @@ import { formatCount } from '../../core/text/words';
 import type { Analysis, StoredIssue } from '../../data/analysis';
 import { Button, ConfirmDialog, EmptyState, Pill, Spinner } from '../../ui/components';
 import { formatDateTime } from '../../ui/format';
+import { ImproveDialog } from '../ai/ImproveDialog';
 import { loadPdfFonts } from '../export/pdf-fonts';
 import { BibleEditor } from './BibleEditor';
 import { Chart, Meter } from './Chart';
@@ -85,6 +86,7 @@ export function AnalysisView({ book }: { book: Book }) {
   const [showDismissed, setShowDismissed] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [exporting, setExporting] = useState<null | 'pdf' | 'docx'>(null);
+  const [planning, setPlanning] = useState(false);
   const kind = book.bookType as BookKind;
 
   const load = useCallback(async () => {
@@ -329,6 +331,9 @@ export function AnalysisView({ book }: { book: Book }) {
                     <div>
                       <h3>What to fix first</h3>
                       <ol className="plain-list">{synthesis.priorities.map((p, i) => <li key={i}><strong>{p.title}.</strong> {p.detail}</li>)}</ol>
+                      <div className="row-start">
+                        <Button size="sm" icon={<Sparkles size={14} />} disabled={busy} onClick={() => setPlanning(true)} data-testid="plan-developmental">Plan a developmental edit</Button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -521,6 +526,8 @@ export function AnalysisView({ book }: { book: Book }) {
           </section>
         )}
       </div>
+
+      {planning && <ImproveDialog book={book} chapters={heads} currentChapterId={null} initialLevel="developmental" onClose={() => setPlanning(false)} onStarted={() => setPlanning(false)} />}
 
       {confirm !== null && (
         <ConfirmDialog

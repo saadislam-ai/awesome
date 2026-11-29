@@ -91,6 +91,8 @@ export interface EditJob {
   skipped: number;
   tokens: number;
   ms: number;
+  /** Why a step failed, when one did: the reason given for the first failure. */
+  failure: string | null;
 }
 
 export interface Suggestion {
@@ -119,7 +121,7 @@ interface JobRow {
   id: string; book_id: string; level: string; strength: string; status: string; scope: string; options: string; model: string;
   error: string | null; created_at: string; started_at: string | null; finished_at: string | null;
   tasks: number; tasks_done: number; tasks_failed: number; words: number; words_done: number; suggestions: number;
-  skipped: number; tokens: number; ms: number;
+  skipped: number; tokens: number; ms: number; failure: string | null;
 }
 
 interface TaskRow {
@@ -141,7 +143,8 @@ const JOB_SELECT = `
     (SELECT coalesce(sum(t.suggestions), 0) FROM edit_tasks t WHERE t.job_id = j.id) AS suggestions,
     (SELECT coalesce(sum(t.skipped), 0) FROM edit_tasks t WHERE t.job_id = j.id) AS skipped,
     (SELECT coalesce(sum(t.tokens), 0) FROM edit_tasks t WHERE t.job_id = j.id) AS tokens,
-    (SELECT coalesce(sum(t.ms), 0) FROM edit_tasks t WHERE t.job_id = j.id) AS ms
+    (SELECT coalesce(sum(t.ms), 0) FROM edit_tasks t WHERE t.job_id = j.id) AS ms,
+    (SELECT t.error FROM edit_tasks t WHERE t.job_id = j.id AND t.status = 'failed' AND t.error IS NOT NULL ORDER BY t.position LIMIT 1) AS failure
   FROM edit_jobs j`;
 
 function toJob(r: JobRow): EditJob {
@@ -149,7 +152,7 @@ function toJob(r: JobRow): EditJob {
     id: r.id, bookId: r.book_id, level: r.level as EditLevel, strength: r.strength as EditStrength, status: r.status as JobStatus,
     scope: JSON.parse(r.scope), options: JSON.parse(r.options), model: r.model, error: r.error, createdAt: r.created_at,
     startedAt: r.started_at, finishedAt: r.finished_at, tasks: r.tasks, tasksDone: r.tasks_done, tasksFailed: r.tasks_failed,
-    words: r.words, wordsDone: r.words_done, suggestions: r.suggestions, skipped: r.skipped, tokens: r.tokens, ms: r.ms,
+    words: r.words, wordsDone: r.words_done, suggestions: r.suggestions, skipped: r.skipped, tokens: r.tokens, ms: r.ms, failure: r.failure ?? null,
   };
 }
 

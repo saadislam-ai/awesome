@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { CatalogModel } from '../core/ai/catalog';
 import { HttpProvider, isAbort, type AiProvider } from '../core/ai/provider';
 import { AnalysisStore, type Analysis } from '../data/analysis';
+import type { PlanKind } from '../core/edit/expand';
 import { EditStore, JobRunner, type EditJob, type NewJob, type RunnerState } from '../data/edits';
+import { PlanStore, type Plan, type PlanOptions } from '../data/plans';
 import type { EngineBinary, Hardware, ModelFile } from '../platform/types';
 import { describeError } from '../ui/format';
 import { useApp } from './context';
@@ -81,10 +83,22 @@ interface AiState {
   canRunAi: boolean;
   /** The analysis that is waiting, running or on hold, if any. */
   activeAnalysis: Analysis | null;
+  plans: PlanStore;
+  /** Has the AI draw up a plan for a developmental edit or an expansion. Nothing is written until it is approved. */
+  startPlan(bookId: string, kind: PlanKind, options: Omit<PlanOptions, 'styleGuide'> & { useStyleGuide: boolean }): Promise<Plan | null>;
+  /** Carries out an approved plan: the writing is queued and its results appear in Review. */
+  approvePlan(planId: string): Promise<EditJob | null>;
+  /** The plan that is being drawn up, if any. */
+  activePlan: Plan | null;
+  /** Which part of the Review screen to show. */
+  reviewTab: ReviewTab;
+  setReviewTab(tab: ReviewTab): void;
   /** Changes whenever suggestions may have changed, so screens showing them can reload. */
   suggestionsVersion: number;
   touchSuggestions(): void;
 }
+
+export type ReviewTab = 'changes' | 'plans' | 'facts';
 
 const Ctx = createContext<AiState | null>(null);
 
@@ -112,6 +126,8 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   const [runnerState, setRunnerState] = useState<RunnerState>({ jobId: null, preview: '', problem: null });
   const [suggestionsVersion, setSuggestionsVersion] = useState(0);
   const [activeAnalysis, setActiveAnalysis] = useState<Analysis | null>(null);
+  const [activePlan, setActivePlan] = useState<Plan | null>(null);
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('changes');
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -147,17 +163,19 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
 
   const edits = useMemo(() => new EditStore(platform.db, library), [platform.db, library]);
   const analyses = useMemo(() => new AnalysisStore(platform.db, library), [platform.db, library]);
+  const plans = useMemo(() => new PlanStore(platform.db, library), [platform.db, library]);
 
   const refreshJobs = useCallback(async () => {
     setJobs(await edits.listJobs());
     setActiveAnalysis(await analyses.active());
-  }, [edits, analyses]);
+    setActivePlan(await plans.active());
+  }, [edits, analyses, plans]);
 
   const timers = useRef<{ state?: number; jobs?: number }>({});
   const runner = useMemo(
     () =>
       new JobRunner(
-        [edits, analyses],
+        [edits, analyses, plans],
         () => providerRef.current,
         () => {
           // The runner reports on every word of a reply: keep screen updates modest.
@@ -174,7 +192,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
           }, 250);
         },
       ),
-    [edits, analyses, refreshJobs],
+    [edits, analyses, plans, refreshJobs],
   );
   const runnerRef = useRef<JobRunner | null>(null);
   runnerRef.current = runner;
@@ -211,7 +229,9 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
     void (async () => {
       const interrupted = await edits.recoverInterrupted();
       const interruptedAnalyses = await analyses.recoverInterrupted();
+      const interruptedPlans = await plans.recoverInterrupted();
       await refreshJobs();
+      if (interruptedPlans) notify('info', 'A plan was being made when the app closed. Open Review, Plans to resume it.');
       if (interrupted) notify('info', 'An AI editing job was interrupted when the app closed. Open Review to resume it.');
       if (interruptedAnalyses) notify('info', 'An analysis was interrupted when the app closed. Open Analysis to resume it.');
     })().catch((e) => reportError('ai', e));
@@ -398,6 +418,46 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
     [analyses, host, loadModel, notify, refreshBooks, refreshJobs, reportError, runner],
   );
 
+  const startPlan = useCallback<AiState['startPlan']>(
+    async (bookId, kind, { useStyleGuide, ...options }) => {
+      try {
+        if (!providerRef.current && host && settingsRef.current.lastModel) {
+          notify('info', 'Loading the AI model. Planning starts when it is ready.');
+          await loadModel(settingsRef.current.lastModel);
+        }
+        const plan = await plans.create(bookId, kind, { ...options, styleGuide: useStyleGuide ? settingsRef.current.styleGuide : '' }, providerRef.current?.label ?? '');
+        await refreshJobs();
+        setSuggestionsVersion((v) => v + 1);
+        window.setTimeout(() => runner.kick(), 50);
+        return plan;
+      } catch (e) {
+        reportError('ai', e, 'The plan could not be started.');
+        return null;
+      }
+    },
+    [plans, host, loadModel, notify, refreshJobs, reportError, runner],
+  );
+
+  const approvePlan = useCallback<AiState['approvePlan']>(
+    async (planId) => {
+      try {
+        if (!providerRef.current && host && settingsRef.current.lastModel) {
+          notify('info', 'Loading the AI model. Writing starts when it is ready.');
+          await loadModel(settingsRef.current.lastModel);
+        }
+        const job = await plans.approve(planId, edits, providerRef.current?.label ?? '');
+        await Promise.all([refreshJobs(), refreshBooks()]);
+        setSuggestionsVersion((v) => v + 1);
+        window.setTimeout(() => runner.kick(), 50);
+        return job;
+      } catch (e) {
+        reportError('ai', e, 'The plan could not be carried out.');
+        return null;
+      }
+    },
+    [plans, edits, host, loadModel, notify, refreshBooks, refreshJobs, reportError, runner],
+  );
+
   // When a model becomes ready, continue any queued work.
   useEffect(() => {
     if (provider) runner.kick();
@@ -406,6 +466,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   const value: AiState = {
     hasEngine: !!host, settings, updateSettings, hardware, engines, models, scanning, refresh, model, provider, loadModel, unloadModel,
     measureSpeed, downloads, startDownload, addModelFile, removeModel, chooseEngineFolder, edits, runner, jobs, runnerState, refreshJobs,
+    plans, startPlan, approvePlan, activePlan, reviewTab, setReviewTab,
     startJob, analyses, startAnalysis, activeAnalysis, canRunAi: model.state === 'ready' || (!!host && !!settings.lastModel),
     suggestionsVersion, touchSuggestions: () => setSuggestionsVersion((v) => v + 1),
   };

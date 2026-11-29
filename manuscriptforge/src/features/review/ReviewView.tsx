@@ -1,15 +1,20 @@
-import { AlertTriangle, Check, Pause, Pencil, Play, RefreshCw, Sparkles, Square, Wand2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Check, CircleHelp, Pause, Pencil, Play, RefreshCw, Sparkles, Square, Wand2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAi } from '../../app/ai';
 import { useApp } from '../../app/context';
 import { CHANGE_KIND_LABELS, changeStats, type ChangeKind, type Decision, type Granularity } from '../../core/edit/diff';
+import { markupToPlain } from '../../core/edit/markup';
 import { EDIT_LEVELS, FLAG_LABELS } from '../../core/edit/types';
+import { countWords } from '../../core/text/words';
 import type { Book, ChapterHead } from '../../core/model/book';
 import { formatCount } from '../../core/text/words';
-import type { EditJob, Suggestion } from '../../data/edits';
+import { insertBlocks, type EditJob, type Suggestion } from '../../data/edits';
 import { Button, EmptyState, Field, Modal, Pill, Spinner } from '../../ui/components';
 import { ImproveDialog } from '../ai/ImproveDialog';
+import { BlockView } from '../editor/BlocksView';
 import { DiffParagraph } from './DiffParagraph';
+import { FactCheckPanel } from './FactCheckPanel';
+import { PlanPanel } from './PlanPanel';
 
 const KIND_ORDER: ChangeKind[] = ['spelling', 'punctuation', 'capitalization', 'spacing', 'wording', 'cut', 'addition', 'rewrite', 'formatting'];
 
@@ -27,11 +32,11 @@ function JobStrip({ job }: { job: EditJob }) {
           {level} · {job.strength}
         </strong>
         <span className="muted">
-          {job.status === 'running' && `Working: passage ${Math.min(job.tasksDone + job.tasksFailed + 1, job.tasks)} of ${job.tasks}`}
+          {job.status === 'running' && `${job.level === 'expand' ? 'Writing: addition' : 'Working: passage'} ${Math.min(job.tasksDone + job.tasksFailed + 1, job.tasks)} of ${job.tasks}`}
           {job.status === 'queued' && 'Waiting to start'}
-          {job.status === 'paused' && `On hold after ${job.tasksDone} of ${job.tasks} passages`}
+          {job.status === 'paused' && `On hold after ${job.tasksDone} of ${job.tasks} ${job.level === 'expand' ? 'additions' : 'passages'}`}
           {job.status === 'done' && `Finished: ${job.suggestions} suggestion${job.suggestions === 1 ? '' : 's'} from ${formatCount(job.words)} words`}
-          {job.status === 'cancelled' && `Stopped after ${job.tasksDone} of ${job.tasks} passages`}
+          {job.status === 'cancelled' && `Stopped after ${job.tasksDone} of ${job.tasks} ${job.level === 'expand' ? 'additions' : 'passages'}`}
           {active && remaining > 20 && ` · about ${remaining > 90 ? `${Math.round(remaining / 60)} min` : `${Math.round(remaining)} s`} left`}
           {job.model && ` · ${job.model}`}
         </span>
@@ -49,7 +54,7 @@ function JobStrip({ job }: { job: EditJob }) {
               runner.kick();
             }}
           >
-            Try {job.tasksFailed} failed passage{job.tasksFailed === 1 ? '' : 's'} again
+            Try {job.tasksFailed} failed {job.level === 'expand' ? 'addition' : 'passage'}{job.tasksFailed === 1 ? '' : 's'} again
           </Button>
         )}
       </div>
@@ -59,6 +64,11 @@ function JobStrip({ job }: { job: EditJob }) {
         </div>
       )}
       {job.error && job.status === 'paused' && <p className="job-problem"><AlertTriangle size={14} /> {job.error}</p>}
+      {job.tasksFailed > 0 && job.status === 'done' && job.failure && (
+        <p className="job-problem" data-testid="job-failure">
+          <AlertTriangle size={14} /> {job.tasksFailed} {job.level === 'expand' ? 'addition' : 'passage'}{job.tasksFailed === 1 ? ' was' : 's were'} left as written. {job.failure}
+        </p>
+      )}
       {job.skipped > 0 && job.status === 'done' && (
         <p className="fine-print">{job.skipped} paragraph{job.skipped === 1 ? ' was' : 's were'} left as written because the model's reply for them could not be trusted.</p>
       )}
@@ -89,6 +99,58 @@ function SuggestionCard({
   }
   const pending = suggestion.hunks.filter((h) => suggestion.decisions[h.index] === undefined).map((h) => h.index);
   const all = suggestion.hunks.map((h) => h.index);
+  if (suggestion.kind !== 'edit') {
+    const decision = suggestion.decisions[0];
+    const insert = suggestion.kind === 'insert';
+    const anchor = markupToPlain(suggestion.meta.anchor ?? '').split(/\s+/).filter(Boolean);
+    const place = anchor.length ? `after “${anchor.slice(0, 9).join(' ')}${anchor.length > 9 ? '…' : ''}”` : 'at the start of the chapter';
+    const blocks = insert ? insertBlocks(suggestion.revised) : [];
+    return (
+      <article className={`suggestion suggestion-whole ${suggestion.status === 'resolved' ? 'is-resolved' : ''}`} data-testid="suggestion" data-kind={suggestion.kind} data-decision={decision ?? 'pending'}>
+        <header className="whole-head">
+          <Pill tone={insert ? 'success' : 'danger'}>{insert ? 'New text' : 'Cut'}</Pill>
+          <span className="muted">
+            {insert ? `${formatCount(countWords(markupToPlain(suggestion.revised)))} words, ${place}` : 'This paragraph would be removed'}
+          </span>
+          {decision && <Pill tone={decision === 'accept' ? 'success' : 'neutral'}>{decision === 'accept' ? (insert ? 'Accepted: now in the book' : 'Accepted: removed from the book') : insert ? 'Rejected' : 'Rejected: paragraph kept'}</Pill>}
+        </header>
+        {insert ? (
+          <div className={`new-text ${decision === 'reject' ? 'is-rejected' : ''}`}>{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>
+        ) : (
+          <div className={`cut-text ${decision === 'reject' ? 'is-rejected' : ''}`}><BlockView block={suggestion.meta.block ?? { type: 'paragraph', runs: [{ text: markupToPlain(suggestion.original) }] }} /></div>
+        )}
+        {suggestion.meta.question && (
+          <p className="ai-question" data-testid="ai-question">
+            <CircleHelp size={14} /> <span><strong>The AI asks:</strong> {suggestion.meta.question} <span className="muted">Answer with "Redo with a note", or edit the text yourself.</span></span>
+          </p>
+        )}
+        {(suggestion.meta.warnings ?? []).length > 0 && (
+          <ul className="warning-list">{suggestion.meta.warnings!.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        )}
+        <footer className="suggestion-foot">
+          <span className="why">
+            <strong>{insert ? 'Asked for:' : 'Why:'}</strong> {suggestion.note || (insert ? 'New text' : 'Cut')}
+          </span>
+          {suggestion.flags.map((flag) => (
+            <span className="flag" key={flag}>
+              <AlertTriangle size={13} /> {FLAG_LABELS[flag]}
+            </span>
+          ))}
+          <span className="grow" />
+          {decision === undefined ? (
+            <>
+              <Button size="sm" icon={<Check size={14} />} onClick={() => onDecide([0], 'accept')}>{insert ? 'Accept: add to the book' : 'Accept the cut'}</Button>
+              <Button size="sm" icon={<X size={14} />} onClick={() => onDecide([0], 'reject')}>{insert ? 'Reject' : 'Keep the paragraph'}</Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={() => onDecide([0], null)}>Reopen</Button>
+          )}
+          {insert && <Button size="sm" variant="ghost" icon={<Pencil size={14} />} onClick={onEdit}>Edit</Button>}
+          {insert && <Button size="sm" variant="ghost" icon={<Wand2 size={14} />} onClick={onRedo}>Redo with a note</Button>}
+        </footer>
+      </article>
+    );
+  }
   const common = { original: suggestion.original, revised: suggestion.revised, hunks: suggestion.hunks, decisions: suggestion.decisions, granularity, kinds };
   return (
     <article className={`suggestion ${suggestion.status === 'resolved' ? 'is-resolved' : ''}`} data-testid="suggestion">
@@ -127,7 +189,10 @@ function SuggestionCard({
 
 export function ReviewView({ book }: { book: Book }) {
   const { library, reportError, notify, refreshBooks } = useApp();
-  const { edits, jobs, suggestionsVersion, touchSuggestions, provider } = useAi();
+  const { edits, jobs, suggestionsVersion, touchSuggestions, provider, plans, reviewTab, setReviewTab } = useAi();
+  const [counts, setCounts] = useState({ plans: 0, facts: 0 });
+  // The chapter the publisher chose by hand. Until they choose, the screen follows the work to where it is.
+  const picked = useRef<string | null>(null);
   const [heads, setHeads] = useState<ChapterHead[]>([]);
   const [pending, setPending] = useState<Record<string, number>>({});
   const [chapterId, setChapterId] = useState<string | null>(null);
@@ -148,22 +213,26 @@ export function ReviewView({ book }: { book: Book }) {
 
   const load = useCallback(async () => {
     try {
-      const [chapterHeads, counts] = await Promise.all([library.listChapters(book.id), edits.pendingByChapter(book.id)]);
+      const [chapterHeads, counts, bookPlans, marks] = await Promise.all([library.listChapters(book.id), edits.pendingByChapter(book.id), plans.list(book.id), library.countInText(book.id, '[VERIFY')]);
+      setCounts({ plans: bookPlans.filter((p) => p.phase !== 'approved').length, facts: marks });
       setHeads(chapterHeads);
       setPending(counts);
-      const target = chapterId && chapterHeads.some((h) => h.id === chapterId) ? chapterId : (chapterHeads.find((h) => counts[h.id])?.id ?? chapterHeads[0]?.id ?? null);
+      const exists = !!chapterId && chapterHeads.some((h) => h.id === chapterId);
+      const withWork = chapterHeads.find((h) => counts[h.id])?.id;
+      // Stay on a chapter that was chosen by hand or still has something to review. Otherwise go to the first that has.
+      const target = exists && (picked.current === chapterId || counts[chapterId!] || !withWork) ? chapterId : (withWork ?? chapterHeads[0]?.id ?? null);
       setChapterId(target);
       setSuggestions(target ? await edits.listSuggestions(book.id, target) : []);
     } catch (e) {
       reportError('review', e, 'The suggestions could not be loaded.');
     }
-  }, [library, edits, book.id, chapterId, reportError]);
+  }, [library, edits, plans, book.id, chapterId, reportError]);
 
   useEffect(() => {
     void load();
     // Reload when the chapter changes or when suggestions change anywhere.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book.id, chapterId, suggestionsVersion]);
+  }, [book.id, chapterId, suggestionsVersion, book.updatedAt]);
 
   const kinds = kind ? [kind] : null;
   const visible = useMemo(
@@ -192,6 +261,8 @@ export function ReviewView({ book }: { book: Book }) {
   }, [suggestions]);
 
   const after = async (work: Promise<{ stale: string[] } | void>) => {
+    // Once the publisher has worked in a chapter, the screen stays there until they move on themselves.
+    picked.current = chapterId;
     try {
       const result = await work;
       if (result && result.stale.length) notify('info', 'A paragraph was changed by hand since the suggestion was made, so that suggestion was set aside.');
@@ -207,6 +278,7 @@ export function ReviewView({ book }: { book: Book }) {
 
   const decideAll = async (decision: Decision) => {
     if (!chapterId) return;
+    picked.current = chapterId;
     setBusy(true);
     try {
       const result = await edits.decideAll(book.id, chapterId, decision, { kinds: kinds ?? undefined, skipFlagged: decision === 'accept' && skipFlagged });
@@ -237,7 +309,19 @@ export function ReviewView({ book }: { book: Book }) {
 
       {shownJobs.length > 0 && <div className="job-strips">{shownJobs.slice(0, 3).map((job) => <JobStrip key={job.id} job={job} />)}</div>}
 
-      <div className="review-body">
+      <div className="tabs" role="tablist">
+        {([['changes', 'Suggested changes', totalPending], ['plans', 'Plans', counts.plans], ['facts', 'Fact check', counts.facts]] as const).map(([value, label, count]) => (
+          <button key={value} role="tab" aria-selected={reviewTab === value} className={`tab ${reviewTab === value ? 'is-active' : ''}`} onClick={() => setReviewTab(value)} data-testid={`review-tab-${value}`}>
+            {label}
+            {count > 0 && <span className="tab-count">{count}</span>}
+          </button>
+        ))}
+      </div>
+
+      {reviewTab === 'plans' && <PlanPanel book={book} heads={heads} onImprove={() => setImprove(true)} />}
+      {reviewTab === 'facts' && <FactCheckPanel book={book} />}
+
+      <div className="review-body" hidden={reviewTab !== 'changes'}>
         <nav className="review-chapters" aria-label="Chapters">
           <div className="panel-head">
             <span>Chapters</span>
@@ -246,7 +330,7 @@ export function ReviewView({ book }: { book: Book }) {
           <ol>
             {heads.map((head) => (
               <li key={head.id}>
-                <button className={head.id === chapterId ? 'is-active' : ''} onClick={() => setChapterId(head.id)}>
+                <button className={head.id === chapterId ? 'is-active' : ''} onClick={() => { picked.current = head.id; setChapterId(head.id); }}>
                   <span className="chapter-title">{head.title}</span>
                   {pending[head.id] ? <span className="count-badge">{pending[head.id]}</span> : null}
                 </button>
@@ -311,7 +395,7 @@ export function ReviewView({ book }: { book: Book }) {
               >
                 {suggestions.length
                   ? 'You have accepted or rejected every suggestion in this chapter.'
-                  : 'Start a proofread or a line edit. The suggestions appear here as tracked changes for you to accept or reject.'}
+                  : 'Start a proofread, a line edit, a developmental edit or an expansion. The suggestions appear here as tracked changes for you to accept or reject.'}
               </EmptyState>
             ) : (
               <div className="suggestions manuscript">
@@ -356,15 +440,18 @@ export function ReviewView({ book }: { book: Book }) {
             </>
           }
         >
-          <Field label="Proposed paragraph" hint="Formatting: *italic*, **bold**. Your version replaces the AI's proposal, and you still accept or reject it afterwards.">
-            <textarea rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} className="manuscript-input" />
+          <Field
+            label={editing.kind === 'insert' ? 'Proposed new text' : 'Proposed paragraph'}
+            hint={`Formatting: *italic*, **bold**.${editing.kind === 'insert' ? ' Leave a blank line between paragraphs.' : ''} Your version replaces the AI's proposal, and you still accept or reject it afterwards.`}
+          >
+            <textarea rows={editing.kind === 'insert' ? 16 : 8} value={draft} onChange={(e) => setDraft(e.target.value)} className="manuscript-input" data-testid="edit-proposal" />
           </Field>
         </Modal>
       )}
 
       {redoing && (
         <Modal
-          title="Redo this paragraph"
+          title={redoing.kind === 'insert' ? 'Write this again' : 'Redo this paragraph'}
           size="sm"
           onClose={() => !busy && setRedoing(null)}
           footer={
@@ -396,7 +483,7 @@ export function ReviewView({ book }: { book: Book }) {
           <Field label="What should be different?" hint={provider ? 'For example: "less formal", "keep my original wording for the first sentence", "shorter".' : 'Load an AI model in Settings first.'}>
             <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="less formal" />
           </Field>
-          {busy && <Spinner label="The model is rewriting this paragraph…" />}
+          {busy && <Spinner label={redoing.kind === 'insert' ? 'The model is writing a new version…' : 'The model is rewriting this paragraph…'} />}
         </Modal>
       )}
     </div>

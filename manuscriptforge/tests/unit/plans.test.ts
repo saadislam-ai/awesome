@@ -1,7 +1,8 @@
 import initSqlJs from 'sql.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AiProvider, ChatRequest } from '../../src/core/ai/provider';
+import { HttpProvider, type AiProvider, type ChatRequest } from '../../src/core/ai/provider';
 import { parseDevelopReply } from '../../src/core/edit/develop';
+import { mixedUpParagraphs } from '../../src/core/edit/gates';
 import { childrensLimits, normaliseAdditions, normaliseSteps, wordsToAdd, type OutlineInput } from '../../src/core/edit/expand';
 import { checkNewText, parseWrittenText } from '../../src/core/edit/newtext';
 import { findVerifyMarks, markUnverifiedClaims, removeVerifyMark, sentencePieces } from '../../src/core/edit/verify';
@@ -343,10 +344,10 @@ describe("children's books", () => {
     const bookId = await addBook('picturebook.docx', 'children');
     const heads = await library.listChapters(bookId);
     const words = (await library.getBook(bookId))!.wordCount;
-    expect(childrensLimits(words)).toMatchObject({ format: 'Board book', maxWords: 300 });
+    expect(childrensLimits(words)).toMatchObject({ format: 'Picture book', ages: '3 to 7', maxWords: 1000 });
     const chapterIds = heads.map((h) => h.id);
     const capped = await plans.create(bookId, 'expansion', { strength: 'medium', chapterIds, target: { type: 'total', words: 5000 }, newChapters: true });
-    expect(capped.options).toMatchObject({ addWords: 300 - words, cappedAt: 300, newChapters: false });
+    expect(capped.options).toMatchObject({ addWords: 1000 - words, cappedAt: 1000, newChapters: false });
     const grown = await plans.create(bookId, 'expansion', { strength: 'medium', chapterIds, target: { type: 'total', words: 5000 }, childrens: 'chapter-book', newChapters: true });
     expect(grown.options.addWords).toBe(5000 - words);
     expect(grown.options.cappedAt).toBeUndefined();
@@ -550,6 +551,45 @@ describe('a developmental plan', () => {
     expect((await plans.get(plan.id))!).toMatchObject({ phase: 'review', tasksFailed: 0 });
   });
 
+  it('throws away a reply in which the paragraphs came back under the wrong numbers', async () => {
+    const bookId = await addBook('novel.docx');
+    await storeAnalysis(bookId);
+    const heads = await library.listChapters(bookId);
+    const plan = await plans.create(bookId, 'developmental', { strength: 'medium', chapterIds: [heads[2].id] });
+    // What a small model really did: it cut paragraph 2, then renumbered, so every later paragraph slid down by one.
+    const model = author({
+      steps: { steps: [{ chapter: 2, kind: 'pacing', what: 'Tighten the argument in the kitchen between the two of them.', why: 'It drags.', moveAfter: 0, question: '' }] },
+      develop: (user) => {
+        const paragraphs = [...user.matchAll(/<p id="(\d+)">([\s\S]*?)<\/p>/g)].map(([, , text]) => text);
+        return [`<p id="1">${paragraphs[0]}</p>`, '<cut id="2">repeats</cut>', ...paragraphs.slice(1, -1).map((text, i) => `<p id="${i + 3}">${text}</p><note id="${i + 3}">rephrased</note>`)].join('\n');
+      },
+    });
+    await run(model);
+    await plans.approve(plan.id, edits, 'author');
+    const before = await texts(heads[2].id);
+    await run(model);
+    // The passage was asked for twice, and then left exactly as the author wrote it.
+    expect(model.count('develop')).toBe(2);
+    expect(await edits.listSuggestions(bookId)).toHaveLength(0);
+    const job = (await edits.listJobs(bookId))[0];
+    expect(job).toMatchObject({ status: 'done', tasksFailed: 1, suggestions: 0 });
+    expect(await texts(heads[2].id)).toEqual(before);
+  });
+
+  it('tells a mix-up from a real rewrite', () => {
+    const items = [
+      { n: 1, markup: '“You could sell it,” her brother said, not for the first time.' },
+      { n: 2, markup: '“It is not for sale, Tomas.”' },
+      { n: 3, markup: 'She did not answer him. Outside the kitchen window the tide was coming in.' },
+    ];
+    const reply = (texts: Record<number, string>) => new Map(Object.entries(texts).map(([n, text]) => [Number(n), { text }]));
+    expect(mixedUpParagraphs(items, reply({ 1: items[0].markup, 2: items[0].markup, 3: '“It is not for sale, Tomas.” ' }))).toEqual([2, 3]);
+    // A heavy rewrite shares little with its original, but it is not another paragraph's text either.
+    expect(mixedUpParagraphs(items, reply({ 2: '“No. Not this, not ever.”', 3: 'She said nothing, and watched the tide come in beyond the window.' }))).toEqual([]);
+    // A paragraph that quotes a line from its neighbour is still itself.
+    expect(mixedUpParagraphs(items, reply({ 3: 'She did not answer him. “It is not for sale,” she thought. Outside the kitchen window the tide was coming in.' }))).toEqual([]);
+  });
+
   it('refuses a reply that cuts most of a passage, and keeps the text', async () => {
     const bookId = await addBook('novel.docx');
     await storeAnalysis(bookId);
@@ -593,6 +633,8 @@ describe('reading what a model writes', () => {
     const padded = 'Mara climbed the one hundred and forty-two steps and trimmed the wick the way she had been taught as a child, and then she climbed the one hundred and forty-two steps again.';
     expect(checkNewText([padded], base).flags).toContain('repeats');
     expect(checkNewText(['Tomas waited below with Mara. Old Bartholomew joined them.'], base)).toEqual({ flags: ['new-names'], warnings: ['New name: Bartholomew'] });
+    // A known name in the possessive is still a known name.
+    expect(checkNewText(['She took Tomas’s flask and Mara’s blanket.'], base).flags).toEqual([]);
     const firstPresent = 'I climb the stairs and I count them as I go. My hand is on the rail and my breath is short. I think of my grandfather and I say his name. I strike the match and I watch the wick take. I wait at the glass and I look for the ship. I see nothing and I keep looking for it.';
     expect(checkNewText([firstPresent], base).flags).toContain('narration');
     expect(checkNewText(['She waited by the glass. The wind had dropped, and the sea lay flat and black.'], { ...base, targetWords: 16 }).flags).toEqual([]);
@@ -629,4 +671,46 @@ describe('reading what a model writes', () => {
     expect(placeOf([], { blockIndex: null, anchor: '' })).toBe(-1);
     expect(countWords('one two')).toBe(2);
   });
+});
+
+// Runs against a real model, skipped unless a server is named:
+//   MF_TEST_AI_URL=http://127.0.0.1:8080 [MF_TEST_AI_KEY=...] npm test -- plans
+// They print what the model planned and wrote, for judging a model by eye, and check only what any usable model must manage.
+describe.runIf(!!process.env.MF_TEST_AI_URL)('with a real model', () => {
+  const live = () => new HttpProvider({ baseUrl: process.env.MF_TEST_AI_URL!, apiKey: process.env.MF_TEST_AI_KEY, label: 'live model' });
+
+  it('plans and writes an expansion of one chapter', async () => {
+    const bookId = await addBook('novel.docx');
+    const heads = await library.listChapters(bookId);
+    await analyses.start(bookId, { deep: false });
+    const plan = await plans.create(bookId, 'expansion', { strength: 'medium', chapterIds: [heads[3].id], target: { type: 'percent', percent: 80 } }, 'live');
+    await run(live());
+    const items = await plans.items(plan.id);
+    console.log(['PLAN', ...items.map((i) => `- [${i.kind}, ${i.words} words, after "${i.anchor}"] ${i.detail}${i.question ? ` (asks: ${i.question})` : ''}`)].join('\n'));
+    expect((await plans.get(plan.id))!.phase).toBe('review');
+    expect(items.length).toBeGreaterThan(0);
+    await plans.approve(plan.id, edits, 'live');
+    await run(live());
+    const suggestions = await edits.listSuggestions(bookId);
+    for (const s of suggestions) console.log(['WRITTEN', `flags: ${s.flags.join(', ') || 'none'}`, ...(s.meta.warnings ?? []).map((w) => `warning: ${w}`), s.meta.question ? `question: ${s.meta.question}` : '', s.revised].filter(Boolean).join('\n'));
+    expect(suggestions.length).toBe(items.length);
+    expect(suggestions.every((s) => s.kind === 'insert' && countWords(s.revised) > 15)).toBe(true);
+  }, 1_200_000);
+
+  it('carries out a developmental step on a chapter', async () => {
+    const bookId = await addBook('novel.docx');
+    await storeAnalysis(bookId);
+    const heads = await library.listChapters(bookId);
+    const plan = await plans.create(bookId, 'developmental', { strength: 'medium', chapterIds: [heads[2].id, heads[4].id] }, 'live');
+    await run(live());
+    const items = await plans.items(plan.id);
+    console.log(['STEPS', ...items.map((i) => `- [${i.kind}] ${heads.find((h) => h.id === i.chapterId)?.title}: ${i.detail} (why: ${i.why})`)].join('\n'));
+    expect(items.length).toBeGreaterThan(0);
+    await plans.approve(plan.id, edits, 'live');
+    await run(live());
+    const job = (await edits.listJobs(bookId))[0];
+    const suggestions = await edits.listSuggestions(bookId);
+    console.log([`RESULT ${job.tasksDone} of ${job.tasks} passages, ${job.tasksFailed} failed, ${job.skipped} paragraphs left alone`, ...suggestions.map((s) => `- ${s.kind} [${s.flags.join(', ')}] ${s.note}\n    was: ${s.original.slice(0, 160)}\n    now: ${s.revised.slice(0, 260)}`)].join('\n'));
+    expect(job.status).toBe('done');
+  }, 1_200_000);
 });

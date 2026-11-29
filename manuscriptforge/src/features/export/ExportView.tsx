@@ -13,7 +13,9 @@ import { loadPdfFonts } from './pdf-fonts';
 
 export function ExportView({ book }: { book: Book }) {
   const { library, platform, notify, reportError, refreshBooks } = useApp();
-  const { edits, suggestionsVersion } = useAi();
+  const { edits, suggestionsVersion, setReviewTab } = useAi();
+  const { setView } = useApp();
+  const [unverified, setUnverified] = useState(0);
   const [format, setFormat] = useState<ExportFormat>('docx');
   const [versions, setVersions] = useState<Version[]>([]);
   const [versionId, setVersionId] = useState('');
@@ -26,8 +28,9 @@ export function ExportView({ book }: { book: Book }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [all, list, counts] = await Promise.all([library.getAllChapters(book.id), library.listVersions(book.id), edits.pendingByChapter(book.id)]);
+      const [all, list, counts, marks] = await Promise.all([library.getAllChapters(book.id), library.listVersions(book.id), edits.pendingByChapter(book.id), library.countInText(book.id, '[VERIFY')]);
       if (cancelled) return;
+      setUnverified(marks);
       setChapters(all.map((c) => ({ id: c.id, title: c.title, blocks: c.blocks })));
       setVersions(list);
       setVersionId((current) => current || (list.find((v) => v.kind === 'original')?.id ?? list[0]?.id ?? ''));
@@ -134,6 +137,12 @@ export function ExportView({ book }: { book: Book }) {
         {pending > 0 && (
           <p className="notice notice-warning">
             {pending} AI suggestion{pending === 1 ? ' is' : 's are'} still waiting in Review. Undecided suggestions are not part of the export: the author's wording is used for those.
+          </p>
+        )}
+        {unverified > 0 && (
+          <p className="notice notice-warning" data-testid="verify-warning">
+            {unverified} claim{unverified === 1 ? ' is' : 's are'} still marked [VERIFY] in this book. The marks are exported as they stand, so a reader would see them.{' '}
+            <button className="link-btn inline" onClick={() => { setReviewTab('facts'); setView('review'); }}>Open the fact check</button>
           </p>
         )}
         {pdfProblem && (

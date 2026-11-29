@@ -82,3 +82,36 @@ export function checkRevision(original: string, revised: string, level: EditLeve
   }
   return flags;
 }
+
+function wordSet(markup: string): Set<string> {
+  return new Set(markupToPlain(markup).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+}
+
+function overlap(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  for (const word of a) if (b.has(word)) shared++;
+  return shared / (a.size + b.size - shared);
+}
+
+/**
+ * Finds paragraphs that came back under the wrong number. A model that
+ * drops or adds a paragraph sometimes renumbers the rest, so that what it
+ * returns as paragraph 3 is really paragraph 2. Taken as an edit, that
+ * would replace one paragraph of the book with its neighbour. A returned
+ * paragraph that is nearly the text of a different one, and unlike its
+ * own, is such a mix-up.
+ */
+export function mixedUpParagraphs(items: { n: number; markup: string }[], returned: Map<number, { text: string }>): number[] {
+  const originals = items.map((item) => ({ n: item.n, words: wordSet(item.markup) }));
+  const wrong: number[] = [];
+  for (const item of originals) {
+    const reply = returned.get(item.n);
+    if (!reply) continue;
+    const words = wordSet(reply.text);
+    const own = overlap(words, item.words);
+    if (own >= 0.6) continue;
+    if (originals.some((other) => other.n !== item.n && other.words.size >= 3 && overlap(words, other.words) >= Math.max(0.75, own + 0.3))) wrong.push(item.n);
+  }
+  return wrong;
+}

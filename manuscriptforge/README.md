@@ -1,8 +1,8 @@
 # ManuscriptForge
 
-An offline book improvement and editing studio for publishers, for Windows and macOS.
+An offline book improvement and editing studio for publishers, for Windows and macOS. By Dr. Saad Islam.
 
-**Status: Milestone 3 of 6.** You can import manuscripts, manage a library, edit, keep a full version history, have a local AI model analyse a book and proofread or line edit it, review every proposed change, and export the book and its analysis report.
+**Status: Milestone 4 of 6.** You can import manuscripts, manage a library, edit, keep a full version history, and have a local AI model analyse a book, proofread it, line edit it, carry out a developmental edit and lengthen it. Every change is a tracked suggestion that you approve, and the book and its analysis report can be exported.
 
 ## What works today
 
@@ -11,8 +11,14 @@ An offline book improvement and editing studio for publishers, for Windows and m
 - **Library** with two shelves (My Books, New Author Submissions), search across titles and the full text of every book, filters, tags and sorting.
 - **Editor** with autosave, undo and redo, live word counts, chapter management and a distraction-free mode.
 - **Version history.** The original import is locked and always kept. Named snapshots, automatic snapshots, preview, compare any two versions, and one-click restore that can itself be undone.
-- **Local AI editing.** A language model runs on your own computer through llama.cpp. Two kinds of edit so far: proofread, and line and copy edit, each at light, medium or heavy strength, for a whole book, chosen chapters, one chapter or selected paragraphs.
-- **Review.** Nothing in the book changes until you accept it. Every proposed change is shown as a tracked change, inline or side by side, by word, sentence or paragraph. Accept, reject, undo, edit the proposal, or have the AI redo it with a note. Accept or reject in bulk by kind of change (spelling, punctuation, wording and so on).
+- **Local AI editing.** A language model runs on your own computer through llama.cpp. Four kinds of edit: proofread, line and copy edit, developmental edit, and expand and lengthen, each at light, medium or heavy strength, for a whole book, chosen chapters or one chapter (and selected paragraphs for the first two).
+- **Plan first.** A developmental edit and an expansion never start by writing. The AI first draws up a plan: a list of steps, each tied to a chapter and a place, with a length and a reason. You reword steps, change lengths, skip some, add your own and answer the AI's questions. Only the steps you approve are carried out.
+- **Developmental edit.** Planned from the full analysis of the book: restructure, pacing, plot and continuity fixes, character and arc, openings and endings, cuts, missing material, and moving a chapter. Chapters without an approved step are not touched. In the chapters that are, the AI may reword paragraphs, cut them and add new ones, and each of those is a separate suggestion.
+- **Expand and lengthen.** Set a target ("grow the book to 90,000 words" or "add 20% to each chosen chapter"). The plan says where to add what: new scenes, deeper description, thoughts and feelings, dialogue (fiction), examples, stories, fuller explanations, sub-sections (non-fiction), and whole new chapters where the book has a gap. The plan is told that length must come from substance, and tells you when it found less worth adding than the target needs, rather than padding. New text is written in the author's voice from the Voice Profile and Book Bible, long pieces in consecutive parts.
+- **Checks on new text.** Every piece the AI writes is checked for names that are not in the book, wording lifted from the chapter (padding), sentence rhythm unlike the author's, a change of point of view or tense, length far from what was planned, and contradictions with the Book Bible. Anything found is shown as a warning on the suggestion. If the AI was unsure about something, its question is shown too.
+- **Non-fiction: no invented facts.** The AI is told never to invent facts, statistics, quotations or sources. On top of that, the app itself marks every sentence of AI-written text that states a figure, a date, a quotation or a source with a visible **[VERIFY]**. The **Fact check** tab lists them all. A mark is removed only when you say you have checked the claim. Export warns you while any are left.
+- **Children's books.** An expansion is held to the usual length of the book's format (a picture book stays a picture book) unless you choose "Extend to chapter-book length". New sentences that run longer than the book's own are flagged.
+- **Review.** Nothing in the book changes until you accept it. Every proposed change is shown as a tracked change, inline or side by side, by word, sentence or paragraph. New paragraphs and cut paragraphs are shown as such and accepted or rejected whole. Accept, reject, undo, edit the proposal, or have the AI redo it with a note. Accept or reject in bulk by kind of change (spelling, punctuation, wording and so on).
 - **Safety checks.** Each proposal is checked for changed names, changed numbers, lost italics, changed quotation marks and suspicious length changes, and flagged for you. Replies that cannot be trusted are discarded and the author's text is kept.
 - **Model manager.** Detects memory and graphics card, recommends models that fit, downloads them (with pause and resume), loads them and measures their speed.
 - **Analysis, quick check.** Runs by itself when a book is imported and takes about a second even for a 300,000-word book, with no AI: word, sentence and chapter counts, reading level (school grade and reading ease for English, LIX for every language), share of dialogue, a pace estimate per chapter, and language findings such as repeated words and phrases, overlong sentences, filler, adverb and passive overuse, clichés, doubled words and tense slips. Children's books also get reading age, fit to the usual length of the format, rhyme and refrains.
@@ -99,7 +105,7 @@ Close the app and copy this folder to back up or move your whole library. To sto
 ```
 npm test                 # unit tests: importers, tracked changes, editing pipeline, exports, library
 npm run test:rust        # the Rust shell: storage, model files, downloads, engine
-npm run build && npm run test:e2e                              # the interface, in a real browser engine (library, AI editing, analysis)
+npm run build && npm run test:e2e                              # the interface, in a real browser engine (library, AI editing, analysis, plans)
 npx tauri build --debug --no-bundle && npm run test:desktop    # launches the real app and runs its self-check
 ```
 
@@ -110,6 +116,8 @@ Some tests use a real engine and model when you point to them, and are skipped o
 MF_TEST_LLAMA_SERVER=/path/to/llama-server MF_TEST_MODEL=/path/to/model.gguf npm run test:rust
 # Analysis: have a real model (any OpenAI-compatible server, such as llama-server) read the sample novel, and print what it found
 MF_TEST_AI_URL=http://127.0.0.1:8080 npm test -- analysis-deep
+# Plans: have a real model plan and write an expansion, and carry out a developmental step, and print the result
+MF_TEST_AI_URL=http://127.0.0.1:8080 npm test -- plans
 # Desktop app: load a real model, run a real edit and a real analysis inside the app
 MANUSCRIPTFORGE_LLAMA_SERVER=/path/to/llama-server MF_SELFTEST_MODEL=/path/to/model.gguf npm run test:desktop
 ```
@@ -123,7 +131,11 @@ The app also has a self-check you can run yourself under **Settings, Self-check*
 - **Continuity checking has limits.** The model reads each passage with a summary of the story so far and the list of known characters, not the full earlier text. It catches contradictions with what the summary recorded, and can miss ones that hinge on a small detail many chapters back.
 - **Word-list checks are English only** (adverbs, passive voice, filler, clichés, reading grade). Counts, LIX readability, repetition, sentence length and the whole AI analysis work in other languages.
 - **PDF files use one font family that covers Latin, Greek and Cyrillic alphabets.** For Chinese, Japanese, Korean, Arabic, Hebrew, Thai and Indic scripts the app warns you and you should export to Word or EPUB.
-- **Editing is still proofreading and line editing.** Developmental editing, "Expand and lengthen" and the fact-check panel for non-fiction arrive in Milestone 4. The submission assessment with a publish, revise or decline recommendation and the editorial letter arrive in Milestone 5.
+- **New text is only as good as the model.** A small model writes flat, generic prose and follows a plan loosely. For developmental edits and expansions use a 24B or larger model, and expect to edit what it writes. The checks catch strangers, padding and a change of voice. They cannot tell good writing from dull writing: that is your call on every suggestion.
+- **A developmental edit needs the full analysis first**, and works from its findings. It reshapes chapters paragraph by paragraph and can move whole chapters. It does not move a scene from one chapter into another: plan that as a cut in one place and an addition in the other.
+- **The [VERIFY] safety net recognises claims by their signs**: numbers, percentages, years, long quotations and, in English, phrases such as "according to" or "a study". It works on numbers and quotations in any language, but the phrase cues are English. It cannot recognise a false statement that carries none of these signs, so non-fiction the AI wrote still needs a careful read.
+- **Additions you write into a plan yourself go at the end of the chapter you choose.** Move the text afterwards in the editor.
+- **The submission assessment** with a publish, revise or decline recommendation, and the editorial letter, arrive in Milestone 5.
 - **Reasons are per paragraph.** Each paragraph shows the model's one-line reason, and each change shows its kind. The model is not asked to justify every single word.
 - **No cloud AI yet** (Milestone 6).
 - **If the app is force-closed** while a model is loaded, the engine program (llama-server) can stay running and hold memory until you end it in Task Manager. Closing the app normally always stops it.
@@ -138,7 +150,7 @@ The app also has a self-check you can run yourself under **Settings, Self-check*
 1. **Done:** project setup, import, library, editor, version history.
 2. **Done:** local AI engine (llama.cpp, Vulkan), model manager, proofread and line edit with tracked changes, exports.
 3. **Done:** analysis engine, Book Bible, Voice Profile, dashboard, reports, PDF export.
-4. Developmental editing and the Expand and lengthen workflow.
+4. **Done:** developmental editing, the Expand and lengthen workflow, the fact check for non-fiction.
 5. New Author Submissions workflow, assessments, editorial letters.
 6. Cloud mode, overnight batch mode, multilingual polish, signed installers.
 

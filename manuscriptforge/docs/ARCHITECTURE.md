@@ -21,7 +21,8 @@ manuscriptforge/
     core/              pure logic, no UI
       model/           blocks (the manuscript format) and book types
       import/          docx, txt, md, rtf, epub, pdf, chapter detection
-      edit/            tracked-changes diff, passage chunking, prompts, reply parsing, safety checks
+      edit/            tracked-changes diff, passage chunking, prompts, reply parsing, safety checks,
+                       plans, the developmental pass, writing new text, fact-check marks
       analysis/        statistics, readability, rule-based checks, the AI reading, the Book Bible,
                        chart layout and the report
       export/          docx (clean and tracked changes), epub, pdf, markdown, text, the report as docx
@@ -30,7 +31,7 @@ manuscriptforge/
       util/            hashing, ids
     platform/          storage adapters: tauri (desktop), browser (tests and preview)
     data/              schema and migrations, the Library, editing jobs and suggestions,
-                       analyses and findings, the job runner
+                       analyses and findings, plans, the job runner
     features/          library, import review, editor, AI set-up, review, analysis, export, settings
     app/               app state, shell, self-check
     ui/                shared components and styles
@@ -92,6 +93,24 @@ The interface talks to storage through a small `Db` and `FileStore` interface wi
 5. **Suggest.** The result is stored as a suggestion: the original paragraph, the proposed one, a reason and flags. The book itself is untouched.
 6. **Decide.** The word-level diff between original and proposal gives the tracked changes. Accepting or rejecting a change rewrites just that paragraph from the original plus the decisions so far, in the same database transaction that records the decision. A snapshot is saved before the first change, so a whole review can be undone. If a paragraph was edited by hand after the suggestion was made, the suggestion is marked out of date instead of being applied.
 
+## Plans: developmental edits and expansions
+
+Proofreading and line editing change wording, so they go straight to work. A developmental edit and an expansion change substance, so they are split in two, with the publisher in between.
+
+1. **The AI plans** (`data/plans.ts`, `core/edit/expand.ts`). Planning is queued work like any other: steps in the database, pause and resume, one request at a time.
+   - *Expansion.* The words to add are worked out from the target, then shared out over passages of about 1,200 words in proportion to their length (with three tenths kept back for new chapters, if those are allowed). For each passage the model sees the numbered paragraphs, a rolling summary of the book so far and a digest of the Book Bible, and returns JSON: where (after which paragraph), what kind, what exactly, how many words, and optionally a question. A last request sees only the list of chapters with their summaries and may propose new chapters.
+   - *Developmental.* The model is given the analysis, not the book: chapter summaries with their tension scores, the assessment, the priorities and the open findings, twelve chapters per request. It returns steps, each for one chapter. If its reply cannot be used, the plan is drawn directly from the findings.
+   - Replies are cleaned up before they become steps: places that do not exist are moved to real ones, unknown kinds replaced, lengths scaled to the budget, duplicate steps dropped, a "move" that goes nowhere turned into a restructure.
+2. **The publisher edits and approves.** Steps can be reworded, resized, skipped, added and answered. Approval saves a version, makes chapter moves, creates new chapters empty, and queues an ordinary editing job.
+3. **The job writes** (`data/edits.ts`).
+   - *New text* (`writeAddition`). One request per step, with about 220 words before the place and 110 after it, the Voice Profile (a description, and the author's average sentence and paragraph length), the narration, and the Bible digest. A piece over 550 words is first broken into beats and then written beat by beat, each continuing from the end of the last, so no single request is asked for more than a model writes well. A new chapter takes its bearings from the end of the chapter before, the start of the one after, and the Bible's chapter summaries.
+   - *Developmental pass* (`core/edit/develop.ts`). The chapters that have approved steps are worked through passage by passage, as in a line edit, but the reply format also allows `<cut id>` and `<new after>`. Paragraphs the plan does not concern must come back unchanged. A reply that cuts more than two fifths of a passage is taken as a misreading and its cuts are refused.
+4. **Everything is a suggestion.** There are three kinds: an *edit* of one paragraph (word-level tracked changes, as before), an *insert* of new paragraphs, and a *cut* of one. Inserts and cuts are found again by the text of the paragraph above them, not by position, so they survive other changes to the chapter, including that paragraph being reworded by another suggestion. Each can be accepted, undone, and for inserts edited or written again with a note.
+
+**Checks on new text** (`core/edit/newtext.ts`) compare it with the book around it, since there is no original to compare it with: capitalised names found nowhere in the chapter or the Bible, five-word sequences lifted from the chapter, average sentence length against the author's, person and tense against the Bible's, and length against the plan. A separate small request asks the model whether the new text contradicts the Bible's facts, and as with analysis findings a complaint is kept only if it quotes words that are really in the text.
+
+**Fact-check marks** (`core/edit/verify.ts`). For non-fiction the prompts forbid invented facts and ask for `[VERIFY]` after anything that needs a source. Because a prompt is a request and not a guarantee, the app then marks every sentence of AI-written text that shows the signs of a checkable claim and is not yet marked. The marks live in the manuscript text itself, so they travel with it through editing, versions and export until the publisher removes them one by one.
+
 ## How an analysis works
 
 There are two layers, and the first never needs a model.
@@ -115,7 +134,7 @@ Analyses and editing jobs share one queue (`data/runner.ts`): a local model serv
 
 Nothing in the app loads or processes a whole book at once except import and snapshots, and both are fast: a 300,000-word, 100-chapter book imports in well under a second and snapshots in tens of milliseconds (see `tests/unit/large-book.test.ts`). The editor works on one chapter at a time.
 
-The same chapter and paragraph structure is what the AI engine works on: a model is never given a whole book. Planning a line edit of a 300,000-word book (about 700 passages) takes a fraction of a second. The full analysis of such a book is about 260 passages plus one closing step. The rolling summary and the Book Bible are what keep distant chapters consistent: no request ever grows with the length of the book.
+The same chapter and paragraph structure is what the AI engine works on: a model is never given a whole book. Planning a line edit of a 300,000-word book (about 700 passages) takes a fraction of a second. The full analysis of such a book is about 260 passages plus one closing step, and planning an expansion of it is the same number of planning requests. The rolling summary and the Book Bible are what keep distant chapters consistent: no request ever grows with the length of the book.
 
 ## Privacy
 

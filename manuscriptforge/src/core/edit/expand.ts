@@ -75,7 +75,10 @@ export function wordsToAdd(target: ExpansionTarget, bookWords: number, scopeWord
  * explicit "extend to chapter-book length" choice.
  */
 export function childrensLimits(bookWords: number): { format: string; ages: string; maxWords: number; chapterBook: [number, number] } {
-  const format = CHILDRENS_FORMATS.find((f) => bookWords <= f.range[1]) ?? CHILDRENS_FORMATS[CHILDRENS_FORMATS.length - 1];
+  // The shortest books are judged as picture books: a board book is one that happens to be very short, and
+  // holding a 150-word text to a board book's 300 words would be stricter than any publisher is.
+  const formats = CHILDRENS_FORMATS.filter((f) => f.name !== 'Board book');
+  const format = formats.find((f) => bookWords <= f.range[1]) ?? formats[formats.length - 1];
   const chapterBook = CHILDRENS_FORMATS.find((f) => f.name === 'Chapter book')!.range;
   return { format: format.name, ages: format.ages, maxWords: format.range[1], chapterBook };
 }
@@ -143,7 +146,7 @@ export function buildAdditionsRequest(segment: Segment, budget: number, context:
     `- "additions": up to three places where new material would help, totalling about ${budget} words. Fewer, or none, if the passage is already full: say so by proposing less. Each has:`,
     '  "after": the number of the paragraph the new material follows.',
     `  "kind": one of ${kinds.map((k) => `${k} (${ITEM_KINDS[k].hint})`).join('; ')}.`,
-    '  "what": exactly what to add, specific to this passage, in one or two sentences.',
+    '  "what": an instruction for the writer, specific to this passage, in one or two sentences, starting with a verb such as "Add", "Show" or "Describe". Do not write the new text itself.',
     '  "words": how many words it should be.',
     `  ${QUESTION_FIELD}`,
   ].join('\n');

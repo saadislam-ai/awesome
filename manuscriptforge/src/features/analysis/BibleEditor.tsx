@@ -260,7 +260,7 @@ export function BibleEditor({ bookId, kind, version }: { bookId: string; kind: B
             <li key={index} className="bible-entry-row">
               <label className="bible-chapter-no">
                 <span className="muted">Ch.</span>
-                <input type="number" min={0} value={event.chapter || ''} aria-label="Chapter number" onChange={(e) => change((d) => void (d.timeline[index].chapter = Number(e.target.value) || 0))} />
+                <input className="num-input" type="number" min={0} value={event.chapter || ''} aria-label="Chapter number" onChange={(e) => change((d) => void (d.timeline[index].chapter = Number(e.target.value) || 0))} />
               </label>
               <input value={event.when} aria-label="When" placeholder="When" onChange={(e) => change((d) => void (d.timeline[index].when = e.target.value))} />
               <input className="grow" value={event.what} aria-label="What happens" placeholder="What happens" onChange={(e) => change((d) => void (d.timeline[index].what = e.target.value))} />

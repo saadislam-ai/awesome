@@ -6,6 +6,7 @@ import { paragraph } from '../../src/core/model/blocks';
 import { AnalysisStore } from '../../src/data/analysis';
 import { EditStore } from '../../src/data/edits';
 import { Library } from '../../src/data/library';
+import { PlanStore } from '../../src/data/plans';
 import { MemoryFiles } from '../../src/platform/memory';
 import { createSqlJsDb } from '../../src/platform/sqljs';
 
@@ -82,6 +83,14 @@ it('handles a 300,000-word book: import, save, edit, snapshot and restore', asyn
   // About 1,200 words per passage, plus one closing step for the whole book.
   expect(full.tasks).toBeGreaterThan(250);
   expect(full.tasks).toBeLessThan(420);
+
+  // Planning an expansion to 400,000 words: one planning step per passage, and one for new chapters.
+  const plans = new PlanStore(db, library);
+  const plan = await time('plan expansion', () => plans.create(book.id, 'expansion', { strength: 'medium', chapterIds: heads.map((h) => h.id), target: { type: 'total', words: 400_000 }, newChapters: true }));
+  expect(plan.options.addWords).toBeGreaterThan(90_000);
+  expect(plan.tasks).toBeGreaterThan(250);
+  expect(plan.tasks).toBeLessThan(420);
+  expect(timings['plan expansion']).toBeLessThan(20000);
 
   console.log('300,000-word book timings (ms):', JSON.stringify(timings));
   expect(timings['quick check']).toBeLessThan(15000);

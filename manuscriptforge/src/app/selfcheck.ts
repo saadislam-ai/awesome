@@ -5,7 +5,10 @@ import { exportBook } from '../core/export';
 import { renderPdf, reportPdfDefinition } from '../core/export/pdf';
 import { detectChapters, importManuscript } from '../core/import';
 import { blockText, paragraph } from '../core/model/blocks';
+import type { AiProvider } from '../core/ai/provider';
 import { AnalysisStore } from '../data/analysis';
+import { EditStore } from '../data/edits';
+import { PlanStore } from '../data/plans';
 import { Library } from '../data/library';
 import { JobRunner } from '../data/runner';
 import { loadPdfFonts } from '../features/export/pdf-fonts';
@@ -144,6 +147,41 @@ export async function runSelfCheck(platform: Platform, library: Library): Promis
     expect(new TextDecoder().decode(pdf.subarray(0, 5)) === '%PDF-' && pdf.length > 10_000, 'The PDF report was not produced.');
     if (platform.info.selftest) expect(!!(await platform.saveFile('self-check-report.pdf', 'pdf', pdf)), 'The PDF report was not saved.');
     return `${analysis.stats.words} words analysed, ${(await analyses.listIssues(bookId!)).length} findings, PDF report of ${Math.round(pdf.length / 1024)} KB.`;
+  });
+
+  await step('Plan, new text and review (rehearsal without a model)', async () => {
+    expect(!!bookId, 'The sample book was not created.');
+    // A stand-in plays the model, so that the whole path from plan to accepted text is exercised on this computer's storage.
+    const standIn: AiProvider = {
+      kind: 'custom',
+      label: 'rehearsal',
+      chat: async (request) =>
+        request.jsonSchema
+          ? { text: JSON.stringify({ summary: 'A fox jumps.', additions: [{ after: 1, kind: 'description', what: 'Describe the field the fox crosses.', words: 40, question: '' }] }) }
+          : { text: 'The field lay wide and pale under the morning, and the grass bent where the fox had passed.' },
+    };
+    const edits = new EditStore(platform.db, library);
+    const plans = new PlanStore(platform.db, library);
+    const heads = await library.listChapters(bookId!);
+    const plan = await plans.create(bookId!, 'expansion', { strength: 'medium', chapterIds: heads.map((h) => h.id), target: { type: 'percent', percent: 200 } }, standIn.label);
+    const runner = new JobRunner([edits, plans], () => standIn);
+    runner.kick();
+    await runner.idle();
+    const items = await plans.items(plan.id);
+    expect((await plans.get(plan.id))?.phase === 'review' && items.length >= 1, 'The plan was not drawn up.');
+    const before = JSON.stringify((await library.getAllChapters(bookId!)).map((c) => c.blocks));
+    await plans.approve(plan.id, edits, standIn.label);
+    runner.kick();
+    await runner.idle();
+    const [suggestion] = (await edits.listSuggestions(bookId!)).filter((x) => x.kind === 'insert');
+    expect(!!suggestion, 'The new text was not offered as a suggestion.');
+    expect(JSON.stringify((await library.getAllChapters(bookId!)).map((c) => c.blocks)) === before, 'The book changed before the suggestion was accepted.');
+    await edits.decide([{ suggestionId: suggestion.id, changes: { 0: 'accept' } }]);
+    const accepted = (await library.getChapter(suggestion.chapterId))!;
+    expect(accepted.blocks.some((b) => blockText(b).includes('the grass bent where the fox had passed')), 'Accepting did not add the new paragraph.');
+    await edits.decide([{ suggestionId: suggestion.id, changes: { 0: null } }]);
+    expect(JSON.stringify((await library.getAllChapters(bookId!)).map((c) => c.blocks)) === before, 'Undoing did not restore the chapter exactly.');
+    return `${items.length} planned, written, accepted and undone again.`;
   });
 
   const ai = platform.ai;

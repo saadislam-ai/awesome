@@ -118,7 +118,8 @@ export function AppProvider({ platform, library, initialBooks, initialAppearance
   const notify = useCallback(
     (kind: Toast['kind'], message: string) => {
       const id = nextToast.current++;
-      setToasts((t) => [...t.slice(-3), { id, kind, message }]);
+      // At most two at a time: a pile of messages hides the screen it is about.
+      setToasts((t) => [...t.slice(-1), { id, kind, message }]);
       window.setTimeout(() => dismissToast(id), kind === 'error' ? 8000 : 4000);
     },
     [dismissToast],
