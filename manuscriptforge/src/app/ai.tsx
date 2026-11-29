@@ -5,6 +5,7 @@ import { AnalysisStore, type Analysis } from '../data/analysis';
 import type { PlanKind } from '../core/edit/expand';
 import { EditStore, JobRunner, type EditJob, type NewJob, type RunnerState } from '../data/edits';
 import { PlanStore, type Plan, type PlanOptions } from '../data/plans';
+import { SubmissionStore } from '../data/submissions';
 import type { EngineBinary, Hardware, ModelFile } from '../platform/types';
 import { describeError } from '../ui/format';
 import { useApp } from './context';
@@ -83,6 +84,8 @@ interface AiState {
   canRunAi: boolean;
   /** The analysis that is waiting, running or on hold, if any. */
   activeAnalysis: Analysis | null;
+  /** Assessments, decisions and letters for manuscripts from new authors. */
+  submissions: SubmissionStore;
   plans: PlanStore;
   /** Has the AI draw up a plan for a developmental edit or an expansion. Nothing is written until it is approved. */
   startPlan(bookId: string, kind: PlanKind, options: Omit<PlanOptions, 'styleGuide'> & { useStyleGuide: boolean }): Promise<Plan | null>;
@@ -162,7 +165,8 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   providerRef.current = provider;
 
   const edits = useMemo(() => new EditStore(platform.db, library), [platform.db, library]);
-  const analyses = useMemo(() => new AnalysisStore(platform.db, library), [platform.db, library]);
+  const submissions = useMemo(() => new SubmissionStore(platform.db, library), [platform.db, library]);
+  const analyses = useMemo(() => new AnalysisStore(platform.db, library, submissions), [platform.db, library, submissions]);
   const plans = useMemo(() => new PlanStore(platform.db, library), [platform.db, library]);
 
   const refreshJobs = useCallback(async () => {
@@ -466,7 +470,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   const value: AiState = {
     hasEngine: !!host, settings, updateSettings, hardware, engines, models, scanning, refresh, model, provider, loadModel, unloadModel,
     measureSpeed, downloads, startDownload, addModelFile, removeModel, chooseEngineFolder, edits, runner, jobs, runnerState, refreshJobs,
-    plans, startPlan, approvePlan, activePlan, reviewTab, setReviewTab,
+    submissions, plans, startPlan, approvePlan, activePlan, reviewTab, setReviewTab,
     startJob, analyses, startAnalysis, activeAnalysis, canRunAi: model.state === 'ready' || (!!host && !!settings.lastModel),
     suggestionsVersion, touchSuggestions: () => setSuggestionsVersion((v) => v + 1),
   };

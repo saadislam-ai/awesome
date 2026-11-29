@@ -55,6 +55,21 @@ export function exportReportDocx(report: Report): Uint8Array {
       body += block(b, lists);
     }
   }
+  return packDocx(body, lists);
+}
+
+/** A letter as a Word document: plain paragraphs, with line breaks kept inside the address and the sign-off. */
+export function exportLetterDocx(letter: string): Uint8Array {
+  const body = letter
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => para(p.split('\n').map((line, index) => `${index ? '<w:r><w:br/></w:r>' : ''}${run(line)}`).join(''), '', '<w:spacing w:after="200"/>'))
+    .join('');
+  return packDocx(body, []);
+}
+
+function packDocx(body: string, lists: { id: number; ordered: boolean }[]): Uint8Array {
   const level = (format: string, text: string) => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="540" w:hanging="300"/></w:pPr></w:lvl>`;
   const files: Record<string, string> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>`,

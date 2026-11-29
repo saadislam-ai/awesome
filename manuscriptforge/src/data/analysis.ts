@@ -13,6 +13,7 @@ import { newId, nowIso } from '../core/util/id';
 import type { Db, SqlStatement } from '../platform/types';
 import type { Library } from './library';
 import type { WorkSource } from './runner';
+import type { SubmissionStore } from './submissions';
 
 export type AnalysisStatus = 'queued' | 'running' | 'paused' | 'done' | 'cancelled';
 
@@ -50,6 +51,8 @@ export interface Analysis {
   tasks: number;
   tasksDone: number;
   tasksFailed: number;
+  /** How many of the steps are passages of the book to read. The rest are the closing steps. */
+  passages: number;
   words: number;
   wordsDone: number;
   ms: number;
@@ -70,7 +73,7 @@ interface Draft {
 interface AnalysisRow {
   id: string; book_id: string; status: string; deep: number; model: string; signature: string; stats: string; draft: string; result: string | null;
   error: string | null; created_at: string; finished_at: string | null;
-  tasks: number; tasks_done: number; tasks_failed: number; words: number; words_done: number; ms: number;
+  tasks: number; tasks_done: number; tasks_failed: number; passages: number; words: number; words_done: number; ms: number;
 }
 
 const SELECT = `
@@ -78,6 +81,7 @@ const SELECT = `
     (SELECT count(*) FROM analysis_tasks t WHERE t.analysis_id = a.id) AS tasks,
     (SELECT count(*) FROM analysis_tasks t WHERE t.analysis_id = a.id AND t.status = 'done') AS tasks_done,
     (SELECT count(*) FROM analysis_tasks t WHERE t.analysis_id = a.id AND t.status = 'failed') AS tasks_failed,
+    (SELECT count(*) FROM analysis_tasks t WHERE t.analysis_id = a.id AND t.kind = 'segment') AS passages,
     (SELECT coalesce(sum(t.words), 0) FROM analysis_tasks t WHERE t.analysis_id = a.id) AS words,
     (SELECT coalesce(sum(t.words), 0) FROM analysis_tasks t WHERE t.analysis_id = a.id AND t.status IN ('done', 'failed')) AS words_done,
     (SELECT coalesce(sum(t.ms), 0) FROM analysis_tasks t WHERE t.analysis_id = a.id) AS ms
@@ -87,7 +91,7 @@ function toAnalysis(r: AnalysisRow): Analysis {
   return {
     id: r.id, bookId: r.book_id, status: r.status as AnalysisStatus, deep: !!r.deep, model: r.model, signature: r.signature, stats: JSON.parse(r.stats),
     result: r.result ? JSON.parse(r.result) : null, error: r.error, createdAt: r.created_at, finishedAt: r.finished_at, tasks: r.tasks,
-    tasksDone: r.tasks_done, tasksFailed: r.tasks_failed, words: r.words, wordsDone: r.words_done, ms: r.ms,
+    tasksDone: r.tasks_done, tasksFailed: r.tasks_failed, passages: r.passages, words: r.words, wordsDone: r.words_done, ms: r.ms,
   };
 }
 
@@ -117,6 +121,8 @@ export class AnalysisStore implements WorkSource<Analysis> {
   constructor(
     private readonly db: Db,
     private readonly library: Library,
+    /** When given, the full analysis of a submission ends with its assessment. */
+    private readonly submissions?: SubmissionStore,
   ) {}
 
   owns(id: string): boolean {
@@ -164,6 +170,13 @@ export class AnalysisStore implements WorkSource<Analysis> {
         sql: 'INSERT INTO analysis_tasks (id, analysis_id, position, kind, status, input, words) VALUES (?,?,?,?,?,?,?)',
         params: [newId('at'), id, position, 'synthesis', 'queued', '{}', Math.round(stats.words * 0.03)],
       });
+      // A manuscript from a new author is also assessed for the publisher's decision, once the reading is done.
+      if (book.category === 'submission' && this.submissions) {
+        statements.push({
+          sql: 'INSERT INTO analysis_tasks (id, analysis_id, position, kind, status, input, words) VALUES (?,?,?,?,?,?,?)',
+          params: [newId('at'), id, position + 1, 'assessment', 'queued', '{}', Math.round(stats.words * 0.02)],
+        });
+      }
     }
     await this.db.batch(statements);
     // Even without AI, record what the numbers say about the author's voice.
@@ -302,7 +315,15 @@ export class AnalysisStore implements WorkSource<Analysis> {
         return true;
       }
 
-      // The last step: assess the whole book and write the Book Bible.
+      if (task.kind === 'assessment') {
+        // Without a usable verdict on the whole book there is nothing to assess: the step is recorded as not done.
+        if (!this.submissions || !(await this.submissions.canAssess(job.bookId))) throw new Error('The assessment needs the verdict on the whole book, which could not be made.');
+        const { tokens } = await this.submissions.assess(job.bookId, provider, { signal, onToken });
+        await this.db.execute("UPDATE analysis_tasks SET status = 'done', tokens = ?, ms = ?, error = NULL WHERE id = ?", [tokens, Date.now() - started, task.id]);
+        return true;
+      }
+
+      // The step after the reading: judge the whole book and write the Book Bible.
       const content = contentChapters(chapters);
       const excerpt = (chapter: AnalysisChapter | undefined) =>
         chapter ? chapter.blocks.filter((b) => b.type === 'paragraph').map(blockText).join(' ').split(/\s+/).slice(0, 130).join(' ') : '';

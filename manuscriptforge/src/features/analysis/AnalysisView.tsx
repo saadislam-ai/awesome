@@ -38,7 +38,8 @@ function ProgressStrip({ analysis }: { analysis: Analysis }) {
       <div className="job-line">
         <strong>Full analysis</strong>
         <span className="muted">
-          {analysis.status === 'running' && (stepsDone >= analysis.tasks - 1 ? 'Writing the assessment of the whole book' : `Reading passage ${stepsDone + 1} of ${analysis.tasks - 1}`)}
+          {analysis.status === 'running' &&
+            (stepsDone < analysis.passages ? `Reading passage ${stepsDone + 1} of ${analysis.passages}` : stepsDone === analysis.passages ? 'Judging the book as a whole' : 'Writing the submission assessment')}
           {analysis.status === 'queued' && 'Waiting to start'}
           {analysis.status === 'paused' && `On hold after ${stepsDone} of ${analysis.tasks} steps`}
           {active && remaining > 20 && ` · about ${remaining > 90 ? `${Math.round(remaining / 60)} min` : `${Math.round(remaining)} s`} left`}

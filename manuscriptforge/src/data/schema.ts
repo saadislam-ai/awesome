@@ -236,6 +236,36 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE INDEX plan_items_by_plan ON plan_items(plan_id, position)`,
   ],
+  // Version 5: the record of a submission: its assessment, the letters written to its author, and what happened when.
+  [
+    `CREATE TABLE assessments (
+      book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+      data TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE letters (
+      id TEXT PRIMARY KEY,
+      book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL,
+      tone TEXT NOT NULL,
+      body TEXT NOT NULL,
+      source TEXT NOT NULL,
+      model TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      sent_at TEXT
+    )`,
+    `CREATE INDEX letters_by_book ON letters(book_id, created_at)`,
+    `CREATE TABLE submission_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      ts TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE INDEX submission_events_by_book ON submission_events(book_id, ts)`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

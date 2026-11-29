@@ -178,3 +178,13 @@ export function reportPdfDefinition(report: Report): Record<string, unknown> {
     content,
   };
 }
+
+/** A letter laid out for printing: one page of plain paragraphs. */
+export function letterPdfDefinition(letter: string): Record<string, unknown> {
+  return {
+    pageSize: 'A4',
+    pageMargins: [80, 90, 80, 80],
+    defaultStyle: { fontSize: 11, lineHeight: 1.35 },
+    content: letter.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => ({ text: p, margin: [0, 0, 0, 12] })),
+  };
+}
