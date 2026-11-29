@@ -1,4 +1,5 @@
-import { Check, CircleAlert, Maximize2, Minimize2, Pencil, Scissors, Sparkles } from 'lucide-react';
+import { Check, CircleAlert, Maximize2, Minimize2, Pencil, Scissors, Sparkles, Languages } from 'lucide-react';
+import type { Block } from '../../core/model/blocks';
 import { BYLINE } from '../../app/brand';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAi } from '../../app/ai';
@@ -9,6 +10,7 @@ import { formatCount } from '../../core/text/words';
 import { Button, ConfirmDialog, IconButton, Spinner } from '../../ui/components';
 import { MOD } from '../../ui/format';
 import { ImproveDialog } from '../ai/ImproveDialog';
+import { TranslateDialog } from './TranslateDialog';
 import { BookDetailsDialog } from '../library/BookDetailsDialog';
 import { ChapterList } from './ChapterList';
 import { RichEditor, type RichEditorHandle } from './RichEditor';
@@ -30,6 +32,7 @@ export function EditorView({ book }: { book: Book }) {
   }, [edits, book.id, suggestionsVersion]);
   const [heads, setHeads] = useState<ChapterHead[]>([]);
   const [chapter, setChapter] = useState<Chapter | null>(null);
+  const [translating, setTranslating] = useState<{ id: string; title: string; blocks: Block[] } | null>(null);
   const [loadCount, setLoadCount] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [liveWords, setLiveWords] = useState<number | null>(null);
@@ -277,6 +280,20 @@ export function EditorView({ book }: { book: Book }) {
           <Button size="sm" icon={<Pencil size={14} />} onClick={() => setDetails(true)}>Details</Button>
           <Button
             size="sm"
+            icon={<Languages size={14} />}
+            title="A rough working translation of this chapter, saved as a separate draft. The manuscript is not changed."
+            disabled={!chapter}
+            onClick={async () => {
+              await flush();
+              const fresh = chapter ? await library.getChapter(chapter.id) : null;
+              if (fresh) setTranslating({ id: fresh.id, title: fresh.title, blocks: fresh.blocks });
+            }}
+            data-testid="open-translate"
+          >
+            Translate
+          </Button>
+          <Button
+            size="sm"
             variant="primary"
             icon={<Sparkles size={14} />}
             onClick={async () => {
@@ -368,6 +385,7 @@ export function EditorView({ book }: { book: Book }) {
       </div>
 
       {details && <BookDetailsDialog book={book} onClose={() => setDetails(false)} />}
+      {translating && <TranslateDialog book={book} chapter={translating} onClose={() => setTranslating(null)} />}
       {improve && (
         <ImproveDialog book={book} chapters={heads} currentChapterId={chapter?.id ?? null} selection={improve.selection} onClose={() => setImprove(null)} onStarted={() => setImprove(null)} />
       )}

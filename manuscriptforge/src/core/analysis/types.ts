@@ -135,6 +135,11 @@ export interface BookStats {
   voice: VoiceNumbers;
   childrens: ChildrensFit | null;
   chapters: ChapterStats[];
+  /**
+   * The languages found in the book, by share of its words, when more than
+   * one was found. Chapters too short to tell are counted with the book's language.
+   */
+  languages?: { code: string; share: number; chapters: string[] }[];
 }
 
 export function readingEaseLabel(score: number): string {

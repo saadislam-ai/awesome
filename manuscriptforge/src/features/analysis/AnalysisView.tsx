@@ -16,6 +16,8 @@ import type { Analysis, StoredIssue } from '../../data/analysis';
 import { Button, ConfirmDialog, EmptyState, Pill, Spinner } from '../../ui/components';
 import { formatDateTime } from '../../ui/format';
 import { ImproveDialog } from '../ai/ImproveDialog';
+import { languageName } from '../../core/text/language';
+import { LanguageNotice } from '../ai/LanguageNotice';
 import { loadPdfFonts } from '../export/pdf-fonts';
 import { AssessmentPanel } from '../submission/AssessmentPanel';
 import { LetterPanel } from '../submission/LetterPanel';
@@ -409,6 +411,13 @@ export function AnalysisView({ book }: { book: Book }) {
                   <div><dt>Repeated phrases</dt><dd className="chips">{stats.repeatedPhrases.slice(0, 12).map((w) => <span key={w.text} className="tag">{w.text} <span className="muted">{w.count}</span></span>)}</dd></div>
                 )}
               </dl>
+              {stats.languages && stats.languages.length > 1 && (
+                <p className="notice notice-info" data-testid="languages-found">
+                  More than one language was found: {stats.languages.map((l) => `${languageName(l.code)} ${Math.max(1, Math.round(l.share * 100))}% (${l.chapters.slice(0, 3).join(', ')}${l.chapters.length > 3 ? '…' : ''})`).join(', ')}.
+                  Each passage is edited in its own language.
+                </p>
+              )}
+              <LanguageNotice language={book.language} />
               {!stats.englishChecks && <p className="fine-print">Word-list checks (adverbs, passive voice, filler, clichés) are available for English text only. Counts, readability (LIX) and repetition work in every language.</p>}
             </section>
 

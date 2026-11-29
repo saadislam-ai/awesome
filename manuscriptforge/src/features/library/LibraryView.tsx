@@ -1,4 +1,4 @@
-import { BookOpen, FileText, MoreHorizontal, Pencil, Search, Trash2, Upload, X, Moon } from 'lucide-react';
+import { BookOpen, FileText, MoreHorizontal, Pencil, Search, Trash2, Upload, X, Moon, Package } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app/context';
 import { ACCEPT_ATTRIBUTE } from '../../core/import';
@@ -6,6 +6,7 @@ import { BOOK_STATUSES, BOOK_TYPES, DECISIONS, decisionLabel, statusLabel, typeL
 import { RECOMMENDATION_LABELS } from '../../core/submission/assess';
 import type { SubmissionSummary } from '../../data/submissions';
 import { useAi } from '../../app/ai';
+import { exportProject, PROJECT_EXTENSION } from '../../data/project';
 import { BatchDialog } from '../batch/BatchDialog';
 import { languageName } from '../../core/text/language';
 import { formatCount } from '../../core/text/words';
@@ -27,7 +28,7 @@ function daysSince(date: string | null): number | null {
   return Number.isNaN(then) ? null : Math.max(0, Math.floor((Date.now() - then) / 86_400_000));
 }
 
-function BookCard({ book, summary, onOpen, onDetails, onDelete }: { book: Book; summary?: SubmissionSummary; onOpen(): void; onDetails(): void; onDelete(): void }) {
+function BookCard({ book, summary, onOpen, onDetails, onDelete, onProject }: { book: Book; summary?: SubmissionSummary; onOpen(): void; onDetails(): void; onDelete(): void; onProject(): void }) {
   const waiting = book.category === 'submission' && (book.decision ?? 'under_review') === 'under_review' ? daysSince(book.receivedAt) : null;
   const meta = [typeLabel(book.bookType), book.genre, languageName(book.language)].filter((part) => part && part !== 'Unknown');
   return (
@@ -43,6 +44,7 @@ function BookCard({ book, summary, onOpen, onDetails, onDelete }: { book: Book; 
           items={[
             { label: 'Open', icon: <BookOpen size={15} />, onSelect: onOpen },
             { label: 'Details', icon: <Pencil size={15} />, onSelect: onDetails },
+            { label: 'Save as a project file…', icon: <Package size={15} />, onSelect: onProject },
             { label: 'Delete…', icon: <Trash2 size={15} />, danger: true, onSelect: onDelete },
           ]}
         />
@@ -81,6 +83,16 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
   const [summaries, setSummaries] = useState<Record<string, SubmissionSummary>>({});
   const [decision, setDecision] = useState('');
   const [batchOpen, setBatchOpen] = useState(false);
+  const { platform, notify } = useApp();
+  const saveProject = async (book: Book) => {
+    try {
+      const project = await exportProject(platform.db, library, book.id);
+      const path = await platform.saveFile(project.fileName, PROJECT_EXTENSION, project.bytes);
+      if (path) notify('success', `Saved ${project.fileName}: the whole book with its versions, in one file.`);
+    } catch (e) {
+      reportError('library', e, 'The project file could not be saved.');
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -208,7 +220,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
         <input
           ref={fileInput}
           type="file"
-          accept={ACCEPT_ATTRIBUTE}
+          accept={`${ACCEPT_ATTRIBUTE},.${PROJECT_EXTENSION}`}
           hidden
           data-testid="import-input"
           onChange={(e) => {
@@ -323,7 +335,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
             )}
             <div className="book-grid">
               {visible.map((book) => (
-                <BookCard key={book.id} book={book} summary={summaries[book.id]} onOpen={() => void openBook(book.id)} onDetails={() => setDetails(book)} onDelete={() => setDeleting(book)} />
+                <BookCard key={book.id} book={book} summary={summaries[book.id]} onProject={() => void saveProject(book)} onOpen={() => void openBook(book.id)} onDetails={() => setDetails(book)} onDelete={() => setDeleting(book)} />
               ))}
             </div>
           </>

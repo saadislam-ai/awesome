@@ -3657,3 +3657,90 @@ input.score-input:not([type='checkbox']):not([type='range']):not([type='radio'])
   color: var(--muted);
   font-size: 13px;
 }
+
+.language-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.language-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ----- Help, translation ----------------------------------------------- */
+
+.help {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.help nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.help nav button {
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.help nav button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.help article {
+  padding: 18px 26px 30px;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  max-width: 74ch;
+  line-height: 1.55;
+}
+
+.help article h3 {
+  font-size: 18px;
+}
+
+.help article ul,
+.help article ol {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 6px;
+}
+
+.translate {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.translate-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.translate-columns h4 {
+  margin: 0 0 6px;
+  font-family: var(--ui-font);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}

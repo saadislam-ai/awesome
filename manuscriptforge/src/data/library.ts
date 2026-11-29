@@ -548,6 +548,11 @@ export class Library {
     await this.db.batch(this.replaceChapters(bookId, chapters, nowIso()));
   }
 
+  /** Replaces all chapters of a book with the ones given. Used when a book is rebuilt from a project file. */
+  async setChapters(bookId: string, chapters: { title: string; blocks: Block[] }[]): Promise<void> {
+    await this.db.batch(this.replaceChapters(bookId, chapters.map((c) => ({ id: newId('ch'), title: c.title, blocks: c.blocks })), nowIso()));
+  }
+
   async renameVersion(versionId: string, name: string): Promise<void> {
     await this.db.execute("UPDATE versions SET name = ? WHERE id = ? AND kind != 'original'", [name.trim() || 'Snapshot', versionId]);
   }

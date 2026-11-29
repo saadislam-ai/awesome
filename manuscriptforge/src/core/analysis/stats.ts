@@ -1,4 +1,5 @@
 import { blockText, type Block } from '../model/blocks';
+import { detectPassageLanguage } from '../text/language';
 import { CHILDRENS_FORMATS, CONTRACTION, FILLERS, NOT_ADVERBS, NOT_PASSIVE, PASSIVE, PAST_MARKERS, PRESENT_MARKERS } from './wordlists';
 import { countSyllables, dialogueShare, readability, round, splitDialogue, splitSentences, wordsOf } from './text';
 import type { BookStats, ChapterStats, ChildrensFit, Frequency, VoiceNumbers } from './types';
@@ -160,8 +161,18 @@ export function computeStats(input: AnalysisInput): BookStats {
   let narration = '';
   const perChapter: ChapterStats[] = [];
 
+  const byLanguage = new Map<string, { words: number; chapters: string[] }>();
   for (const chapter of chapters) {
     const paragraphs = chapterParagraphs(chapter).map((p) => p.text);
+    {
+      // Which language is this chapter in? A book can hold more than one.
+      const detected = detectPassageLanguage(paragraphs.join(' '));
+      const code = detected === 'und' ? input.language : detected;
+      const entry = byLanguage.get(code) ?? { words: 0, chapters: [] };
+      entry.words += paragraphs.join(' ').split(/\s+/).filter(Boolean).length;
+      entry.chapters.push(chapter.title);
+      byLanguage.set(code, entry);
+    }
     const sentences = paragraphs.flatMap(splitSentences);
     const words = paragraphs.flatMap(wordsOf);
     const share = dialogueShare(paragraphs);
@@ -253,6 +264,13 @@ export function computeStats(input: AnalysisInput): BookStats {
     voice,
     childrens: input.bookType === 'children' ? childrensFit(n, overall.grade, allSentences, english) : null,
     chapters: perChapter,
+    ...(byLanguage.size > 1
+      ? {
+          languages: [...byLanguage.entries()]
+            .map(([code, entry]) => ({ code, share: entry.words / Math.max([...byLanguage.values()].reduce((sum, e) => sum + e.words, 0), 1), chapters: entry.chapters }))
+            .sort((a, b) => b.share - a.share),
+        }
+      : {}),
   };
 }
 

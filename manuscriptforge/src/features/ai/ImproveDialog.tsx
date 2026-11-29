@@ -8,6 +8,7 @@ import type { Book, ChapterHead } from '../../core/model/book';
 import { languageName } from '../../core/text/language';
 import { formatCount } from '../../core/text/words';
 import { Button, Modal } from '../../ui/components';
+import { LanguageNotice } from './LanguageNotice';
 
 type Scope = 'chapter' | 'selection' | 'book' | 'choose';
 
@@ -276,6 +277,7 @@ export function ImproveDialog({ book, chapters, currentChapterId, selection, ini
           )}
         </div>
 
+        <LanguageNotice language={book.language} />
         {model.state === 'ready' ? (
           <p className="notice notice-info">Using {model.name}{model.speed ? ` (${Math.round(model.speed)} tokens per second)` : ''}. The book is not changed: you review every suggestion first.</p>
         ) : canLoad ? (

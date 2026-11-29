@@ -303,15 +303,19 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
     }
   }, [host, reportError]);
 
+  /** Settles once the jobs that were cut short by the last closing have been put on hold. */
+  const recovered = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    void (async () => {
+    recovered.current = (async () => {
+      // An overnight run picks its own work up again further down, and says so itself.
+      const overnight = (await batches.get())?.state === 'running';
       const interrupted = await edits.recoverInterrupted();
       const interruptedAnalyses = await analyses.recoverInterrupted();
       const interruptedPlans = await plans.recoverInterrupted();
-      await refreshJobs();
+      if (!overnight) await refreshJobs();
       if (interruptedPlans) notify('info', 'A plan was being made when the app closed. Open Review, Plans to resume it.');
-      if (interrupted) notify('info', 'An AI editing job was interrupted when the app closed. Open Review to resume it.');
-      if (interruptedAnalyses) notify('info', 'An analysis was interrupted when the app closed. Open Analysis to resume it.');
+      if (interrupted && !overnight) notify('info', 'An AI editing job was interrupted when the app closed. Open Review to resume it.');
+      if (interruptedAnalyses && !overnight) notify('info', 'An analysis was interrupted when the app closed. Open Analysis to resume it.');
     })().catch((e) => reportError('ai', e));
     void refresh();
     // Runs once when the app starts.
@@ -556,6 +560,8 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
     if (resumed.current || !scanned) return;
     resumed.current = true;
     void (async () => {
+      // First the interrupted jobs are put on hold. Only then can they be taken up again.
+      await recovered.current;
       const current = await batches.get();
       if (current?.state !== 'running') return;
       notify('info', 'An overnight run was interrupted. It is being continued.');

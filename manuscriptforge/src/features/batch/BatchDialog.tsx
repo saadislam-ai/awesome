@@ -56,7 +56,7 @@ function Progress({ batch }: { batch: Batch }) {
  */
 export function BatchDialog({ onClose }: { onClose(): void }) {
   const { books } = useApp();
-  const { batch, startBatch, stopBatch, models, settings, hardware, hasEngine, cloudKey } = useAi();
+  const { batch, startBatch, stopBatch, models, settings, hardware, hasEngine, cloudKey, model } = useAi();
   const cloud = settings.mode === 'cloud';
   const usable = useMemo(() => [...models].filter((m) => !m.problem).sort((a, b) => b.sizeBytes - a.sizeBytes), [models]);
   const [chosen, setChosen] = useState<Record<string, BatchTask>>({});
@@ -73,7 +73,9 @@ export function BatchDialog({ onClose }: { onClose(): void }) {
   const speed = settings.speeds[modelPath];
   // An analysis reads the text once. An edit reads it and writes it back. Both, when both are asked for.
   const tokens = picked.reduce((n, b) => n + b.wordCount * ({ analysis: 0.5, proofread: 1.6, line: 1.6, 'analysis+line': 2.1 } as const)[chosen[b.id]], 0);
-  const ready = cloud ? cloudKey : hasEngine && !!modelPath;
+  // Without the built-in engine (a server of your own is connected instead), the run uses that server.
+  const ownServer = !cloud && !hasEngine;
+  const ready = cloud ? cloudKey : ownServer ? model.state === 'ready' : !!modelPath;
   const vram = hardware?.gpus[0]?.vramBytes ?? 0;
 
   const start = async () => {
@@ -160,6 +162,8 @@ export function BatchDialog({ onClose }: { onClose(): void }) {
                 <p className="notice notice-warning">
                   Cloud mode is on: the run sends each chosen book to {cloudHost(settings.cloud) || 'the cloud provider'}. You are asked about each book that you have not sent there before. Locked books are left out.
                 </p>
+              ) : ownServer ? (
+                <p className="notice notice-info" data-testid="batch-own-server">The run uses the AI server you are connected to, with whichever model is loaded there.</p>
               ) : (
                 <label className="field">
                   <span className="field-label">Model for the run</span>
@@ -208,7 +212,7 @@ export function BatchDialog({ onClose }: { onClose(): void }) {
                 ))}
               </tbody>
             </table>
-            {!ready && <p className="notice notice-warning">{cloud ? 'Save an API key for the cloud AI under Settings first.' : 'Install an AI model under Settings first.'}</p>}
+            {!ready && <p className="notice notice-warning">{cloud ? 'Save an API key for the cloud AI under Settings first.' : ownServer ? 'Connect to an AI server under Settings first.' : 'Install an AI model under Settings first.'}</p>}
           </>
         )}
       </div>

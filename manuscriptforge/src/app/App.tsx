@@ -1,4 +1,4 @@
-import { BarChart3, Bot, Cloud as CloudIcon, Download, GitCompare, Keyboard, Library as LibraryIcon, PenLine, Settings, WifiOff, X } from 'lucide-react';
+import { BarChart3, Bot, CircleHelp, Cloud as CloudIcon, Download, GitCompare, Keyboard, Library as LibraryIcon, PenLine, Settings, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ImportError, importManuscript } from '../core/import';
 import type { BookCategory } from '../core/model/book';
@@ -13,6 +13,8 @@ import { SettingsView } from '../features/settings/SettingsView';
 import { Button, EmptyState, IconButton, Modal, Spinner } from '../ui/components';
 import { MOD } from '../ui/format';
 import { cloudHost } from '../core/ai/cloud';
+import { importProject, PROJECT_EXTENSION } from '../data/project';
+import { HelpDialog } from '../features/help/HelpDialog';
 import { useAi } from './ai';
 import { APP_NAME, BYLINE } from './brand';
 import { useApp, type ViewName } from './context';
@@ -41,6 +43,7 @@ const SHORTCUTS: [string, string][] = [
   [`${MOD}+B / I / U`, 'Bold, italic, underline'],
   [`${MOD}+Z / ${MOD}+Shift+Z`, 'Undo and redo'],
   [`${MOD}+/`, 'Show this list'],
+  ['F1', 'Open the help'],
 ];
 
 /** The sidebar's summary of the AI: which model is ready, and any editing in progress. */
@@ -102,7 +105,8 @@ function AiChip() {
 }
 
 export function Shell() {
-  const { view, setView, currentBook, closeBook, focusMode, toasts, dismissToast, library, notify, platform } = useApp();
+  const { view, setView, currentBook, closeBook, focusMode, toasts, dismissToast, library, notify, platform, refreshBooks } = useApp();
+  const [help, setHelp] = useState(false);
   const ai = useAi();
   const needsSetup = !ai.settings.setupDismissed && ai.model.state === 'none' && !ai.settings.lastModel && !ai.settings.serverUrl && ai.settings.mode !== 'cloud';
   const [setupOpen, setSetupOpen] = useState(needsSetup);
@@ -115,6 +119,15 @@ export function Shell() {
     async (file: File, category: BookCategory) => {
       setReading(`Reading ${file.name}…`);
       try {
+        // A project file is a whole book with its history. It is opened as it is, with no import questions.
+        if (file.name.toLowerCase().endsWith(`.${PROJECT_EXTENSION}`)) {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          const opened = await importProject(platform.db, library, new Uint8Array(await file.arrayBuffer()));
+          await refreshBooks();
+          setShelf(opened.category);
+          notify('success', `"${opened.title}" was opened from the project file, with its versions and notes.`);
+          return;
+        }
         // Let the "reading" message appear before the heavy work starts.
         await new Promise((resolve) => setTimeout(resolve, 30));
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -124,18 +137,23 @@ export function Shell() {
         });
         setPending({ fileName: file.name, bytes, result, category });
       } catch (e) {
-        const friendly = e instanceof ImportError ? e.message : 'This file could not be read. It may be damaged or in a format that is not supported.';
+        const project = file.name.toLowerCase().endsWith(`.${PROJECT_EXTENSION}`);
+        const friendly = e instanceof ImportError || (project && e instanceof Error) ? e.message : 'This file could not be read. It may be damaged or in a format that is not supported.';
         notify('error', friendly);
         void library.addLog('error', 'import', `Could not import ${file.name}: ${friendly}`, e instanceof Error ? e.stack : String(e)).catch(() => undefined);
       } finally {
         setReading(null);
       }
     },
-    [library, notify],
+    [library, notify, platform.db, refreshBooks],
   );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        return setHelp(true);
+      }
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       if (e.key === '1') {
         e.preventDefault();
@@ -219,6 +237,7 @@ export function Shell() {
             </span>
           )}
           {platform.info.kind === 'browser' && <span className="preview-chip">Browser preview</span>}
+          <button className="link-btn" onClick={() => setHelp(true)} data-testid="open-help"><CircleHelp size={14} /> Help</button>
           <button className="link-btn" onClick={() => setShortcuts(true)}><Keyboard size={14} /> Keyboard shortcuts</button>
         </div>
       </aside>
@@ -270,6 +289,7 @@ export function Shell() {
           </div>
         </Modal>
       )}
+      {help && <HelpDialog onClose={() => setHelp(false)} />}
       {shortcuts && (
         <Modal title="Keyboard shortcuts" size="sm" onClose={() => setShortcuts(false)}>
           <table className="plain-table shortcuts-table">

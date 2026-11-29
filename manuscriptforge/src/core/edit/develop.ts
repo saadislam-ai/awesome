@@ -6,7 +6,7 @@ import { markupToPlain } from './markup';
 import { checkNewText, type NewTextContext } from './newtext';
 import { parseEditReply, type ParsedParagraph } from './parse';
 import { toEdit } from './pipeline';
-import { BOOK_TYPE_PHRASE, replyTokenLimit } from './prompt';
+import { BOOK_TYPE_PHRASE, passageLanguage, replyTokenLimit } from './prompt';
 import type { Chunk, EditOptions, Flag, ParagraphEdit } from './types';
 import { markUnverifiedClaims } from './verify';
 
@@ -47,7 +47,8 @@ export interface DevelopResult {
 }
 
 export function buildDevelopMessages(chunk: Chunk, options: EditOptions, directives: string[], alreadyAdded: string[] = []): ChatMessage[] {
-  const language = options.language && options.language !== 'und' ? languageName(options.language) : '';
+  const passage = passageLanguage(chunk, options.language);
+  const language = passage.code && passage.code !== 'und' ? languageName(passage.code) : '';
   const rules = [
     'Carry out the plan where it concerns this passage. A paragraph the plan does not concern must come back exactly as it is: do not polish it.',
     'You may rewrite a paragraph, cut a paragraph, and add new paragraphs.',

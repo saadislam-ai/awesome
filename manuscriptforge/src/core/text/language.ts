@@ -36,6 +36,19 @@ export function normalizeLanguage(tag: string | undefined | null): string | unde
 }
 
 /**
+ * The language of one passage, when it can be told with some confidence
+ * and only among the languages this app knows. A passage is short, so the
+ * bar is higher than for a whole book: under about sixty words it returns
+ * "und" rather than guess.
+ */
+export function detectPassageLanguage(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.split(' ').length < 60) return 'und';
+  const iso3 = franc(clean.slice(0, 4000), { minLength: 200, only: Object.keys(ISO3_TO_CODE) });
+  return ISO3_TO_CODE[iso3] ?? 'und';
+}
+
+/**
  * Detects the main language of a text. Works fully offline. Returns "und"
  * when the sample is too short or the language is not recognised.
  */

@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../ai/provider';
-import { languageName } from '../text/language';
+import { detectPassageLanguage, languageName } from '../text/language';
+import { markupToPlain } from './markup';
 import type { Chunk, DirectLevel, EditOptions, EditStrength } from './types';
 
 const BOOK_TYPE: Record<EditOptions['bookType'], string> = {
@@ -41,15 +42,28 @@ const LEVEL_RULES: Record<DirectLevel, Record<EditStrength, string[]>> = {
   },
 };
 
+/**
+ * The language to edit a passage in. Usually the book's. But a book can
+ * hold a chapter, a letter or a long quotation in another language, and
+ * that must be edited in its own language, never "corrected" into the
+ * book's. Returns the code, and whether it differs from the book.
+ */
+export function passageLanguage(chunk: Chunk, bookLanguage: string): { code: string; differs: boolean } {
+  const detected = detectPassageLanguage(chunk.items.map((item) => markupToPlain(item.markup)).join(' '));
+  if (detected === 'und' || detected === bookLanguage) return { code: bookLanguage, differs: false };
+  return { code: detected, differs: !!bookLanguage && bookLanguage !== 'und' };
+}
+
 /** Builds the instructions and the passage for one request to the model. */
 export function buildEditMessages(chunk: Chunk, options: EditOptions): ChatMessage[] {
-  const language = options.language && options.language !== 'und' ? languageName(options.language) : '';
+  const passage = passageLanguage(chunk, options.language);
+  const language = passage.code && passage.code !== 'und' ? languageName(passage.code) : '';
   const rules = [
     ...LEVEL_RULES[options.level === 'proofread' ? 'proofread' : 'line'][options.strength],
     "Preserve the author's voice, tone, meaning and point of view. This is the author's book, not yours.",
     'Never change names, numbers, dates, facts, or what happens. Never add new information.',
     language
-      ? `The text is written in ${language}. Keep it in ${language} and follow ${language} spelling and punctuation conventions. Do not translate.`
+      ? `${passage.differs ? `This passage is written in ${language}, although most of the book is in ${languageName(options.language)}.` : `The text is written in ${language}.`} Keep it in ${language} and follow ${language} spelling and punctuation conventions. Do not translate.`
       : 'Keep the text in its original language. Do not translate.',
     'Keep the formatting marks exactly as they are used: *italic*, **bold**. Keep dialogue punctuation style as the author uses it.',
     'Return every paragraph, in the same order, with the same id. Never merge, split, add or drop paragraphs.',
