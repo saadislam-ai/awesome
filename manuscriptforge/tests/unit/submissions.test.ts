@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import initSqlJs from 'sql.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AiProvider, ChatRequest } from '../../src/core/ai/provider';
+import { HttpProvider, type AiProvider, type ChatRequest } from '../../src/core/ai/provider';
 import { exportLetterDocx } from '../../src/core/export/reportDocx';
 import { detectChapters } from '../../src/core/import';
 import { lengthFit, normaliseAssessment, numbersOf, type AssessmentNumbers } from '../../src/core/submission/assess';
@@ -92,7 +92,9 @@ async function analyse(bookId: string, provider: AiProvider) {
 describe('the numbers behind an assessment', () => {
   it('compares the length of a manuscript with what is usual for its kind', () => {
     expect(lengthFit({ bookType: 'fiction', genre: 'Epic fantasy', wordCount: 12000 })).toMatchObject({ verdict: 'short', range: [90000, 125000], note: 'At 12,000 words this is far shorter than a fantasy or science fiction novel usually is (90,000 to 125,000 words).' });
-    expect(lengthFit({ bookType: 'fiction', genre: '', wordCount: 85000 })).toMatchObject({ verdict: 'fits', compared: 'a novel' });
+    expect(lengthFit({ bookType: 'fiction', genre: 'Epic fantasy', wordCount: 12000 }).far).toBe(true);
+    expect(lengthFit({ bookType: 'fiction', genre: '', wordCount: 55000 })).toMatchObject({ verdict: 'short', far: false });
+    expect(lengthFit({ bookType: 'fiction', genre: '', wordCount: 85000 })).toMatchObject({ verdict: 'fits', compared: 'a novel', far: false });
     expect(lengthFit({ bookType: 'nonfiction', genre: 'Self-help', wordCount: 150000 }).note).toBe('At 150,000 words this is far longer than a practical or self-help book usually is (40,000 to 70,000 words).');
     expect(lengthFit({ bookType: 'fiction', genre: 'Short stories', wordCount: 4000 })).toMatchObject({ verdict: 'unknown', range: null });
     expect(lengthFit({ bookType: 'children', genre: '', wordCount: 520 }).note).toBe('At 520 words this has the length of a picture book (usually 300 to 1,000 words, for ages 3 to 7).');
@@ -121,6 +123,21 @@ describe('the numbers behind an assessment', () => {
     // Missing or odd values fall back on what was counted.
     expect(normaliseAssessment({ verdict: 'Fine.', score: 'high', effort: 'enormous' }, numbers)).toMatchObject({ score: 60, effort: 'medium', recommendation: 'revise', strengths: [] });
     expect(normaliseAssessment({ ...ASSESSMENT, score: 400 }, numbers).score).toBe(100);
+  });
+
+  it('does not let a model overlook that a manuscript is a fraction of the usual length', () => {
+    // What a small model really did with a 567-word "novel": praised the pacing, scored it 75, never mentioned the length.
+    const length = lengthFit({ bookType: 'fiction', genre: '', wordCount: 567 });
+    const numbers = { effort: 'light', ratingsAverage: 7.2, length } as AssessmentNumbers;
+    const blind = { ...ASSESSMENT, score: 78, recommendation: 'accept', verdict: 'Strong structure and pacing.', weaknesses: ['Character arcs are underdeveloped, especially for Tomas.'] };
+    const corrected = normaliseAssessment(blind, numbers);
+    expect(corrected.weaknesses).toEqual(['At 567 words this is far shorter than a novel usually is (70,000 to 110,000 words).', 'Character arcs are underdeveloped, especially for Tomas.']);
+    expect(corrected.recommendation).toBe('revise');
+    expect(corrected.reason).toContain('far from the usual length');
+    // A model that did notice is left alone.
+    expect(normaliseAssessment(ASSESSMENT, numbers).weaknesses).toEqual(ASSESSMENT.weaknesses);
+    // And a manuscript of ordinary length is never touched.
+    expect(normaliseAssessment(blind, { ...numbers, length: lengthFit({ bookType: 'fiction', genre: '', wordCount: 80000 }) })).toMatchObject({ recommendation: 'accept', weaknesses: blind.weaknesses });
   });
 });
 
@@ -254,6 +271,14 @@ describe('editorial letters', () => {
     ]);
     expect(checkLetter('Dear Eleanor, "The Lighthouse at Marrow Point" is lovely and we would love to publish it once revised. ' + 'More words here. '.repeat(20), base)).toEqual(['This asks for a revision, but a sentence reads like a promise to publish.']);
     expect(checkLetter('Dear Eleanor, no.', base)).toContain('The letter is very short.');
+    // A figure that the assessment never gave is flagged, a figure it did give is not.
+    const facts = 'At 567 words this is far shorter than a novel usually is (70,000 to 110,000 words).';
+    const wrong = 'Dear Eleanor, "The Lighthouse at Marrow Point" runs to 567,000 words, well over the usual 70,000 to 110,000. ' + 'More words here. '.repeat(20);
+    expect(checkLetter(wrong, { ...base, facts })).toEqual(['The letter gives a figure that is not in the assessment: 567,000. Check it.']);
+    expect(checkLetter(wrong.replace('567,000', '567'), { ...base, facts })).toEqual([]);
+    // "Advance the plot" is about the story, not about money.
+    expect(checkLetter('Dear Eleanor, in "The Lighthouse at Marrow Point" the dialogue does much to advance the plot. ' + 'More words here. '.repeat(20), base)).toEqual([]);
+    expect(checkLetter('Dear Eleanor, for "The Lighthouse at Marrow Point" we can pay an advance of $500. ' + 'More words here. '.repeat(20), { ...base, purpose: 'accept' })).toHaveLength(1);
   });
 
   it('are taken cleanly out of what a model replies', () => {
@@ -299,10 +324,55 @@ describe('editorial letters', () => {
     expect(await submissions.letters(bookId)).toHaveLength(1);
   });
 
+  it('never passes off a request for a revision as a rejection', async () => {
+    const bookId = await addNovel();
+    await analyse(bookId, editor());
+    const soft = 'Dear Eleanor,\n\nThank you for "The Lighthouse at Marrow Point". It has real potential, but significant revisions are necessary. We are confident that with these revisions it can reach its full potential, and we look forward to working with you on them.\n\nWarm regards,\nDr. Saad Islam';
+    const firm = 'Dear Eleanor,\n\nThank you for "The Lighthouse at Marrow Point". I am sorry to say that I will not be publishing it: at this length it is a fragment rather than a book. The prose is precise and I wish you every success with it.\n\nWith best wishes,\nDr. Saad Islam';
+    // Told what was wrong, the model gets it right the second time.
+    let calls = 0;
+    const learns = editor({ letter: () => (++calls === 1 ? soft : firm) });
+    const letter = await submissions.draftLetter(bookId, { purpose: 'decline', tone: 'kind' }, learns);
+    expect(letter.body).toBe(firm);
+    expect(letter.warnings).toEqual([]);
+    const retry = learns.requests.filter((r) => r.kind === 'letter')[1].request.messages;
+    expect(retry[retry.length - 1].content).toContain('That letter does not decline.');
+    // A rejection is asked for with one reason, not the whole list of faults.
+    const asked = learns.requests.find((r) => r.kind === 'letter')!.request.messages[1].content;
+    expect(asked).toContain('The decision: DECLINE.');
+    expect(asked).toContain('The reason for declining: At this length it is a fragment, not a book.');
+    expect(asked).not.toContain('Tomas has no motive');
+
+    // A model that cannot do it produces no letter at all, and the publisher is pointed to the template.
+    await expect(submissions.draftLetter(bookId, { purpose: 'decline', tone: 'kind' }, editor({ letter: () => soft }))).rejects.toThrow('did not write a clear rejection');
+    expect(await submissions.letters(bookId)).toHaveLength(1);
+  });
+
   it('save as a Word document with the sign-off on separate lines', () => {
     const xml = strFromU8(unzipSync(exportLetterDocx(templateLetter(base)))['word/document.xml']);
     expect(xml).toContain('<w:t xml:space="preserve">Dear Eleanor,</w:t>');
     expect(xml).toContain('<w:t xml:space="preserve">With warm regards,</w:t></w:r><w:r><w:br/></w:r><w:r><w:t xml:space="preserve">Dr. Saad Islam</w:t>');
     expect(xml).toContain('&quot;The Lighthouse at Marrow Point&quot;');
   });
+});
+
+// Runs against a real model, skipped unless a server is named:
+//   MF_TEST_AI_URL=http://127.0.0.1:8080 [MF_TEST_AI_KEY=...] npm test -- submissions
+// It prints the assessment and the letters, for judging a model by eye.
+describe.runIf(!!process.env.MF_TEST_AI_URL)('with a real model', () => {
+  it('assesses the sample novel as a submission and writes to its author', async () => {
+    const provider = new HttpProvider({ baseUrl: process.env.MF_TEST_AI_URL!, apiKey: process.env.MF_TEST_AI_KEY, label: 'live model' });
+    const bookId = await addNovel();
+    await submissions.setPublisher({ name: 'Dr. Saad Islam', house: 'Harbour Press', profile: 'Literary fiction for adults, 70,000 words and up.' });
+    const analysis = await analyse(bookId, provider);
+    const assessment = await submissions.getAssessment(bookId);
+    console.log(['ASSESSMENT', `analysis: ${analysis.tasksDone} of ${analysis.tasks} steps, ${analysis.tasksFailed} failed`, JSON.stringify(assessment, null, 1)].join('\n'));
+    expect(assessment).not.toBeNull();
+    expect(assessment!.verdict.length).toBeGreaterThan(20);
+    for (const [purpose, tone] of [['revise', 'encouraging'], ['decline', 'kind']] as const) {
+      const letter = await submissions.draftLetter(bookId, { purpose, tone }, provider);
+      console.log([`LETTER (${purpose}, ${tone})`, letter.body, `warnings: ${letter.warnings.join(' | ') || 'none'}`].join('\n'));
+      expect(letter.body).toContain('Dear');
+    }
+  }, 1_800_000);
 });

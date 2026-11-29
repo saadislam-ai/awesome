@@ -128,8 +128,19 @@ export function buildLetterMessages(context: LetterContext, previous?: string): 
     `Manuscript: "${context.title}"`,
     `Signed by: ${[context.publisherName.trim(), context.publisherHouse.trim()].filter(Boolean).join(', ') || '(leave "[Your name]" for the publisher to fill in)'}`,
     ...(context.verdict ? ['', `The publisher's assessment: ${context.verdict}`] : []),
-    ...(context.strengths.length ? ['', 'What works:', ...context.strengths.map((s) => `- ${s}`)] : []),
-    ...(context.weaknesses.length ? ['', 'What does not yet work:', ...context.weaknesses.map((w) => `- ${w}`)] : []),
+    // A rejection gets one strength and one reason. Given the whole list, a model writes a revision letter instead.
+    ...(context.purpose === 'decline'
+      ? [
+          '',
+          'The decision: DECLINE. The publisher will not publish this manuscript, and the letter must say so plainly in its first or second paragraph.',
+          ...(context.strengths.length ? [`One thing that is good, which may be mentioned in a sentence: ${context.strengths[0]}`] : []),
+          ...(context.weaknesses.length ? [`The reason for declining: ${context.weaknesses[0]}`] : []),
+        ]
+      : [
+          ...(context.purpose === 'accept' ? ['', 'The decision: ACCEPT. The publisher wants to publish this manuscript.'] : ['', 'The decision: ASK FOR A REVISION. Not an acceptance and not a rejection.']),
+          ...(context.strengths.length ? ['', 'What works:', ...context.strengths.map((s) => `- ${s}`)] : []),
+          ...(context.weaknesses.length ? ['', 'What does not yet work:', ...context.weaknesses.map((w) => `- ${w}`)] : []),
+        ]),
     ...(context.note?.trim() && !previous ? ['', `The publisher also wants this said: ${context.note.trim()}`] : []),
     '',
     'Write the letter.',
@@ -154,16 +165,32 @@ export function parseLetter(reply: string): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+const REFUSAL =
+  /\b(?:not (?:be )?(?:able|in a position) to (?:offer|publish|take|accept)|(?:will|shall|would|can|do) not (?:be )?(?:making an offer|publish(?:ing)?|offer(?:ing)?|take|taking|accept(?:ing)?|proceed(?:ing)?|move forward|moving forward)|won't be (?:publishing|offering|taking)|cannot (?:offer|publish|take|accept)|(?:have )?decided not to|must (?:decline|pass)|unable to (?:offer|publish|take|accept)|(?:is|was) not (?:right|a fit|the right fit|suitable) for (?:us|our list|me)|pass on (?:this|it|the)|decline(?:d)? to (?:offer|publish|take))/i;
+
+/** True when a letter says no in so many words. */
+export function refusesClearly(letter: string): boolean {
+  return REFUSAL.test(letter);
+}
+
 /** Things in a letter that the publisher should look at before sending it. */
-export function checkLetter(letter: string, context: Pick<LetterContext, 'purpose' | 'title' | 'author'>): string[] {
+export function checkLetter(letter: string, context: Pick<LetterContext, 'purpose' | 'title' | 'author'> & { /** What the letter was written from. Figures found nowhere in it are flagged. */ facts?: string }): string[] {
   const warnings: string[] = [];
+  if (context.facts !== undefined) {
+    // A model asked to pass on "567 words" has been seen to write "567,000 words". Any figure the assessment does not contain is suspect.
+    const figures = (value: string) => (value.match(/\d[\d,.\s]*\d|\d/g) ?? []).map((f) => f.replace(/[^\d]/g, '')).filter((f) => f.length >= 2);
+    const known = new Set(figures(`${context.facts} ${context.title}`));
+    const strange = [...new Set((letter.match(/\d[\d,.]*\d|\d{2,}/g) ?? []).filter((f) => !known.has(f.replace(/[^\d]/g, ''))))];
+    if (strange.length) warnings.push(`The letter gives a figure that is not in the assessment: ${strange.slice(0, 3).join(', ')}. Check it.`);
+  }
   const text = letter.toLowerCase();
   const placeholders = letter.match(/\[[^\]\n]{2,40}\]/g) ?? [];
   if (placeholders.length) warnings.push(`A blank is still to be filled in: ${[...new Set(placeholders)].slice(0, 3).join(', ')}`);
   if (context.title.trim() && !text.includes(context.title.trim().toLowerCase())) warnings.push('The letter does not mention the title of the manuscript.');
-  if (/\b(?:advance|royalt(?:y|ies)|contract|print run|per cent of|percent of|\$\s?\d|£\s?\d|€\s?\d)\b/i.test(letter)) warnings.push('The letter mentions money or contract terms. Make sure it says exactly what you mean to offer.');
+  // "Advance the plot" is not an advance.
+  if (/\b(?:an advance\b|advance (?:of|against|payment)|royalt(?:y|ies)\b|contract\b|print run\b|per cent of\b|percent of\b)|[$£€]\s?\d/i.test(letter)) warnings.push('The letter mentions money or contract terms. Make sure it says exactly what you mean to offer.');
   const offers = /\b(?:pleased|delighted|happy|glad|thrilled) to (?:offer|publish|accept)|would (?:like|love) to publish|we (?:will|are going to) publish|offer of publication/i.test(letter);
-  const refuses = /\b(?:not (?:be )?(?:able|in a position) to (?:offer|publish|take)|will not be (?:making an offer|publishing|offering)|have decided not to|must decline|unable to (?:offer|publish|take)|is not (?:right|a fit) for (?:us|our list)|pass on)/i.test(letter);
+  const refuses = REFUSAL.test(letter);
   if (context.purpose === 'decline' && offers) warnings.push('This is meant to decline, but a sentence reads like an offer to publish.');
   if (context.purpose === 'decline' && !refuses) warnings.push('This is meant to decline, but it does not clearly say no. An author should not be left wondering.');
   if (context.purpose === 'accept' && refuses) warnings.push('This is meant to accept, but a sentence reads like a refusal.');
@@ -172,7 +199,8 @@ export function checkLetter(letter: string, context: Pick<LetterContext, 'purpos
     warnings.push('This is meant to decline, but it invites the author to send the book again.');
   }
   const words = countWords(letter);
-  if (words < 60) warnings.push('The letter is very short.');
+  // A rejection may be brief. Other letters owe the author more.
+  if (words < (context.purpose === 'decline' ? 35 : 60)) warnings.push('The letter is very short.');
   if (words > 520) warnings.push(`The letter is long (${words} words). Authors read the first page.`);
   return warnings;
 }
@@ -180,7 +208,28 @@ export function checkLetter(letter: string, context: Pick<LetterContext, 'purpos
 /** Has the model write the letter, or write it again with a change. */
 export async function writeLetter(provider: AiProvider, context: LetterContext, chat: ChatOptions = {}, previous?: string): Promise<{ letter: string; tokens: number }> {
   const reply = await provider.chat({ messages: buildLetterMessages(context, previous), temperature: 0.6, maxTokens: 900 }, chat);
-  const letter = parseLetter(reply.text);
+  let letter = parseLetter(reply.text);
+  let tokens = reply.completionTokens ?? 0;
   if (countWords(letter) < 40) throw new AiError('The model did not write a usable letter.', true);
-  return { letter, tokens: reply.completionTokens ?? 0 };
+  // A rejection that does not reject is worse than no letter. The model gets one more chance, told what was wrong.
+  const fails = () => context.purpose === 'decline' && (!refusesClearly(letter) || /\b(?:look forward to (?:working|reading|seeing)|resubmit|revis(?:ed|ion) (?:manuscript|version))\b/i.test(letter));
+  if (fails()) {
+    const again = await provider.chat(
+      {
+        messages: [
+          ...buildLetterMessages(context, previous),
+          { role: 'assistant', content: letter },
+          { role: 'user', content: 'That letter does not decline. The publisher is NOT going to publish this manuscript and is NOT asking for a revision. Write it again. It must say plainly that the publisher will not be publishing the manuscript, give the one reason briefly, wish the author well, and stop. Do not ask for changes and do not mention working together.' },
+        ],
+        temperature: 0.4, maxTokens: 900,
+      },
+      chat,
+    );
+    tokens += again.completionTokens ?? 0;
+    letter = parseLetter(again.text);
+    if (countWords(letter) < 40 || fails()) {
+      throw new AiError('The model did not write a clear rejection: its letter read like a request for a revision. Use "Start from the template" for this letter, which says no plainly, and edit that.');
+    }
+  }
+  return { letter, tokens };
 }

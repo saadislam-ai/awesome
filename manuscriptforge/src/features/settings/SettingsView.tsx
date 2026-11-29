@@ -1,4 +1,5 @@
 import { Bot, BookMarked, CheckCircle2, Copy, HardDrive, ShieldCheck, XCircle } from 'lucide-react';
+import type { Publisher } from '../../data/submissions';
 import { APP_NAME, BYLINE } from '../../app/brand';
 import { useEffect, useState } from 'react';
 import { useAi } from '../../app/ai';
@@ -28,6 +29,50 @@ interface LogRow {
   scope: string;
   message: string;
   detail: string | null;
+}
+
+/** Who signs letters to authors, and what they publish. */
+function PublisherCard() {
+  const { submissions } = useAi();
+  const { reportError } = useApp();
+  const [publisher, setPublisher] = useState<Publisher | null>(null);
+  const [saved, setSaved] = useState(true);
+
+  useEffect(() => {
+    submissions.getPublisher().then(setPublisher).catch((e) => reportError('settings', e));
+  }, [submissions, reportError]);
+
+  if (!publisher) return null;
+  const set = (patch: Partial<Publisher>) => {
+    setPublisher({ ...publisher, ...patch });
+    setSaved(false);
+  };
+  const save = async () => {
+    try {
+      await submissions.setPublisher(publisher);
+      setSaved(true);
+    } catch (e) {
+      reportError('settings', e, 'Could not save.');
+    }
+  };
+  return (
+    <section className="card" data-testid="publisher-card">
+      <h2>Publisher</h2>
+      <p className="muted">Used when the app drafts a letter to an author and when it judges how a submission fits what you publish. It stays on this computer.</p>
+      <div className="form-grid">
+        <Field label="Your name" hint="Signs letters to authors.">
+          <input value={publisher.name} onChange={(e) => set({ name: e.target.value })} onBlur={() => void save()} aria-label="Your name" />
+        </Field>
+        <Field label="Publishing house" hint="Optional. Shown under your name.">
+          <input value={publisher.house} onChange={(e) => set({ house: e.target.value })} onBlur={() => void save()} aria-label="Publishing house" />
+        </Field>
+        <Field label="What you publish" hint="In your own words: kinds of book, readers, usual lengths, what you never take. The assessment of a submission is judged against this." className="span-2">
+          <textarea rows={3} value={publisher.profile} onChange={(e) => set({ profile: e.target.value })} onBlur={() => void save()} aria-label="What you publish" placeholder="For example: literary fiction and narrative non-fiction for adults, 70,000 to 110,000 words. No poetry, no picture books." />
+        </Field>
+      </div>
+      <span className={`save-state ${saved ? 'save-saved' : ''}`} data-testid="publisher-saved">{saved ? 'Saved' : 'Not saved yet'}</span>
+    </section>
+  );
 }
 
 export function SettingsView() {
@@ -229,13 +274,15 @@ export function SettingsView() {
           )}
         </section>
 
+        <PublisherCard />
+
         <section className="card">
           <h2>About</h2>
           <p>
             <strong>{APP_NAME}</strong> {platform.info.version} on {platform.info.os}. <span data-testid="byline-about">{BYLINE}</span>.
           </p>
-          <p className="muted">Milestone 4 of 6: analysis, the Book Bible, proofreading, line editing, developmental editing and "Expand and lengthen", all with tracked changes that you approve.</p>
-          <p className="fine-print">Coming next: analysis and Book Bible (3), developmental editing and expansion (4), submissions workflow (5), cloud mode and signed installers (6).</p>
+          <p className="muted">Milestone 5 of 6: analysis, the Book Bible, four kinds of AI editing with tracked changes that you approve, and the submissions workflow with assessments and letters to authors.</p>
+          <p className="fine-print">Still to come (Milestone 6): optional cloud AI, overnight batch mode, and signed installers.</p>
         </section>
       </div>
     </div>

@@ -24,6 +24,8 @@ export interface LengthFit {
   compared: string;
   range: [number, number] | null;
   verdict: 'short' | 'fits' | 'long' | 'unknown';
+  /** True when the length is so far from the usual that the manuscript cannot be published as that kind of book. */
+  far: boolean;
   note: string;
 }
 
@@ -86,7 +88,7 @@ export function lengthFit(book: { bookType: BookKind; genre: string; wordCount: 
   if (book.bookType === 'children') {
     const format = CHILDRENS_FORMATS.find((f) => words <= f.range[1]) ?? CHILDRENS_FORMATS[CHILDRENS_FORMATS.length - 1];
     return {
-      compared: `a ${format.name.toLowerCase()}`, range: format.range, verdict: 'fits',
+      compared: `a ${format.name.toLowerCase()}`, range: format.range, verdict: 'fits', far: false,
       note: `At ${n(words)} words this has the length of a ${format.name.toLowerCase()} (usually ${n(format.range[0])} to ${n(format.range[1])} words, for ages ${format.ages}).`,
     };
   }
@@ -94,16 +96,16 @@ export function lengthFit(book: { bookType: BookKind; genre: string; wordCount: 
   const found = table.find(([pattern]) => pattern.test(book.genre));
   const compared = found?.[1] ?? (book.bookType === 'nonfiction' ? 'a non-fiction book' : 'a novel');
   const range = found ? found[2] : book.bookType === 'nonfiction' ? ([50000, 90000] as [number, number]) : ([70000, 110000] as [number, number]);
-  if (!range) return { compared, range: null, verdict: 'unknown', note: `At ${n(words)} words. There is no usual length for ${compared}.` };
+  if (!range) return { compared, range: null, verdict: 'unknown', far: false, note: `At ${n(words)} words. There is no usual length for ${compared}.` };
   const span = `${n(range[0])} to ${n(range[1])} words`;
   if (words < range[0] * 0.85) {
     const far = words < range[0] * 0.5;
-    return { compared, range, verdict: 'short', note: `At ${n(words)} words this is ${far ? 'far ' : ''}shorter than ${compared} usually is (${span}).` };
+    return { compared, range, verdict: 'short', far, note: `At ${n(words)} words this is ${far ? 'far ' : ''}shorter than ${compared} usually is (${span}).` };
   }
   if (words > range[1] * 1.15) {
-    return { compared, range, verdict: 'long', note: `At ${n(words)} words this is ${words > range[1] * 1.5 ? 'far ' : ''}longer than ${compared} usually is (${span}).` };
+    return { compared, range, verdict: 'long', far: words > range[1] * 1.5, note: `At ${n(words)} words this is ${words > range[1] * 1.5 ? 'far ' : ''}longer than ${compared} usually is (${span}).` };
   }
-  return { compared, range, verdict: 'fits', note: `At ${n(words)} words this is within the usual length of ${compared} (${span}).` };
+  return { compared, range, verdict: 'fits', far: false, note: `At ${n(words)} words this is within the usual length of ${compared} (${span}).` };
 }
 
 /** What the counted findings say about how much editing a manuscript needs. */
@@ -173,6 +175,7 @@ export function buildAssessmentRequest(input: AssessmentInput): { messages: Chat
   const user = [
     `Manuscript: "${book.title}"${book.author ? ` by ${book.author}` : ''}. ${book.bookType === 'children' ? "Children's book" : book.bookType === 'nonfiction' ? 'Non-fiction' : 'Fiction'}${book.genre ? `, ${book.genre}` : ''}${book.language !== 'und' ? `, in ${languageName(book.language)}` : ''}.`,
     numbers.length.note,
+    ...(numbers.length.far ? ['A manuscript this far from the usual length cannot be published as it stands, however well it is written. Your verdict, weaknesses and recommendation must say so.'] : []),
     ...(input.profile.trim() ? ['', `What this publisher publishes: ${input.profile.trim().slice(0, 600)}`] : ['', 'The publisher has not described their list, so judge fit with the genre and readership in general.']),
     '',
     `Summary from the analysis: ${synthesis.summary}`,
@@ -226,10 +229,19 @@ export function normaliseAssessment(raw: Record<string, unknown>, numbers: Asses
     reason = `${reason} (The AI recommended to ${recommendation} but scored the manuscript ${score} out of 100. The two do not agree, so this is shown as a revision. Decide for yourself.)`.trim();
     recommendation = 'revise';
   }
-  return {
-    score, verdict: clean(raw.verdict, 500), strengths: list(raw.strengths, 4, 220), weaknesses: list(raw.weaknesses, 5, 240), market: clean(raw.market, 700),
-    effort, effortReason: clean(raw.effortReason, 240), recommendation, reason, numbers,
-  };
+  const verdict = clean(raw.verdict, 500);
+  let weaknesses = list(raw.weaknesses, 5, 240);
+  // A manuscript at a fraction (or a multiple) of the usual length is not publishable as it stands. A model that
+  // overlooks this is corrected by the count: the length is named first among the weaknesses, and it is not accepted.
+  if (numbers.length?.far) {
+    const mentioned = /\b(?:length|short|brief|long|words?|fragment|novella|too thin)\b/i.test(`${verdict} ${weaknesses.join(' ')}`);
+    if (!mentioned) weaknesses = [numbers.length.note, ...weaknesses].slice(0, 5);
+    if (recommendation === 'accept') {
+      reason = `${reason} (The AI recommended to accept, but the manuscript is far from the usual length for its kind, so this is shown as a revision.)`.trim();
+      recommendation = 'revise';
+    }
+  }
+  return { score, verdict, strengths: list(raw.strengths, 4, 220), weaknesses, market: clean(raw.market, 700), effort, effortReason: clean(raw.effortReason, 240), recommendation, reason, numbers };
 }
 
 /** Asks the model for its assessment of a submission. */

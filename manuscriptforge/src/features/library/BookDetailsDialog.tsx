@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { useAi } from '../../app/ai';
 import { useApp } from '../../app/context';
 import { BOOK_STATUSES, BOOK_TYPES, DECISIONS, type Book, type BookCategory, type BookStatus, type BookType, type Decision } from '../../core/model/book';
+import { decisionLabel } from '../../core/model/book';
 import { LANGUAGE_NAMES } from '../../core/text/language';
 import { formatCount } from '../../core/text/words';
 import { Button, ConfirmDialog, Field, Modal } from '../../ui/components';
@@ -24,6 +26,7 @@ interface Props {
 
 export function BookDetailsDialog({ book, onClose, confirmDeleteOnly = false }: Props) {
   const { library, refreshBooks, notify, reportError, closeBook, currentBook } = useApp();
+  const { submissions } = useAi();
   const [form, setForm] = useState({
     title: book.title, author: book.author, category: book.category, bookType: book.bookType, genre: book.genre,
     language: book.language, status: book.status, tags: book.tags.join(', '), authorContact: book.authorContact,
@@ -41,6 +44,10 @@ export function BookDetailsDialog({ book, onClose, confirmDeleteOnly = false }: 
           ? { authorContact: form.authorContact.trim(), receivedAt: form.receivedAt || null, decision: form.decision as Decision }
           : {}),
       });
+      // A decision made here goes on the record of the submission like one made anywhere else.
+      if (form.category === 'submission' && form.decision !== (book.decision ?? 'under_review')) {
+        await submissions.addEvent(book.id, 'decision', decisionLabel(form.decision as Decision));
+      }
       await refreshBooks();
       notify('success', 'Book details saved.');
       onClose();

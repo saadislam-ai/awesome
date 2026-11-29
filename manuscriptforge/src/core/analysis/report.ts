@@ -2,6 +2,7 @@ import type { BookBible } from './bible';
 import type { ChartSpec } from './charts';
 import type { BookKind, Synthesis } from './deep';
 import { CATEGORY_INFO, lixLabel, readingEaseLabel, SEVERITY_LABELS, type BookStats, type Issue, type Severity } from './types';
+import { EFFORT_LABELS, RECOMMENDATION_LABELS, type Assessment } from '../submission/assess';
 import { languageName } from '../text/language';
 
 export type ReportBlock =
@@ -30,6 +31,8 @@ export interface ReportInput {
   synthesis: Synthesis | null;
   issues: (Issue & { status?: string })[];
   bible: BookBible | null;
+  /** For a manuscript from a new author: the submission assessment. */
+  assessment?: Assessment | null;
   /** Name of the model that did the reading, or empty for a quick check. */
   model: string;
   date: Date;
@@ -86,6 +89,19 @@ export function buildReport(input: ReportInput): Report {
   const counts = (['high', 'medium', 'low'] as Severity[]).map((s) => `${open.filter((i) => i.severity === s).length} ${SEVERITY_LABELS[s].toLowerCase()}`);
   facts.push(['Findings', counts.join(', ')]);
   sections.push({ heading: 'At a glance', blocks: [{ kind: 'facts', rows: facts }] });
+
+  const assessment = input.assessment;
+  if (assessment) {
+    const blocks: ReportBlock[] = [
+      { kind: 'facts', rows: [['Overall score', `${assessment.score} out of 100`], ['Recommendation', RECOMMENDATION_LABELS[assessment.recommendation]], ['Editing effort', `${EFFORT_LABELS[assessment.effort]}${assessment.effortReason ? `. ${assessment.effortReason}` : ''}`], ['Length', assessment.numbers.length.note]] },
+    ];
+    if (assessment.verdict) blocks.push({ kind: 'p', text: assessment.verdict });
+    if (assessment.reason) blocks.push({ kind: 'p', text: assessment.reason });
+    if (assessment.strengths.length) blocks.push({ kind: 'p', text: 'Strengths:' }, { kind: 'bullets', items: [...assessment.strengths] });
+    if (assessment.weaknesses.length) blocks.push({ kind: 'p', text: 'Weaknesses:' }, { kind: 'bullets', items: [...assessment.weaknesses] });
+    if (assessment.market) blocks.push({ kind: 'p', text: `Genre, readership and fit: ${assessment.market}` });
+    sections.push({ heading: 'Submission assessment', blocks });
+  }
 
   if (synthesis) {
     const blocks: ReportBlock[] = [];

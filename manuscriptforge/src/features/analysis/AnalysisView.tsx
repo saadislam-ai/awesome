@@ -10,16 +10,19 @@ import { exportFileName } from '../../core/export';
 import { reportPdfDefinition, renderPdf, unsupportedScript } from '../../core/export/pdf';
 import { exportReportDocx } from '../../core/export/reportDocx';
 import type { Book, ChapterHead } from '../../core/model/book';
+import type { Assessment } from '../../core/submission/assess';
 import { formatCount } from '../../core/text/words';
 import type { Analysis, StoredIssue } from '../../data/analysis';
 import { Button, ConfirmDialog, EmptyState, Pill, Spinner } from '../../ui/components';
 import { formatDateTime } from '../../ui/format';
 import { ImproveDialog } from '../ai/ImproveDialog';
 import { loadPdfFonts } from '../export/pdf-fonts';
+import { AssessmentPanel } from '../submission/AssessmentPanel';
+import { LetterPanel } from '../submission/LetterPanel';
 import { BibleEditor } from './BibleEditor';
 import { Chart, Meter } from './Chart';
 
-type Tab = 'overview' | 'findings' | 'chapters' | 'bible' | 'report';
+type Tab = 'overview' | 'findings' | 'chapters' | 'bible' | 'assessment' | 'letter' | 'report';
 
 const GROUP_LABELS: Record<IssueGroup, string> = { story: 'Story', argument: 'Argument and structure', children: 'Young readers', language: 'Language' };
 const SEVERITY_TONE: Record<Severity, 'danger' | 'warning' | 'neutral'> = { high: 'danger', medium: 'warning', low: 'neutral' };
@@ -71,7 +74,8 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
 
 export function AnalysisView({ book }: { book: Book }) {
   const { library, platform, notify, reportError, openBook } = useApp();
-  const { analyses, startAnalysis, canRunAi, suggestionsVersion, model } = useAi();
+  const { analyses, startAnalysis, canRunAi, suggestionsVersion, model, submissions } = useAi();
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null | undefined>(undefined);
   const [issues, setIssues] = useState<StoredIssue[]>([]);
   const [heads, setHeads] = useState<ChapterHead[]>([]);
@@ -91,13 +95,14 @@ export function AnalysisView({ book }: { book: Book }) {
   const kind = book.bookType as BookKind;
 
   const load = useCallback(async () => {
-    const [current, list, chapterHeads, stored] = await Promise.all([analyses.latest(book.id), analyses.listIssues(book.id), library.listChapters(book.id), analyses.getBible(book.id)]);
+    const [current, list, chapterHeads, stored, assessed] = await Promise.all([analyses.latest(book.id), analyses.listIssues(book.id), library.listChapters(book.id), analyses.getBible(book.id), submissions.getAssessment(book.id)]);
+    setAssessment(assessed);
     setAnalysis(current);
     setIssues(list);
     setHeads(chapterHeads);
     setBible(stored);
     setStale(current ? await analyses.isStale(current) : false);
-  }, [analyses, library, book.id]);
+  }, [analyses, submissions, library, book.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,7 +179,7 @@ export function AnalysisView({ book }: { book: Book }) {
     try {
       const report = buildReport({
         book: { title: book.title, author: book.author, language: book.language, bookType: kind },
-        stats, chapters: result?.chapters ?? [], synthesis, issues, bible: await analyses.getBible(book.id), model: analysis.deep ? analysis.model : '', date: new Date(analysis.finishedAt ?? analysis.createdAt),
+        stats, chapters: result?.chapters ?? [], synthesis, issues, bible: await analyses.getBible(book.id), assessment: await submissions.getAssessment(book.id), model: analysis.deep ? analysis.model : '', date: new Date(analysis.finishedAt ?? analysis.createdAt),
       });
       const bytes = format === 'pdf' ? await renderPdf(reportPdfDefinition(report), await loadPdfFonts()) : exportReportDocx(report);
       const name = exportFileName(book.title, format, ' (analysis report)');
@@ -221,7 +226,11 @@ export function AnalysisView({ book }: { book: Book }) {
               </div>
               <div className="card">
                 <h3>Full analysis</h3>
-                <p className="muted">Everything in the quick check, plus structure, plot, characters, consistency and pacing as read by the AI, and a Book Bible. {aiHint}</p>
+                <p className="muted">
+                  Everything in the quick check, plus structure, plot, characters, consistency and pacing as read by the AI, and a Book Bible.
+                  {book.category === 'submission' ? ' For a submission it ends with an assessment: score, strengths, weaknesses and a recommendation. ' : ' '}
+                  {aiHint}
+                </p>
                 <Button variant="primary" icon={<Sparkles size={16} />} disabled={starting || !canRunAi} onClick={() => void run(true)} data-testid="run-full">Run the full analysis</Button>
               </div>
             </div>
@@ -233,7 +242,13 @@ export function AnalysisView({ book }: { book: Book }) {
 
   const highCount = open.filter((i) => i.severity === 'high').length;
   const scriptProblem = unsupportedScript(`${book.title} ${stats.topWords.map((w) => w.text).join(' ')}`);
-  const tabs: [Tab, string, number?][] = [['overview', 'Overview'], ['findings', 'Findings', open.length], ['chapters', 'Chapters'], ['bible', 'Book Bible'], ['report', 'Report']];
+  // A manuscript from a new author also has an assessment and letters. They stay with the book if it is later accepted.
+  const submission = book.category === 'submission' || !!assessment;
+  const tabs: [Tab, string, number?][] = [
+    ['overview', 'Overview'], ['findings', 'Findings', open.length], ['chapters', 'Chapters'], ['bible', 'Book Bible'],
+    ...(submission ? ([['assessment', 'Assessment'], ['letter', 'Letter']] as [Tab, string][]) : []),
+    ['report', 'Report'],
+  ];
 
   return (
     <div className="view analysis-view">
@@ -511,12 +526,15 @@ export function AnalysisView({ book }: { book: Book }) {
 
         {tab === 'bible' && <BibleEditor bookId={book.id} kind={kind} version={suggestionsVersion} />}
 
+        {tab === 'assessment' && submission && <AssessmentPanel book={book} onLetter={() => setTab('letter')} />}
+        {tab === 'letter' && submission && <LetterPanel book={book} />}
+
         {tab === 'report' && (
           <section className="card report-card">
             <h2><BookOpenText size={18} /> Analysis report</h2>
             <p>
               Everything on these tabs in one document that you can print, file or send to the author: the numbers, the charts, the assessment, the open findings with their locations, and the Book Bible.
-              Dismissed findings are left out.
+              Dismissed findings are left out.{assessment ? ' The submission assessment is included.' : ''}
             </p>
             {busy && <p className="notice notice-info">The analysis is still running. A report saved now contains what has been found so far.</p>}
             {scriptProblem && <p className="notice notice-warning">The PDF font cannot print {scriptProblem}. Use the Word report for this book.</p>}

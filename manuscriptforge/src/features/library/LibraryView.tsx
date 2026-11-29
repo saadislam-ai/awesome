@@ -2,27 +2,39 @@ import { BookOpen, FileText, MoreHorizontal, Pencil, Search, Trash2, Upload, X }
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app/context';
 import { ACCEPT_ATTRIBUTE } from '../../core/import';
-import { BOOK_STATUSES, BOOK_TYPES, decisionLabel, statusLabel, typeLabel, type Book, type BookCategory, type SearchHit } from '../../core/model/book';
+import { BOOK_STATUSES, BOOK_TYPES, DECISIONS, decisionLabel, statusLabel, typeLabel, type Book, type BookCategory, type SearchHit } from '../../core/model/book';
+import { RECOMMENDATION_LABELS } from '../../core/submission/assess';
+import type { SubmissionSummary } from '../../data/submissions';
+import { useAi } from '../../app/ai';
 import { languageName } from '../../core/text/language';
 import { formatCount } from '../../core/text/words';
 import { Button, EmptyState, Menu, Pill } from '../../ui/components';
 import { formatDate, MOD, relativeTime } from '../../ui/format';
 import { BookDetailsDialog } from './BookDetailsDialog';
 
-type SortKey = 'opened' | 'title' | 'author' | 'words' | 'added';
+type SortKey = 'opened' | 'title' | 'author' | 'words' | 'added' | 'received' | 'score';
 
 const STATUS_TONE: Record<Book['status'], 'neutral' | 'accent' | 'success' | 'warning'> = {
   imported: 'neutral', analyzed: 'accent', editing: 'warning', reviewed: 'accent', approved: 'success', exported: 'success',
 };
 const DECISION_TONE = { under_review: 'neutral', needs_work: 'warning', accept: 'success', decline: 'danger' } as const;
 
-function BookCard({ book, onOpen, onDetails, onDelete }: { book: Book; onOpen(): void; onDetails(): void; onDelete(): void }) {
+/** Whole days since a date, for "waiting 12 days". */
+function daysSince(date: string | null): number | null {
+  if (!date) return null;
+  const then = new Date(date.length === 10 ? `${date}T12:00:00` : date).getTime();
+  return Number.isNaN(then) ? null : Math.max(0, Math.floor((Date.now() - then) / 86_400_000));
+}
+
+function BookCard({ book, summary, onOpen, onDetails, onDelete }: { book: Book; summary?: SubmissionSummary; onOpen(): void; onDetails(): void; onDelete(): void }) {
+  const waiting = book.category === 'submission' && (book.decision ?? 'under_review') === 'under_review' ? daysSince(book.receivedAt) : null;
   const meta = [typeLabel(book.bookType), book.genre, languageName(book.language)].filter((part) => part && part !== 'Unknown');
   return (
     <article className="book-card" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()} data-testid="book-card">
       <div className="book-card-top">
         <Pill tone={STATUS_TONE[book.status]}>{statusLabel(book.status)}</Pill>
         {book.category === 'submission' && <Pill tone={DECISION_TONE[book.decision ?? 'under_review']}>{decisionLabel(book.decision)}</Pill>}
+        {summary && book.category === 'submission' && <span className="score-chip" title={`Assessment: ${summary.score} out of 100. Recommendation: ${RECOMMENDATION_LABELS[summary.recommendation]}.`} data-testid="card-score">{summary.score}</span>}
         <span className="grow" />
         <Menu
           label={`Actions for ${book.title}`}
@@ -47,7 +59,9 @@ function BookCard({ book, onOpen, onDetails, onDelete }: { book: Book; onOpen():
       <div className="book-card-foot">
         <span>{formatCount(book.wordCount)} words</span>
         <span>
-          {book.category === 'submission' && book.receivedAt ? `Received ${formatDate(book.receivedAt)}` : book.lastOpenedAt ? `Opened ${relativeTime(book.lastOpenedAt)}` : 'Not opened yet'}
+          {book.category === 'submission' && book.receivedAt
+            ? `Received ${formatDate(book.receivedAt)}${waiting !== null && waiting >= 1 ? ` · waiting ${waiting} day${waiting === 1 ? '' : 's'}` : ''}`
+            : book.lastOpenedAt ? `Opened ${relativeTime(book.lastOpenedAt)}` : 'Not opened yet'}
         </span>
       </div>
     </article>
@@ -62,6 +76,17 @@ interface Props {
 
 export function LibraryView({ category, onCategoryChange: setCategory, onImportFile }: Props) {
   const { books, openBook, library, reportError } = useApp();
+  const { submissions, suggestionsVersion } = useAi();
+  const [summaries, setSummaries] = useState<Record<string, SubmissionSummary>>({});
+  const [decision, setDecision] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    submissions.summaries().then((all) => !cancelled && setSummaries(all)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [submissions, books, suggestionsVersion]);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [type, setType] = useState('');
@@ -87,6 +112,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
     const q = query.trim().toLowerCase();
     const list = shelf.filter((b) => {
       if (status && b.status !== status) return false;
+      if (category === 'submission' && decision && (b.decision ?? 'under_review') !== decision) return false;
       if (type && b.bookType !== type) return false;
       if (language && b.language !== language) return false;
       if (tag && !b.tags.includes(tag)) return false;
@@ -99,9 +125,13 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
       author: (a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title),
       words: (a, b) => b.wordCount - a.wordCount,
       added: (a, b) => b.createdAt.localeCompare(a.createdAt),
+      // The submission that has waited longest comes first.
+      received: (a, b) => (a.receivedAt ?? a.createdAt).localeCompare(b.receivedAt ?? b.createdAt),
+      score: (a, b) => (summaries[b.id]?.score ?? -1) - (summaries[a.id]?.score ?? -1),
     };
     return [...list].sort(by[sort]);
-  }, [shelf, query, status, type, language, tag, sort]);
+  }, [shelf, query, status, type, language, tag, sort, category, decision, summaries]);
+  const pipeline = useMemo(() => DECISIONS.map((d) => ({ ...d, count: shelf.filter((b) => (b.decision ?? 'under_review') === d.value).length })), [shelf]);
 
   // Search inside the text of every book, a moment after typing stops.
   useEffect(() => {
@@ -194,6 +224,16 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
         ))}
       </div>
 
+      {category === 'submission' && shelf.length > 0 && (
+        <div className="pipeline" role="group" aria-label="Submissions by decision" data-testid="pipeline">
+          <button className={decision === '' ? 'is-active' : ''} onClick={() => setDecision('')}>All <span className="tab-count">{shelf.length}</span></button>
+          {pipeline.map((stage) => (
+            <button key={stage.value} className={decision === stage.value ? 'is-active' : ''} onClick={() => setDecision(decision === stage.value ? '' : stage.value)} data-testid={`pipeline-${stage.value}`}>
+              {stage.label} <span className="tab-count">{stage.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="filter-bar">
         <div className="search-box">
           <Search size={16} />
@@ -245,6 +285,8 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
           <option value="title">Title</option>
           <option value="author">Author</option>
           <option value="words">Longest first</option>
+          {category === 'submission' && <option value="received">Waiting longest</option>}
+          {category === 'submission' && <option value="score">Highest score</option>}
         </select>
       </div>
 
@@ -278,7 +320,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
             )}
             <div className="book-grid">
               {visible.map((book) => (
-                <BookCard key={book.id} book={book} onOpen={() => void openBook(book.id)} onDetails={() => setDetails(book)} onDelete={() => setDeleting(book)} />
+                <BookCard key={book.id} book={book} summary={summaries[book.id]} onOpen={() => void openBook(book.id)} onDetails={() => setDetails(book)} onDelete={() => setDeleting(book)} />
               ))}
             </div>
           </>

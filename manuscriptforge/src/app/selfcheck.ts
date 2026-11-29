@@ -9,6 +9,8 @@ import type { AiProvider } from '../core/ai/provider';
 import { AnalysisStore } from '../data/analysis';
 import { EditStore } from '../data/edits';
 import { PlanStore } from '../data/plans';
+import { SubmissionStore } from '../data/submissions';
+import { exportLetterDocx } from '../core/export/reportDocx';
 import { Library } from '../data/library';
 import { JobRunner } from '../data/runner';
 import { loadPdfFonts } from '../features/export/pdf-fonts';
@@ -182,6 +184,20 @@ export async function runSelfCheck(platform: Platform, library: Library): Promis
     await edits.decide([{ suggestionId: suggestion.id, changes: { 0: null } }]);
     expect(JSON.stringify((await library.getAllChapters(bookId!)).map((c) => c.blocks)) === before, 'Undoing did not restore the chapter exactly.');
     return `${items.length} planned, written, accepted and undone again.`;
+  });
+
+  await step('Submission record and a letter to the author', async () => {
+    expect(!!bookId, 'The sample book was not created.');
+    const submissions = new SubmissionStore(platform.db, library);
+    await submissions.setDecision(bookId!, 'needs_work');
+    const letter = await submissions.draftLetter(bookId!, { purpose: 'revise', tone: 'kind' }, null);
+    expect(letter.body.includes('Self-check sample') && letter.body.includes('Dear'), 'The letter was not drafted from the template.');
+    await submissions.markSent(letter.id, true);
+    const kinds = (await submissions.events(bookId!)).map((e) => e.kind);
+    expect(kinds.includes('decision') && kinds.includes('letter') && kinds.includes('sent'), 'The record of the submission is incomplete.');
+    expect(exportLetterDocx(letter.body).length > 1500, 'The letter could not be saved as a Word document.');
+    await submissions.setDecision(bookId!, 'under_review');
+    return `Decision recorded, letter of ${letter.body.split(/\s+/).length} words drafted, saved as Word and marked as sent.`;
   });
 
   const ai = platform.ai;

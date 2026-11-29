@@ -2,7 +2,7 @@
 
 An offline book improvement and editing studio for publishers, for Windows and macOS. By Dr. Saad Islam.
 
-**Status: Milestone 4 of 6.** You can import manuscripts, manage a library, edit, keep a full version history, and have a local AI model analyse a book, proofread it, line edit it, carry out a developmental edit and lengthen it. Every change is a tracked suggestion that you approve, and the book and its analysis report can be exported.
+**Status: Milestone 5 of 6.** You can import manuscripts, manage a library, edit, keep a full version history, and have a local AI model analyse a book, proofread it, line edit it, carry out a developmental edit and lengthen it. Every change is a tracked suggestion that you approve. Manuscripts from new authors are assessed, decided on and answered with a letter, all on record.
 
 ## What works today
 
@@ -26,6 +26,11 @@ An offline book improvement and editing studio for publishers, for Windows and m
 - **Dashboard.** Scores, charts by chapter (tension, length, pace, reading level, dialogue), strengths and a ranked list of what to fix first. Every finding has an importance, an explanation, a suggestion and a **Show in text** button that opens the chapter with the words selected. Findings can be filtered and dismissed.
 - **Book Bible.** Characters (with other names, descriptions and arcs), relationships, places, timeline, special terms, themes, point of view, tense, tone and a Voice Profile of how the author writes. It is filled in by the full analysis, can be edited by hand (your corrections are kept when the analysis runs again), is shown beside the editor, and is given to the AI with every later editing request so that names, facts and voice stay consistent.
 - **Reports.** The whole analysis as a PDF or Word document, with the charts, ready to file or send to an author.
+- **Submissions pipeline.** The New Author Submissions shelf counts manuscripts by decision (Under Review, Needs Work, Accept, Decline), shows how long each has waited and its assessment score, and sorts by either. An accepted manuscript moves to My Books with one click, and its record goes with it.
+- **Submission assessment.** At the end of the full analysis of a submission the AI writes an assessment: an overall score out of 100, a verdict, strengths, weaknesses, notes on genre, readership and fit with what you publish, the editing effort (light, medium or heavy) and a recommendation. Beside it stand facts the app counted itself: the length against what is usual for the genre, and the editing effort the findings point to. Every field can be changed by hand, and the decision is always yours.
+- **Letters to authors.** Three kinds (ask for a revision, accept, decline) in three tones (encouraging, direct, kind, which with "decline" is a kind rejection). A letter can start from a plain template, which needs no AI, or be written by the AI, and then be rewritten with a note ("shorter") or edited by hand. Letters use only what the assessment says. Each is checked for blanks left unfilled, for a message that contradicts your decision, and for mentions of money or contract terms. Copy it, or save it as Word, PDF or text: the app never sends anything.
+- **Record.** Each submission keeps a dated history: received, assessed, each decision, each letter drafted, each letter you mark as sent.
+- **Publisher settings.** Your name and publishing house sign the letters, and a description of what you publish is what submissions are judged against.
 - **Export** to Word (clean, or with real tracked changes against any earlier version), EPUB, PDF, Markdown and plain text.
 - **Per-book instructions and a reusable style guide** that the AI follows.
 - **Themes** (light, sepia, dark), adjustable manuscript font, size and line width.
@@ -105,7 +110,7 @@ Close the app and copy this folder to back up or move your whole library. To sto
 ```
 npm test                 # unit tests: importers, tracked changes, editing pipeline, exports, library
 npm run test:rust        # the Rust shell: storage, model files, downloads, engine
-npm run build && npm run test:e2e                              # the interface, in a real browser engine (library, AI editing, analysis, plans)
+npm run build && npm run test:e2e                              # the interface, in a real browser engine (library, AI editing, analysis, plans, submissions)
 npx tauri build --debug --no-bundle && npm run test:desktop    # launches the real app and runs its self-check
 ```
 
@@ -118,6 +123,8 @@ MF_TEST_LLAMA_SERVER=/path/to/llama-server MF_TEST_MODEL=/path/to/model.gguf npm
 MF_TEST_AI_URL=http://127.0.0.1:8080 npm test -- analysis-deep
 # Plans: have a real model plan and write an expansion, and carry out a developmental step, and print the result
 MF_TEST_AI_URL=http://127.0.0.1:8080 npm test -- plans
+# Submissions: have a real model assess the sample novel and write to its author, and print both
+MF_TEST_AI_URL=http://127.0.0.1:8080 npm test -- submissions
 # Desktop app: load a real model, run a real edit and a real analysis inside the app
 MANUSCRIPTFORGE_LLAMA_SERVER=/path/to/llama-server MF_SELFTEST_MODEL=/path/to/model.gguf npm run test:desktop
 ```
@@ -135,7 +142,10 @@ The app also has a self-check you can run yourself under **Settings, Self-check*
 - **A developmental edit needs the full analysis first**, and works from its findings. It reshapes chapters paragraph by paragraph and can move whole chapters. It does not move a scene from one chapter into another: plan that as a cut in one place and an addition in the other.
 - **The [VERIFY] safety net recognises claims by their signs**: numbers, percentages, years, long quotations and, in English, phrases such as "according to" or "a study". It works on numbers and quotations in any language, but the phrase cues are English. It cannot recognise a false statement that carries none of these signs, so non-fiction the AI wrote still needs a careful read.
 - **Additions you write into a plan yourself go at the end of the chapter you choose.** Move the text afterwards in the editor.
-- **The submission assessment** with a publish, revise or decline recommendation, and the editorial letter, arrive in Milestone 5.
+- **An assessment is advice from one reader.** The score and the recommendation come from the model you loaded, working from the analysis it made. It does not know today's market, sales or your competitors, and is told to say so rather than invent comparable titles. The app holds it to its own logic (a recommendation that contradicts its score is shown as "ask for a revision", and a manuscript far from the usual length is never recommended for acceptance) but cannot make a weak model a good judge.
+- **The usual lengths for genres** that the app compares a manuscript with are common ranges for English-language trade publishing, matched to the genre you typed by keywords. They are a guide, not a rule, and a genre the app does not recognise is compared with a general novel or non-fiction book.
+- **Letters are drafts.** The checks catch a blank, a missing title, a rejection that reads like an offer, and talk of money. They do not judge tact or accuracy. Read every letter before it goes out under your name. If the AI cannot write a rejection that clearly says no, the app refuses its letter and points you to the template instead.
+- **Nothing is sent for you.** There is no email in the app, by design. "I have sent this letter" is a note you make in the record.
 - **Reasons are per paragraph.** Each paragraph shows the model's one-line reason, and each change shows its kind. The model is not asked to justify every single word.
 - **No cloud AI yet** (Milestone 6).
 - **If the app is force-closed** while a model is loaded, the engine program (llama-server) can stay running and hold memory until you end it in Task Manager. Closing the app normally always stops it.
@@ -151,7 +161,7 @@ The app also has a self-check you can run yourself under **Settings, Self-check*
 2. **Done:** local AI engine (llama.cpp, Vulkan), model manager, proofread and line edit with tracked changes, exports.
 3. **Done:** analysis engine, Book Bible, Voice Profile, dashboard, reports, PDF export.
 4. **Done:** developmental editing, the Expand and lengthen workflow, the fact check for non-fiction.
-5. New Author Submissions workflow, assessments, editorial letters.
+5. **Done:** New Author Submissions workflow, assessments, editorial letters.
 6. Cloud mode, overnight batch mode, multilingual polish, signed installers.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the app is put together.

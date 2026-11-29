@@ -23,6 +23,7 @@ manuscriptforge/
       import/          docx, txt, md, rtf, epub, pdf, chapter detection
       edit/            tracked-changes diff, passage chunking, prompts, reply parsing, safety checks,
                        plans, the developmental pass, writing new text, fact-check marks
+      submission/      the assessment of a submission, and letters to authors
       analysis/        statistics, readability, rule-based checks, the AI reading, the Book Bible,
                        chart layout and the report
       export/          docx (clean and tracked changes), epub, pdf, markdown, text, the report as docx
@@ -31,8 +32,8 @@ manuscriptforge/
       util/            hashing, ids
     platform/          storage adapters: tauri (desktop), browser (tests and preview)
     data/              schema and migrations, the Library, editing jobs and suggestions,
-                       analyses and findings, plans, the job runner
-    features/          library, import review, editor, AI set-up, review, analysis, export, settings
+                       analyses and findings, plans, submissions, the job runner
+    features/          library, import review, editor, AI set-up, review, analysis, submission, export, settings
     app/               app state, shell, self-check
     ui/                shared components and styles
   src-tauri/           Rust shell: data folder, SQLite, files, backups, close handling,
@@ -110,6 +111,16 @@ Proofreading and line editing change wording, so they go straight to work. A dev
 **Checks on new text** (`core/edit/newtext.ts`) compare it with the book around it, since there is no original to compare it with: capitalised names found nowhere in the chapter or the Bible, five-word sequences lifted from the chapter, average sentence length against the author's, person and tense against the Bible's, and length against the plan. A separate small request asks the model whether the new text contradicts the Bible's facts, and as with analysis findings a complaint is kept only if it quotes words that are really in the text.
 
 **Fact-check marks** (`core/edit/verify.ts`). For non-fiction the prompts forbid invented facts and ask for `[VERIFY]` after anything that needs a source. Because a prompt is a request and not a guarantee, the app then marks every sentence of AI-written text that shows the signs of a checkable claim and is not yet marked. The marks live in the manuscript text itself, so they travel with it through editing, versions and export until the publisher removes them one by one.
+
+## Submissions
+
+A manuscript from a new author is a book like any other, on its own shelf, with three things more (`data/submissions.ts`, `core/submission/`).
+
+**The assessment** is the last step of the full analysis of a submission, after the verdict on the whole book. One request gives the model the analysis (summary, ratings, strengths, priorities, findings), what the publisher says they publish, and two facts the app counted: how the length compares with what is usual for the genre, and what editing effort the findings point to. It returns a score, a verdict, strengths, weaknesses, notes on fit, an effort and a recommendation, as JSON. The manuscript itself is not sent again. The model is told that it does not know the market and must not invent comparable titles or sales. A recommendation that contradicts its own score (accept below 60, decline at 75 or above) is replaced by "ask for a revision", with a note saying why. A manuscript at less than half, or more than one and a half times, the usual length for its kind is not accepted either, and if the model never mentioned the length, the counted fact is put first among the weaknesses. That rule exists because a 3B model scored a 567-word "novel" at 75 and praised its pacing. The counted facts are shown beside the model's judgement, so that the publisher can see where the two differ.
+
+**Letters** are built from the assessment and nothing else: the verdict, the strengths, the weaknesses, plus anything the publisher adds. There are two ways to a first draft. The template assembles a correct, plain letter with no AI. The model writes a fuller one, under rules that depend on the purpose (a revision letter makes no promise to publish, a rejection says no in its first half and does not invite the book back, an acceptance names no terms) and on the tone. Either way the result is a draft in a text box. `checkLetter` then looks for what must not go out: a blank such as `[Your name]`, a missing title, a message at odds with the purpose, money or contract terms. A rejection is held to a harder rule, because the same small model answered a request for a kind rejection with a warm invitation to revise: a letter meant to decline that does not say no in so many words is sent back to the model once with that objection, and if the second attempt fails too, no letter is produced and the publisher is pointed to the template, which always says no plainly. The app has no way to send anything.
+
+**The record** is an append-only list of dated events per book: received, assessed, each decision, each letter drafted or marked as sent, moved to My Books.
 
 ## How an analysis works
 

@@ -204,11 +204,11 @@ export class SubmissionStore {
 
   // ----- Letters ----------------------------------------------------------
 
-  private toLetter(row: LetterRow, book: Pick<Book, 'title' | 'author'>): Letter {
+  private toLetter(row: LetterRow, book: Pick<Book, 'title' | 'author'>, facts: string): Letter {
     const purpose = row.purpose as LetterPurpose;
     return {
       id: row.id, bookId: row.book_id, purpose, tone: row.tone as LetterTone, body: row.body, source: row.source as Letter['source'], model: row.model,
-      createdAt: row.created_at, updatedAt: row.updated_at, sentAt: row.sent_at, warnings: checkLetter(row.body, { purpose, title: book.title, author: book.author }),
+      createdAt: row.created_at, updatedAt: row.updated_at, sentAt: row.sent_at, warnings: checkLetter(row.body, { purpose, title: book.title, author: book.author, facts }),
     };
   }
 
@@ -216,7 +216,9 @@ export class SubmissionStore {
   async letters(bookId: string): Promise<Letter[]> {
     const book = await this.library.getBook(bookId);
     if (!book) return [];
-    return (await this.db.select<LetterRow>('SELECT * FROM letters WHERE book_id = ? ORDER BY created_at DESC, rowid DESC', [bookId])).map((row) => this.toLetter(row, book));
+    const assessment = await this.getAssessment(bookId);
+    const facts = assessment ? [assessment.verdict, ...assessment.strengths, ...assessment.weaknesses, assessment.market, assessment.reason].join(' ') : '';
+    return (await this.db.select<LetterRow>('SELECT * FROM letters WHERE book_id = ? ORDER BY created_at DESC, rowid DESC', [bookId])).map((row) => this.toLetter(row, book, facts));
   }
 
   /** What a letter may say about the book: only what the assessment says. */

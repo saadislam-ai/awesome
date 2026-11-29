@@ -40,7 +40,7 @@ const AUTO_LABELS: Record<Exclude<SplitStrategy, 'auto'>, string> = {
 
 export function ImportReview({ pending, onDone, onCancel }: { pending: PendingImport; onDone(bookId: string): void; onCancel(): void }) {
   const { library, refreshBooks, notify, reportError } = useApp();
-  const { startAnalysis, canRunAi } = useAi();
+  const { startAnalysis, canRunAi, submissions } = useAi();
   const [fullAnalysis, setFullAnalysis] = useState(false);
   const { result } = pending;
   const hints = useMemo(() => ({ title: result.meta.title, author: result.meta.author }), [result]);
@@ -89,6 +89,7 @@ export function ImportReview({ pending, onDone, onCancel }: { pending: PendingIm
       });
       await library.addLog('info', 'import', `Imported "${book.title}" from ${pending.fileName}`, `${chapters.length} chapters, ${totalWords} words`);
       await refreshBooks();
+      if (book.category === 'submission') await submissions.addEvent(book.id, 'received', 'Manuscript received').catch(() => undefined);
       notify('success', `"${book.title}" was added to the library.`);
       onDone(book.id);
       // Every new book gets the quick check at once, so the Analysis screen is never empty.
@@ -113,7 +114,7 @@ export function ImportReview({ pending, onDone, onCancel }: { pending: PendingIm
           </span>
           <label className="check-inline" title={canRunAi ? 'The AI reads the whole book in the background and builds the Book Bible. You can pause it at any time.' : 'Set up an AI model under Settings to use this.'}>
             <input type="checkbox" checked={fullAnalysis && canRunAi} disabled={!canRunAi} onChange={(e) => setFullAnalysis(e.target.checked)} data-testid="import-full-analysis" />
-            Start the full AI analysis after import
+            {form.category === 'submission' ? 'Start the full AI analysis and assessment after import' : 'Start the full AI analysis after import'}
           </label>
           <Button onClick={onCancel}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={saving || !form.title.trim()} data-testid="import-confirm">
