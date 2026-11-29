@@ -9,6 +9,7 @@ import type { AiProvider } from '../core/ai/provider';
 import { AnalysisStore } from '../data/analysis';
 import { EditStore } from '../data/edits';
 import { PlanStore } from '../data/plans';
+import { exportProject, importProject } from '../data/project';
 import { SubmissionStore } from '../data/submissions';
 import { exportLetterDocx } from '../core/export/reportDocx';
 import { Library } from '../data/library';
@@ -198,6 +199,44 @@ export async function runSelfCheck(platform: Platform, library: Library): Promis
     expect(exportLetterDocx(letter.body).length > 1500, 'The letter could not be saved as a Word document.');
     await submissions.setDecision(bookId!, 'under_review');
     return `Decision recorded, letter of ${letter.body.split(/\s+/).length} words drafted, saved as Word and marked as sent.`;
+  });
+
+  await step('Project file', async () => {
+    expect(!!bookId, 'The sample book was not created.');
+    const project = await exportProject(platform.db, library, bookId!);
+    const copy = await importProject(platform.db, library, project.bytes);
+    try {
+      const text = async (id: string) => (await library.getAllChapters(id)).map((c) => c.blocks.map(blockText).join('\n')).join('\n\n');
+      expect((await text(copy.id)) === (await text(bookId!)), 'The book came back from its project file with different text.');
+      const kept = (await library.listVersions(copy.id)).length;
+      expect(kept === (await library.listVersions(bookId!)).length, 'The versions did not all come back from the project file.');
+      return `Saved as one file of ${Math.round(project.bytes.length / 1024)} KB and opened again with its ${kept} version${kept === 1 ? '' : 's'}.`;
+    } finally {
+      await library.deleteBook(copy.id);
+    }
+  });
+
+  await step('Keychain for a cloud key', async () => {
+    const account = 'openai-self-check.invalid';
+    const cloud = platform.cloud;
+    if (!cloud.keychain) return 'Not used in the browser preview.';
+    try {
+      await cloud.setKey(account, 'self-check-not-a-real-key');
+      expect(await cloud.hasKey(account), 'A key was saved but could not be found again.');
+      await cloud.deleteKey(account);
+      expect(!(await cloud.hasKey(account)), 'A key could not be removed again.');
+    } catch (e) {
+      // Cloud mode is optional. On a computer without a keychain service it is simply not available.
+      if (platform.info.os === 'linux') return 'No keychain service was found. Local AI is not affected. Cloud mode cannot save a key on this computer.';
+      throw e;
+    }
+    return 'A test entry was saved in the keychain of this computer, found again and removed.';
+  });
+
+  await step('Keeping the computer awake for an overnight run', async () => {
+    const held = await platform.keepAwake(true);
+    await platform.keepAwake(false);
+    return held ? 'Sleep was held off and released again.' : 'Not available on this system. An overnight run still works, but set the computer not to sleep.';
   });
 
   const ai = platform.ai;

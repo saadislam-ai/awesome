@@ -176,9 +176,12 @@ try {
     await page.getByLabel('Cloud model').fill('big-cloud-model');
     check(await page.getByTestId('cloud-test').isDisabled(), 'without a key the connection cannot be tested');
     // A wrong key is refused by the service, and the app says so in plain words.
+    mock.requests.length = 0;
     await page.getByLabel('API key', { exact: true }).fill('sk-test-wrong-key-0000');
     await page.getByTestId('cloud-key-save').click();
     await page.getByTestId('cloud-key-remove').waitFor();
+    await page.waitForTimeout(400);
+    check(sent().length === 0, 'saving a key sends nothing: the provider is only contacted when asked');
     check((await page.getByLabel('API key', { exact: true }).inputValue()) === '', 'the key is not shown again once it is saved');
     await page.getByTestId('cloud-test').click();
     await page.getByTestId('cloud-test-result').waitFor();

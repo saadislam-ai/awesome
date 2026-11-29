@@ -371,9 +371,10 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
     [host, library, updateSettings],
   );
 
-  // Measure the speed of a newly loaded model once, in the background.
+  // Measure the speed of a newly loaded model once, in the background. Never in cloud mode:
+  // there, nothing is sent to the provider unless the publisher asked for it, and every request is paid for.
   useEffect(() => {
-    if (model.state !== 'ready' || model.speed !== undefined || !provider) return;
+    if (cloudOn || model.state !== 'ready' || model.speed !== undefined || !provider) return;
     let cancelled = false;
     void measureSpeed().then((speed) => {
       if (cancelled || speed === null) return;
@@ -679,7 +680,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
       {consentAsk && (
         <Modal
           title="Send this book to a cloud AI?"
-          size="sm"
+          size="md"
           dismissable={false}
           onClose={() => void answerConsent('cancel')}
           footer={

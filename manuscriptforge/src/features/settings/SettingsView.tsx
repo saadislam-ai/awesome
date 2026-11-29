@@ -281,8 +281,8 @@ export function SettingsView() {
           <p>
             <strong>{APP_NAME}</strong> {platform.info.version} on {platform.info.os}. <span data-testid="byline-about">{BYLINE}</span>.
           </p>
-          <p className="muted">Milestone 5 of 6: analysis, the Book Bible, four kinds of AI editing with tracked changes that you approve, and the submissions workflow with assessments and letters to authors.</p>
-          <p className="fine-print">Still to come (Milestone 6): optional cloud AI, overnight batch mode, and signed installers.</p>
+          <p className="muted">Analysis, the Book Bible, four kinds of AI editing with tracked changes that you approve, the submissions workflow with assessments and letters to authors, overnight runs, and optional cloud AI.</p>
+          <p className="fine-print">The AI runs on this computer unless you switch on cloud mode. Press F1 for help.</p>
         </section>
       </div>
     </div>

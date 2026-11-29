@@ -8,8 +8,8 @@
 | Interface | React 19, TypeScript, Vite | The editor is built on TipTap (ProseMirror). |
 | Domain logic | Plain TypeScript in `src/core` | No interface or desktop dependency, so it is fully unit-tested and identical on every platform. |
 | Storage | SQLite (bundled, via rusqlite) plus plain files | One portable folder. WAL mode keeps the database consistent if the app is closed mid-write. |
-| Local AI (Milestone 2) | llama.cpp `llama-server` sidecar | Vulkan on Windows (the development machine has an AMD GPU, so nothing depends on CUDA), Metal on macOS, CPU fallback. |
-| Cloud AI (Milestone 6) | Anthropic and OpenAI-compatible | Behind the same provider interface as the local engine. |
+| Local AI | llama.cpp `llama-server` sidecar | Vulkan on Windows (the development machine has an AMD GPU, so nothing depends on CUDA), Metal on macOS, CPU fallback. |
+| Cloud AI (optional) | Claude (Anthropic) and any OpenAI-compatible service | Behind the same provider interface as the local engine. Requests are made by the Rust shell, with the key taken from the keychain of the operating system. |
 
 Electron was the alternative. It was not chosen because it ships a whole browser (a much larger installer and several hundred megabytes more memory), and memory matters when a 20 GB model has to fit beside the app.
 
@@ -27,17 +27,21 @@ manuscriptforge/
       analysis/        statistics, readability, rule-based checks, the AI reading, the Book Bible,
                        chart layout and the report
       export/          docx (clean and tracked changes), epub, pdf, markdown, text, the report as docx
-      ai/              the provider interface and the model catalog
-      text/            word counting, language detection
+      ai/              the provider interface, the model catalog, the cloud provider,
+                       and what a model can be expected to do in a language
+      text/            word counting, language detection (per book and per passage)
       util/            hashing, ids
     platform/          storage adapters: tauri (desktop), browser (tests and preview)
     data/              schema and migrations, the Library, editing jobs and suggestions,
-                       analyses and findings, plans, submissions, the job runner
-    features/          library, import review, editor, AI set-up, review, analysis, submission, export, settings
+                       analyses and findings, plans, submissions, the job runner,
+                       the overnight run, project files
+    features/          library, import review, editor, AI set-up (local and cloud), review, analysis,
+                       submission, the overnight run, export, help, settings
     app/               app state, shell, self-check
     ui/                shared components and styles
   src-tauri/           Rust shell: data folder, SQLite, files, backups, close handling,
-                       hardware detection, model files and downloads, the engine process
+                       hardware detection, model files and downloads, the engine process,
+                       cloud requests and the keychain, keeping the computer awake
   tests/
     unit/              Vitest tests
     fixtures/          sample manuscripts in every format (sources and generated files)
@@ -81,9 +85,51 @@ The interface talks to storage through a small `Db` and `FileStore` interface wi
 ```
 
 - The engine is llama.cpp's own `llama-server`, run as a separate program. The Rust shell starts it on a random loopback port with a random key and with networking switched off, waits until the model has loaded, streams replies back to the interface, can cancel a reply part-way, and stops the engine when the app exits.
-- Requests go through the Rust shell rather than straight from the webview. That keeps the content security policy closed (the interface cannot open network connections at all), avoids browser differences between Windows and macOS, and in Milestone 6 keeps cloud API keys out of the webview.
+- Requests go through the Rust shell rather than straight from the webview. That keeps the content security policy closed (the interface cannot open network connections at all), avoids browser differences between Windows and macOS, and keeps cloud API keys out of the webview.
 - Graphics card use is left to llama.cpp's own fitting logic unless the publisher sets a number of layers or chooses "processor only". If a model fails to load, the engine's log is turned into a plain explanation (not enough memory, damaged file, graphics driver).
-- Everything that uses a model talks to one small interface, `AiProvider`. There are three implementations: the local engine, a direct HTTP one (browser preview and tests), and scripted stand-ins in unit tests. The cloud providers of Milestone 6 will be a fourth.
+- Everything that uses a model talks to one small interface, `AiProvider`. There are four implementations: the local engine, the cloud provider, a direct HTTP one (browser preview and tests), and scripted stand-ins in unit tests.
+
+## Cloud mode
+
+Cloud mode is the same pipeline with a different last hop. Nothing else in the app knows which of the two is in use.
+
+```
+ interface (TypeScript)                       Rust shell                          provider
+ CloudProvider.chat() ──invoke──▶ cloud_chat ──https, key from keychain──▶ api.anthropic.com
+        ▲                              │                                  or an OpenAI-compatible address
+        └────── streamed reply ◀───────┘
+```
+
+- **The key never enters the interface after it is typed.** `cloud_key_set` hands it to the keychain of the operating system (Windows Credential Manager, macOS Keychain) through the `keyring` crate. From then on the interface can only ask whether a key exists. The Rust shell reads it at the moment of a request and adds the header itself. It is not in the database, the settings, the backups, the logs or a project file.
+- **Where requests may go.** Claude requests go to `https://api.anthropic.com/v1/messages` and nowhere else. An OpenAI-compatible address must be https, or a server on this computer. The address is checked in Rust (`cloud::endpoint`), not only in the form.
+- **Claude requests** (`core/ai/cloud.ts`, `anthropicBody`) carry the system prompt separately, `output_config.effort`, a JSON schema for the structured replies of the analysis (stripped of the constraints the API does not accept), streaming, and `fallbacks: "default"`, which lets Anthropic pass a passage declined by a safety check to another Claude model instead of failing it. No sampling temperature is sent. A reply that ends with `stop_reason: "refusal"` is reported as a refusal, not as an empty edit. Rust has no official Anthropic SDK, so this is plain HTTPS with the documented headers.
+- **Three gates stand before any text is sent**, all in `app/ai.tsx`:
+  1. *The mode.* Local is the default. Cloud is a switch in Settings, and the sidebar shows which is on, with the address text would go to.
+  2. *The lock.* A book marked "never send to a cloud AI" is refused when a job is started, and again by the job runner each time it is about to send a passage, so a job queued before the lock was set does not get through.
+  3. *The question.* The first time a book would be sent to a provider, the app asks, naming the book and the address. The answer is remembered per book and per address, so changing provider asks again.
+- Errors from a provider (wrong key, no credit, rate limit, overload, model not found) are turned into plain sentences, and those that will pass put the job on hold instead of failing it.
+
+## The overnight run
+
+An overnight run (`data/batch.ts`) is a list of books with one task each: a full analysis, a proofread, a line edit, or the analysis followed by a line edit. It adds no second queue. It creates ordinary analyses and editing jobs and watches them, so everything said elsewhere about pause, resume and review holds.
+
+- The run is one row in the settings table. `advance()` is called whenever the job queue changes: it marks finished books, and creates the next piece of work only when the one before is done. That is how an edit comes to be planned *after* its book's analysis, with the Book Bible that analysis produced.
+- **Restart.** On start-up the app first puts interrupted jobs on hold, as always. Then, if a run was in progress, it loads the run's model again and resumes the run's own jobs. Work is repeated only for the one passage that was being generated when the app closed.
+- **Sleep.** While a run is in progress the shell asks the system not to sleep (`SetThreadExecutionState` on Windows, `caffeinate` on macOS), and lets go when the run ends, is stopped, or the app closes.
+- The run picks the largest installed model, on the reasoning that speed does not matter at night, and says so when that model will not fit the graphics card and will run partly on the processor.
+
+## Languages
+
+- The language of a book is detected at import (`franc`, offline) and can be corrected by hand.
+- **Per passage.** Before each editing request the passage itself is checked (`passageLanguage`). If it is long enough to tell (sixty words) and is in another language than the book, the prompt says so and asks for the edit in *that* language. A letter in German inside an English novel is proofread as German. Short passages keep the language of the book: a guess from a few words would do more harm than good.
+- The quick check reports the languages found, by share of the text, when a book has more than one.
+- **What the model can do** (`core/ai/languages.ts`) is an estimate from the model's family and size, not a measurement: the languages its maker names, lowered a step for small models. It produces the warning shown before an edit, and names what to use instead. An unknown model gets "try a chapter first", not a made-up rating.
+- Names and terms stay consistent across languages by the same means as everywhere else: the Book Bible digest goes with every request, and the name check compares the proposal with the original.
+- **The translation helper** (`core/edit/translate.ts`) reuses the passage machinery of the proofread: numbered paragraphs in, numbered paragraphs out, formatting marks kept, names from the Book Bible protected, terms listed. A paragraph the model fails to return stays in the original and is counted. The result is written to a separate book marked as a machine draft, never into the manuscript.
+
+## Project files
+
+A project file (`data/project.ts`, extension `.mfbook`) is a zip of JSON: the book's details, its current chapters, every version with its date, the Book Bible, and for a submission the assessment, letters and record, plus the original imported file. Opening one always creates a new book. It is rebuilt the way it was made: created from the original text (so that its locked first version is the true one), then each later version is laid down in order with its own date, then the current text. If anything fails half-way the new book is removed again. AI jobs and undecided suggestions are deliberately not included: they refer to positions in a text that the other library may never have seen.
 
 ## How an edit works
 
@@ -149,7 +195,14 @@ The same chapter and paragraph structure is what the AI engine works on: a model
 
 ## Privacy
 
-The desktop shell exposes only its own commands, a content security policy blocks every external connection from the interface, and there is no telemetry. The one thing that uses the network is downloading a model, which happens only when the publisher presses Download, over https, into the library's `models` folder.
+The desktop shell exposes only its own commands, a content security policy blocks every external connection from the interface, and there is no telemetry.
+
+Two things use the network, and both only when the publisher asks:
+
+1. Downloading a model, when Download is pressed, over https, into the library's `models` folder.
+2. Cloud mode, when it is switched on, a key is saved, and the question for the book has been answered with yes. Then the passages of the task in hand go to the chosen provider, and nothing else does: not the library, not other books, not the settings.
+
+In local mode the app makes no connection of any kind. The browser tests assert this on every run: any request to an address other than the app itself and the stand-in AI server fails the test.
 
 ## Closing the window
 

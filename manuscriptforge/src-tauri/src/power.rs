@@ -33,17 +33,19 @@ impl KeepAwake {
         use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
         // Applies to the calling thread, so a small thread is kept alive for as long as the request stands.
         let _ = &self.helper;
-        let state = if awake { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
+        use std::sync::atomic::Ordering;
+        // Each request gets a number. A helper thread stops as soon as its number is no longer the current one,
+        // so switching off and on again quickly never leaves two helpers, or none.
+        let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
         if awake {
             std::thread::spawn(move || {
-                unsafe { SetThreadExecutionState(state) };
-                while AWAKE.load(std::sync::atomic::Ordering::SeqCst) {
-                    std::thread::sleep(std::time::Duration::from_secs(5));
+                unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+                while TURN.load(Ordering::SeqCst) == turn {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
                 }
                 unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
             });
         }
-        AWAKE.store(awake, std::sync::atomic::Ordering::SeqCst);
         true
     }
 
@@ -69,14 +71,14 @@ impl KeepAwake {
 
     #[cfg(not(any(windows, target_os = "macos")))]
     fn apply(&self, _awake: bool) -> bool {
-        // Other systems are used for development only. Nothing to do.
+        // Other systems are used for development only. Nothing is done, and the caller is told so.
         let _ = &self.helper;
-        true
+        false
     }
 }
 
 #[cfg(windows)]
-static AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Drop for KeepAwake {
     fn drop(&mut self) {
@@ -91,8 +93,10 @@ mod tests {
     #[test]
     fn can_be_switched_on_and_off_repeatedly() {
         let keep = KeepAwake::default();
-        assert!(keep.set(true));
-        assert!(keep.set(true));
+        // Windows and macOS can hold off sleep. Elsewhere the request is declined, and that is reported.
+        let supported = cfg!(any(windows, target_os = "macos"));
+        assert_eq!(keep.set(true), supported);
+        assert_eq!(keep.set(true), supported);
         assert!(keep.set(false));
         assert!(keep.set(false));
     }

@@ -30,6 +30,9 @@ mkdirSync(exportDir, { recursive: true });
 // Set MF_SELFTEST_MODEL (a .gguf file) and MANUSCRIPTFORGE_LLAMA_SERVER (the
 // engine program) to also load a real model and run a real edit.
 const env = { ...process.env, MANUSCRIPTFORGE_DATA_DIR: dataDir, MF_SELFTEST_OUT: reportPath, MF_EXPORT_DIR: exportDir };
+// The keychain step uses a stand-in, so that a test run never touches the keychain of the person
+// running it. Set MF_SMOKE_REAL_KEYCHAIN=1 to test the real one (Windows Credential Manager, macOS Keychain).
+if (!process.env.MF_SMOKE_REAL_KEYCHAIN) env.MF_TEST_KEYRING = 'memory';
 
 let command = binary;
 let args = [];
