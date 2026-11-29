@@ -1,4 +1,5 @@
 import { Bot, BookMarked, CheckCircle2, Copy, HardDrive, ShieldCheck, XCircle } from 'lucide-react';
+import { APP_NAME, BYLINE } from '../../app/brand';
 import { useEffect, useState } from 'react';
 import { useAi } from '../../app/ai';
 import { DEFAULT_APPEARANCE, useApp, type FontName, type ThemeName } from '../../app/context';
@@ -230,7 +231,10 @@ export function SettingsView() {
 
         <section className="card">
           <h2>About</h2>
-          <p>ManuscriptForge {platform.info.version} on {platform.info.os}. Milestone 2 of 6: local AI proofreading and line editing with tracked changes, and export.</p>
+          <p>
+            <strong>{APP_NAME}</strong> {platform.info.version} on {platform.info.os}. <span data-testid="byline-about">{BYLINE}</span>.
+          </p>
+          <p className="muted">Milestone 4 of 6: analysis, the Book Bible, proofreading, line editing, developmental editing and "Expand and lengthen", all with tracked changes that you approve.</p>
           <p className="fine-print">Coming next: analysis and Book Bible (3), developmental editing and expansion (4), submissions workflow (5), cloud mode and signed installers (6).</p>
         </section>
       </div>

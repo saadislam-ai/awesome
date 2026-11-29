@@ -1,4 +1,5 @@
 import { Check, CircleAlert, Maximize2, Minimize2, Pencil, Scissors, Sparkles } from 'lucide-react';
+import { BYLINE } from '../../app/brand';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAi } from '../../app/ai';
 import { useApp } from '../../app/context';
@@ -342,6 +343,7 @@ export function EditorView({ book }: { book: Book }) {
                   <span>{chapter.title}</span>
                   <span>{formatCount(liveWords ?? chapter.wordCount)} words</span>
                   <span className={`save-state save-${saveState}`}>{saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved' : 'Saving…'}</span>
+                  <span className="byline" data-testid="byline-focus">{BYLINE}</span>
                   <IconButton label="Leave distraction-free mode (Esc)" onClick={() => setFocusMode(false)}>
                     <Minimize2 size={16} />
                   </IconButton>

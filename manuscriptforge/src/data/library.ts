@@ -400,6 +400,17 @@ export class Library {
     await this.reorder(rows[0].book_id, order, nowIso());
   }
 
+  /** Puts a chapter straight after another one, or first in the book when `afterId` is null. */
+  async placeChapterAfter(id: string, afterId: string | null): Promise<void> {
+    const rows = await this.db.select<{ book_id: string }>('SELECT book_id FROM chapters WHERE id = ?', [id]);
+    if (!rows[0] || id === afterId) return;
+    const order = (await this.listChapters(rows[0].book_id)).map((h) => h.id).filter((c) => c !== id);
+    const at = afterId ? order.indexOf(afterId) + 1 : 0;
+    if (afterId && at === 0) return;
+    order.splice(at, 0, id);
+    await this.reorder(rows[0].book_id, order, nowIso());
+  }
+
   /** Starts a new chapter at the given block. Returns the id of the new chapter. */
   async splitChapter(id: string, blockIndex: number): Promise<string | null> {
     const chapter = await this.getChapter(id);

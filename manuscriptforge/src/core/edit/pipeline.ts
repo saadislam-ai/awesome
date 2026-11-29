@@ -5,7 +5,7 @@ import { isNoChangeNote, parseEditReply } from './parse';
 import { buildEditMessages, buildRegenerateMessages, replyTokenLimit } from './prompt';
 import type { Chunk, ChunkResult, EditOptions, ParagraphEdit } from './types';
 
-const TEMPERATURE: Record<EditOptions['level'], number> = { proofread: 0.1, line: 0.3 };
+const TEMPERATURE: Record<EditOptions['level'], number> = { proofread: 0.1, line: 0.3, developmental: 0.5, expand: 0.7 };
 
 function tidyNote(note: string): string {
   const text = note.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
@@ -46,7 +46,7 @@ export function keepAuthorFormatting(original: string, revised: string): string 
   return applyDecisions(original, hunks, decisions);
 }
 
-function toEdit(blockIndex: number, original: string, reply: string, note: string, options: EditOptions): ParagraphEdit | null {
+export function toEdit(blockIndex: number, original: string, reply: string, note: string, options: EditOptions): ParagraphEdit | null {
   const revised = keepAuthorFormatting(original, reply);
   if (revised === original) return null;
   return {

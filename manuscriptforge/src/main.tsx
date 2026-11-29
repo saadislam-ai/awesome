@@ -1,4 +1,5 @@
 import '@fontsource-variable/literata';
+import { APP_NAME, BYLINE } from './app/brand';
 import '@fontsource-variable/literata/wght-italic.css';
 import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -84,7 +85,14 @@ function Boot() {
   }, []);
 
   if (problem) return <StartupProblem message={problem} />;
-  if (!ready) return <div className="startup"><Spinner label="Opening your library…" /></div>;
+  if (!ready) {
+    return (
+      <div className="startup">
+        <Spinner label="Opening your library…" />
+        <p className="byline">{APP_NAME} · {BYLINE}</p>
+      </div>
+    );
+  }
   return (
     <AppProvider platform={ready.platform} library={ready.library} initialBooks={ready.books} initialAppearance={ready.appearance}>
       <AiProvider initialSettings={ready.ai}>

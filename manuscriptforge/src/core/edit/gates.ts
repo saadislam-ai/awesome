@@ -6,12 +6,15 @@ import type { EditLevel, EditStrength, Flag } from './types';
 const LENGTH_BOUNDS: Record<EditLevel, Record<EditStrength, [number, number]>> = {
   proofread: { light: [0.88, 1.12], medium: [0.85, 1.15], heavy: [0.8, 1.2] },
   line: { light: [0.75, 1.2], medium: [0.6, 1.3], heavy: [0.45, 1.4] },
+  // A developmental pass may reshape a paragraph freely, so only extremes are worth a warning.
+  developmental: { light: [0.5, 1.7], medium: [0.4, 2], heavy: [0.3, 2.4] },
+  expand: { light: [0.5, 3], medium: [0.5, 3], heavy: [0.5, 3] },
 };
 
 const QUOTES = /["“”«»„]/g;
 
 /** Capitalised words that are not simply the first word of a sentence. */
-function properNouns(plain: string): Set<string> {
+export function properNouns(plain: string): Set<string> {
   const names = new Set<string>();
   const pattern = /(^|[.!?…:]["”’)]*\s+|["“‘(—–-]\s*)?(\p{Lu}[\p{L}’'-]+)/gu;
   let m: RegExpExecArray | null;
@@ -48,8 +51,9 @@ export function isUsableRevision(original: string, revised: string): boolean {
  */
 export function checkRevision(original: string, revised: string, level: EditLevel, strength: EditStrength, knownNames: string[] = []): Flag[] {
   const flags: Flag[] = [];
-  const plainBefore = markupToPlain(original);
-  const plainAfter = markupToPlain(revised);
+  // A [VERIFY] mark is a note to the publisher, not part of the wording.
+  const plainBefore = markupToPlain(original).replace(/\s*\[VERIFY[^\]]*\]/gi, '');
+  const plainAfter = markupToPlain(revised).replace(/\s*\[VERIFY[^\]]*\]/gi, '');
 
   // A name recorded in the Book Bible must come through an edit letter for letter.
   if (knownNames.some((name) => plainBefore.includes(name) && !plainAfter.includes(name))) flags.push('names');

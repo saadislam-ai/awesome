@@ -254,3 +254,27 @@ export function bibleBrief(bible: BookBible, maxWords = 200): string {
   }
   return out.join('\n');
 }
+
+/**
+ * The checkable facts of a book, for testing new text against: who people
+ * are, how they are related, what has happened and when.
+ */
+export function bibleFacts(bible: BookBible, maxWords = 320): string {
+  const lines: string[] = [];
+  for (const c of bible.characters.filter((x) => x.role !== 'minor' || x.locked).slice(0, 12)) {
+    if (c.description) lines.push(`${c.name}${c.aliases.length ? ` (also ${c.aliases.join(', ')})` : ''}: ${c.description.slice(0, 160)}`);
+  }
+  for (const r of bible.relationships.slice(0, 10)) lines.push(`${r.a} and ${r.b}: ${r.relation}`);
+  for (const s of bible.settings.slice(0, 8)) if (s.description) lines.push(`${s.name}: ${s.description.slice(0, 100)}`);
+  for (const e of bible.timeline.slice(0, 24)) lines.push(`Chapter ${e.chapter}${e.when ? `, ${e.when}` : ''}: ${e.what}`);
+  for (const t of bible.glossary.slice(0, 10)) lines.push(`${t.term}: ${t.meaning.slice(0, 80)}`);
+  const out: string[] = [];
+  let words = 0;
+  for (const line of lines) {
+    const count = line.split(/\s+/).length;
+    if (words + count > maxWords) break;
+    words += count;
+    out.push(`- ${line}`);
+  }
+  return out.join('\n');
+}

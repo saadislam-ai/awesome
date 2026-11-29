@@ -13,6 +13,7 @@ import { SettingsView } from '../features/settings/SettingsView';
 import { Button, EmptyState, IconButton, Modal, Spinner } from '../ui/components';
 import { MOD } from '../ui/format';
 import { useAi } from './ai';
+import { APP_NAME, BYLINE } from './brand';
 import { useApp, type ViewName } from './context';
 
 const NAV: { view: ViewName; label: string; icon: ReactNode }[] = [
@@ -165,7 +166,10 @@ export function Shell() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">M</span>
-          <span>ManuscriptForge</span>
+          <span className="brand-text">
+            <span>{APP_NAME}</span>
+            <span className="byline" data-testid="byline">{BYLINE}</span>
+          </span>
         </div>
         <nav aria-label="Main">
           {NAV.map((item) => (

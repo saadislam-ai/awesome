@@ -3117,3 +3117,22 @@ input[type='checkbox'] {
 .modal-footer .check-inline {
   margin-right: 6px;
 }
+
+/* ----- The credit shown with the app's name ---------------------------- */
+
+.brand-text {
+  display: grid;
+  line-height: 1.2;
+}
+
+.byline {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.startup {
+  flex-direction: column;
+  gap: 14px;
+}

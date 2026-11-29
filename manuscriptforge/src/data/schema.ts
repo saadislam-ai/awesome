@@ -182,6 +182,60 @@ const MIGRATIONS: string[][] = [
       updated_at TEXT NOT NULL
     )`,
   ],
+  // Version 4: plans for developmental edits and expansions, and suggestions that add or remove whole paragraphs.
+  [
+    `ALTER TABLE suggestions ADD COLUMN kind TEXT NOT NULL DEFAULT 'edit'`,
+    `ALTER TABLE suggestions ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'`,
+    `CREATE TABLE plans (
+      id TEXT PRIMARY KEY,
+      book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      phase TEXT NOT NULL,
+      status TEXT NOT NULL,
+      options TEXT NOT NULL,
+      draft TEXT NOT NULL DEFAULT '{}',
+      model TEXT NOT NULL DEFAULT '',
+      job_id TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL,
+      started_at TEXT,
+      finished_at TEXT
+    )`,
+    `CREATE INDEX plans_by_book ON plans(book_id, created_at)`,
+    `CREATE TABLE plan_tasks (
+      id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      status TEXT NOT NULL,
+      input TEXT NOT NULL,
+      words INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      tokens INTEGER NOT NULL DEFAULT 0,
+      ms INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE INDEX plan_tasks_by_plan ON plan_tasks(plan_id, position)`,
+    `CREATE TABLE plan_items (
+      id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      chapter_id TEXT,
+      block_index INTEGER,
+      anchor TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      why TEXT NOT NULL DEFAULT '',
+      question TEXT NOT NULL DEFAULT '',
+      answer TEXT NOT NULL DEFAULT '',
+      words INTEGER NOT NULL DEFAULT 0,
+      move_after TEXT,
+      status TEXT NOT NULL DEFAULT 'proposed',
+      source TEXT NOT NULL DEFAULT 'ai',
+      written INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE INDEX plan_items_by_plan ON plan_items(plan_id, position)`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -1,6 +1,6 @@
 import type { ChatMessage } from '../ai/provider';
 import { languageName } from '../text/language';
-import type { Chunk, EditOptions } from './types';
+import type { Chunk, DirectLevel, EditOptions, EditStrength } from './types';
 
 const BOOK_TYPE: Record<EditOptions['bookType'], string> = {
   fiction: 'a work of fiction',
@@ -8,7 +8,9 @@ const BOOK_TYPE: Record<EditOptions['bookType'], string> = {
   children: "a children's book",
 };
 
-const LEVEL_RULES: Record<EditOptions['level'], Record<EditOptions['strength'], string[]>> = {
+export const BOOK_TYPE_PHRASE = BOOK_TYPE;
+
+const LEVEL_RULES: Record<DirectLevel, Record<EditStrength, string[]>> = {
   proofread: {
     light: [
       'Correct only definite errors: misspellings, typos, missing or doubled words, wrong punctuation, wrong capitalization.',
@@ -43,7 +45,7 @@ const LEVEL_RULES: Record<EditOptions['level'], Record<EditOptions['strength'], 
 export function buildEditMessages(chunk: Chunk, options: EditOptions): ChatMessage[] {
   const language = options.language && options.language !== 'und' ? languageName(options.language) : '';
   const rules = [
-    ...LEVEL_RULES[options.level][options.strength],
+    ...LEVEL_RULES[options.level === 'proofread' ? 'proofread' : 'line'][options.strength],
     "Preserve the author's voice, tone, meaning and point of view. This is the author's book, not yours.",
     'Never change names, numbers, dates, facts, or what happens. Never add new information.',
     language
