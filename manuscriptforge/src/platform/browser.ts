@@ -40,6 +40,8 @@ async function idbSet(key: string, value: Uint8Array): Promise<void> {
  * tests. The library lives in the browser's own storage, and original files
  * are kept in memory only. The installed desktop app never uses this.
  */
+const previewKeys = new Map<string, string>();
+
 export async function createBrowserPlatform(): Promise<Platform> {
   const SQL = await initSqlJs({ locateFile: () => wasmUrl });
   let saved: Uint8Array | undefined;
@@ -63,6 +65,36 @@ export async function createBrowserPlatform(): Promise<Platform> {
     listBackups: async () => [],
     finishSelftest: async () => undefined,
     ai: null,
+    // The browser preview has no keychain: a key lives in memory until the page is closed, and only
+    // OpenAI-compatible servers can be reached. Claude needs the desktop app, where the key is kept safely.
+    cloud: {
+      keychain: false,
+      setKey: async (account, key) => void previewKeys.set(account, key.trim()),
+      hasKey: async (account) => previewKeys.has(account),
+      deleteKey: async (account) => void previewKeys.delete(account),
+      transport: async (payload, onData, signal) => {
+        const key = previewKeys.get(payload.account);
+        if (!key) throw new Error('cloud-no-key');
+        if (payload.kind !== 'openai') throw new Error('cloud-status:400:Claude is available in the desktop app, where the key is kept in the keychain of this computer.');
+        const base = payload.baseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+        let response: Response;
+        try {
+          response = await fetch(`${base.endsWith('/v1') ? base : `${base}/v1`}/chat/completions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: payload.body, signal });
+        } catch (e) {
+          if ((e as { name?: string })?.name === 'AbortError') throw e;
+          throw new Error('cloud-unreachable');
+        }
+        if (!response.ok || !response.body) throw new Error(`cloud-status:${response.status}:${(await response.text().catch(() => '')).slice(0, 600)}`);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          onData(decoder.decode(value, { stream: true }));
+        }
+      },
+    },
+    keepAwake: async () => false,
     saveFile: async (defaultName, _extension, bytes) => {
       // A browser saves through a download.
       const url = URL.createObjectURL(new Blob([bytes.slice().buffer]));

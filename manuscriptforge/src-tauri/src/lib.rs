@@ -4,10 +4,12 @@
 //! original manuscript files, backups) and exposes it to the UI through a
 //! small set of commands. It makes no network connections.
 
+pub mod cloud;
 pub mod engine;
 pub mod gguf;
 pub mod hardware;
 pub mod models;
+pub mod power;
 pub mod store;
 
 use std::collections::HashMap;
@@ -24,7 +26,9 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
+use cloud::{Cloud, CloudRequest};
 use engine::{Engine, EngineBinary, EngineStatus, StartOptions};
+use power::KeepAwake;
 use hardware::Hardware;
 use models::ModelFile;
 use store::{BackupInfo, Statement, Store};
@@ -247,6 +251,46 @@ fn ai_cancel(engine: State<'_, Arc<Engine>>, request_id: String) {
     engine.cancel(&request_id);
 }
 
+/// Saves a cloud API key in the operating system's keychain.
+#[tauri::command(async)]
+fn cloud_key_set(cloud: State<'_, Arc<Cloud>>, account: String, key: String) -> Result<(), String> {
+    cloud.set_key(&account, &key)
+}
+
+/// Says whether a key is saved. The key itself is never returned.
+#[tauri::command(async)]
+fn cloud_key_exists(cloud: State<'_, Arc<Cloud>>, account: String) -> bool {
+    cloud.has_key(&account)
+}
+
+#[tauri::command(async)]
+fn cloud_key_delete(cloud: State<'_, Arc<Cloud>>, account: String) -> Result<(), String> {
+    cloud.delete_key(&account)
+}
+
+/// Sends a chat request to a cloud provider and streams the reply back.
+#[tauri::command]
+async fn cloud_chat(cloud: State<'_, Arc<Cloud>>, request: CloudRequest, on_data: Channel<String>) -> Result<(), String> {
+    let cloud = cloud.inner().clone();
+    blocking(move || {
+        cloud.chat(&request, |data| {
+            let _ = on_data.send(data.to_string());
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn cloud_cancel(cloud: State<'_, Arc<Cloud>>, request_id: String) {
+    cloud.cancel(&request_id);
+}
+
+/// Keeps the computer from sleeping during an overnight run, or lets it sleep again.
+#[tauri::command(async)]
+fn keep_awake(keeper: State<'_, KeepAwake>, awake: bool) -> bool {
+    keeper.set(awake)
+}
+
 #[tauri::command(async)]
 fn models_list(store: State<'_, Store>, extra_paths: Vec<String>) -> Vec<ModelFile> {
     models::list(store.data_dir(), &extra_paths)
@@ -341,6 +385,8 @@ pub fn run() {
         .manage(Lifecycle::default())
         .manage(Arc::new(Engine::default()))
         .manage(Downloads::default())
+        .manage(Arc::new(Cloud::default()))
+        .manage(KeepAwake::default())
         .setup(|app| {
             let data_dir = resolve_data_dir(app.handle());
             let store = Store::open(data_dir)?;
@@ -384,6 +430,12 @@ pub fn run() {
             engine_status,
             ai_chat,
             ai_cancel,
+            cloud_key_set,
+            cloud_key_exists,
+            cloud_key_delete,
+            cloud_chat,
+            cloud_cancel,
+            keep_awake,
             models_list,
             model_download,
             model_download_cancel,

@@ -4,7 +4,7 @@ import { APP_NAME, BYLINE } from '../../app/brand';
 import { useEffect, useState } from 'react';
 import { useAi } from '../../app/ai';
 import { DEFAULT_APPEARANCE, useApp, type FontName, type ThemeName } from '../../app/context';
-import { AiSetup } from '../ai/AiSetup';
+import { AiModeSetup } from '../ai/AiModeSetup';
 import { runSelfCheck, type CheckReport } from '../../app/selfcheck';
 import type { BackupInfo } from '../../platform';
 import { Button, Field, Spinner } from '../../ui/components';
@@ -114,7 +114,7 @@ export function SettingsView() {
       <div className="view-scroll settings-sections">
         <section className="card">
           <h2><Bot size={18} /> AI editor</h2>
-          <AiSetup />
+          <AiModeSetup />
         </section>
 
         <section className="card">

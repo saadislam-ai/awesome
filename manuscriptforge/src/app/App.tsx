@@ -1,8 +1,8 @@
-import { BarChart3, Bot, Download, GitCompare, Keyboard, Library as LibraryIcon, PenLine, Settings, WifiOff, X } from 'lucide-react';
+import { BarChart3, Bot, Cloud as CloudIcon, Download, GitCompare, Keyboard, Library as LibraryIcon, PenLine, Settings, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ImportError, importManuscript } from '../core/import';
 import type { BookCategory } from '../core/model/book';
-import { AiSetup } from '../features/ai/AiSetup';
+import { AiModeSetup } from '../features/ai/AiModeSetup';
 import { AnalysisView } from '../features/analysis/AnalysisView';
 import { EditorView } from '../features/editor/EditorView';
 import { ExportView } from '../features/export/ExportView';
@@ -12,6 +12,7 @@ import { LibraryView } from '../features/library/LibraryView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { Button, EmptyState, IconButton, Modal, Spinner } from '../ui/components';
 import { MOD } from '../ui/format';
+import { cloudHost } from '../core/ai/cloud';
 import { useAi } from './ai';
 import { APP_NAME, BYLINE } from './brand';
 import { useApp, type ViewName } from './context';
@@ -49,23 +50,29 @@ function AiChip() {
     await openBook(bookId);
     setView('analysis');
   };
-  const { model, jobs, activeAnalysis, activePlan, setReviewTab } = useAi();
+  const { model, jobs, activeAnalysis, activePlan, setReviewTab, settings, batch } = useAi();
+  const cloud = settings.mode === 'cloud';
   const active = jobs.find((j) => j.status === 'running' || j.status === 'queued');
   const paused = jobs.find((j) => j.status === 'paused');
   return (
-    <div className="ai-chip" data-testid="ai-chip" data-state={model.state}>
+    <div className="ai-chip" data-testid="ai-chip" data-state={model.state} data-mode={settings.mode}>
       <button className="ai-chip-main" onClick={() => setView('settings')} title="Open the AI settings">
         <Bot size={15} />
         <span>
-          {model.state === 'none' && 'AI: no model loaded'}
+          {model.state === 'none' && (cloud ? 'Cloud AI: no key saved' : 'AI: no model loaded')}
           {model.state === 'loading' && `Loading ${model.name}…`}
-          {model.state === 'ready' && `Local AI ready: ${model.name}`}
+          {model.state === 'ready' && (cloud ? `Cloud AI: ${model.name.replace(' (cloud)', '')}` : `Local AI ready: ${model.name}`)}
           {model.state === 'error' && 'AI: model failed to load'}
         </span>
       </button>
       {(active || paused) && (
         <button className="ai-chip-job" onClick={() => setView('review')}>
           {active ? `${active.level === 'expand' ? 'Writing' : 'Editing'}: ${active.tasksDone} of ${active.tasks} ${active.level === 'expand' ? 'additions' : 'passages'}` : 'An editing job is on hold'}
+        </button>
+      )}
+      {batch?.state === 'running' && (
+        <button className="ai-chip-job" data-testid="ai-chip-batch" onClick={() => setView('library')} title="Open the Library and press Overnight run to see the details.">
+          Overnight run: {batch.items.filter((i) => i.state === 'done').length} of {batch.items.length} book{batch.items.length === 1 ? '' : 's'} done
         </button>
       )}
       {activePlan && (
@@ -97,7 +104,7 @@ function AiChip() {
 export function Shell() {
   const { view, setView, currentBook, closeBook, focusMode, toasts, dismissToast, library, notify, platform } = useApp();
   const ai = useAi();
-  const needsSetup = !ai.settings.setupDismissed && ai.model.state === 'none' && !ai.settings.lastModel && !ai.settings.serverUrl;
+  const needsSetup = !ai.settings.setupDismissed && ai.model.state === 'none' && !ai.settings.lastModel && !ai.settings.serverUrl && ai.settings.mode !== 'cloud';
   const [setupOpen, setSetupOpen] = useState(needsSetup);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [reading, setReading] = useState<string | null>(null);
@@ -202,9 +209,15 @@ export function Shell() {
         <span className="grow" />
         <div className="sidebar-foot">
           <AiChip />
-          <span className="offline-chip" title="Manuscripts never leave this computer. The AI runs here too. The internet is used only if you choose to download a model.">
-            <WifiOff size={14} /> Offline. Nothing leaves this computer.
-          </span>
+          {ai.settings.mode === 'cloud' ? (
+            <span className="offline-chip cloud-chip" data-testid="privacy-chip" title="Cloud mode is on. Passages you ask the AI to work on are sent to this provider, after you have agreed for each book. Switch back under Settings.">
+              <CloudIcon size={14} /> Cloud mode: text you send to the AI goes to {cloudHost(ai.settings.cloud) || 'the provider you chose'}.
+            </span>
+          ) : (
+            <span className="offline-chip" data-testid="privacy-chip" title="Manuscripts never leave this computer. The AI runs here too. The internet is used only if you choose to download a model.">
+              <WifiOff size={14} /> Offline. Nothing leaves this computer.
+            </span>
+          )}
           {platform.info.kind === 'browser' && <span className="preview-chip">Browser preview</span>}
           <button className="link-btn" onClick={() => setShortcuts(true)}><Keyboard size={14} /> Keyboard shortcuts</button>
         </div>
@@ -253,25 +266,7 @@ export function Shell() {
           }
         >
           <div className="setup-scroll">
-            <div className="mode-choice" role="radiogroup" aria-label="Where the AI runs">
-              <label className="format-card is-active">
-                <input type="radio" name="ai-mode" checked readOnly />
-                <span>
-                  <strong>Local AI</strong>
-                  <br />
-                  <span className="muted">Runs on this computer. Private and fully offline once a model is installed.</span>
-                </span>
-              </label>
-              <label className="format-card is-disabled">
-                <input type="radio" name="ai-mode" disabled />
-                <span>
-                  <strong>Cloud AI</strong>
-                  <br />
-                  <span className="muted">Optional, with your own key. Arrives in Milestone 6.</span>
-                </span>
-              </label>
-            </div>
-            <AiSetup />
+            <AiModeSetup />
           </div>
         </Modal>
       )}

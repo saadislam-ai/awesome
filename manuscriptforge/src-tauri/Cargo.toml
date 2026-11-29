@@ -26,6 +26,12 @@ sysinfo = { version = "0.30", default-features = false }
 # "native-certs" trusts the certificates the operating system trusts, so
 # downloads also work behind a company proxy or security software.
 ureq = { version = "2", features = ["native-certs"] }
+# Cloud API keys are stored in the operating system's keychain, never in the app's own files.
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+
+[target.'cfg(windows)'.dependencies]
+# Asks Windows not to sleep while an overnight run is working.
+windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -3566,3 +3566,94 @@ input.score-input:not([type='checkbox']):not([type='range']):not([type='radio'])
 .letter-controls .segmented {
   justify-self: start;
 }
+
+/* ----- Cloud mode ------------------------------------------------------ */
+
+.cloud-chip {
+  color: var(--warning);
+}
+
+.ai-chip[data-mode='cloud'] .ai-chip-main {
+  color: var(--warning);
+}
+
+.cloud-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cloud-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.flag-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--success);
+  font-size: 13px;
+}
+
+.consent {
+  display: grid;
+  gap: 10px;
+}
+
+/* ----- Overnight run --------------------------------------------------- */
+
+.batch {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.batch-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.batch-books {
+  width: 100%;
+}
+
+.batch-books .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.batch-books select {
+  width: auto;
+}
+
+.batch-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.batch-items li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.batch-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.batch-note {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}

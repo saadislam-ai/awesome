@@ -1,4 +1,4 @@
-import { BookOpen, FileText, MoreHorizontal, Pencil, Search, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, FileText, MoreHorizontal, Pencil, Search, Trash2, Upload, X, Moon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app/context';
 import { ACCEPT_ATTRIBUTE } from '../../core/import';
@@ -6,6 +6,7 @@ import { BOOK_STATUSES, BOOK_TYPES, DECISIONS, decisionLabel, statusLabel, typeL
 import { RECOMMENDATION_LABELS } from '../../core/submission/assess';
 import type { SubmissionSummary } from '../../data/submissions';
 import { useAi } from '../../app/ai';
+import { BatchDialog } from '../batch/BatchDialog';
 import { languageName } from '../../core/text/language';
 import { formatCount } from '../../core/text/words';
 import { Button, EmptyState, Menu, Pill } from '../../ui/components';
@@ -79,6 +80,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
   const { submissions, suggestionsVersion } = useAi();
   const [summaries, setSummaries] = useState<Record<string, SubmissionSummary>>({});
   const [decision, setDecision] = useState('');
+  const [batchOpen, setBatchOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -199,6 +201,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
           <h1>Library</h1>
           <p className="view-sub">Every manuscript you publish or are considering, kept on this computer.</p>
         </div>
+        <Button icon={<Moon size={16} />} onClick={() => setBatchOpen(true)} data-testid="open-batch">Overnight run</Button>
         <Button variant="primary" icon={<Upload size={16} />} onClick={() => fileInput.current?.click()} title={`Import a manuscript (${MOD}+O)`}>
           Import manuscript
         </Button>
@@ -348,6 +351,7 @@ export function LibraryView({ category, onCategoryChange: setCategory, onImportF
       {dragging && <div className="drop-overlay">Drop the manuscript to import it</div>}
       {details && <BookDetailsDialog book={details} onClose={() => setDetails(null)} />}
       {deleting && <BookDetailsDialog book={deleting} confirmDeleteOnly onClose={() => setDeleting(null)} />}
+      {batchOpen && <BatchDialog onClose={() => setBatchOpen(false)} />}
     </div>
   );
 }

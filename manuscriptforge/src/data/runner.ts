@@ -41,8 +41,12 @@ export class JobRunner {
 
   constructor(
     sources: WorkSource | WorkSource[],
-    /** Returns the model to use, or null when none is ready. */
-    private readonly getProvider: () => AiProvider | null,
+    /**
+     * Returns the model to use for a job, or null when none is ready. It may
+     * also refuse a particular job, with the reason: a book that is locked
+     * against cloud AI is never handed to a cloud model.
+     */
+    private readonly getProvider: (job: WorkItem) => AiProvider | null | { blocked: string },
     private readonly onChange: () => void = () => undefined,
   ) {
     this.sources = Array.isArray(sources) ? sources : [sources];
@@ -89,10 +93,15 @@ export class JobRunner {
       const found = await this.next();
       if (!found) return;
       const { source, job } = found;
-      const provider = this.getProvider();
+      const provider = this.getProvider(job);
       if (!provider) {
         this.state = { ...this.state, problem: 'No AI model is loaded. Load a model in Settings, then resume.' };
         await source.setStatus(job.id, 'paused', this.state.problem);
+        continue;
+      }
+      if ('blocked' in provider) {
+        this.state = { ...this.state, problem: provider.blocked };
+        await source.setStatus(job.id, 'paused', provider.blocked);
         continue;
       }
       if (job.status !== 'running') await source.setStatus(job.id, 'running');

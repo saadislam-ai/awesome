@@ -189,7 +189,7 @@ function SuggestionCard({
 
 export function ReviewView({ book }: { book: Book }) {
   const { library, reportError, notify, refreshBooks } = useApp();
-  const { edits, jobs, suggestionsVersion, touchSuggestions, provider, plans, reviewTab, setReviewTab } = useAi();
+  const { edits, jobs, suggestionsVersion, touchSuggestions, provider, plans, reviewTab, setReviewTab, allowFor } = useAi();
   const [counts, setCounts] = useState({ plans: 0, facts: 0 });
   // The chapter the publisher chose by hand. Until they choose, the screen follows the work to where it is.
   const picked = useRef<string | null>(null);
@@ -463,6 +463,7 @@ export function ReviewView({ book }: { book: Book }) {
                 onClick={async () => {
                   const target = redoing;
                   const job = bookJobs.find((j) => j.id === target.jobId);
+                  if (!(await allowFor(book.id))) return;
                   setBusy(true);
                   try {
                     await edits.regenerate(target.id, provider!, draft, job?.options ?? { level: target.level, strength: 'medium', language: book.language, bookType: book.bookType, instructions: book.instructions });

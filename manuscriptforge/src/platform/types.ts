@@ -123,9 +123,22 @@ export interface AiHost {
   provider(label: string): import('../core/ai/provider').AiProvider;
 }
 
+/** Cloud AI keys and requests. The key is written once and never read back by the interface. */
+export interface CloudHost {
+  /** True where keys are kept in the operating system's keychain. False in the browser preview, where they last only until the page is closed. */
+  keychain: boolean;
+  setKey(account: string, key: string): Promise<void>;
+  hasKey(account: string): Promise<boolean>;
+  deleteKey(account: string): Promise<void>;
+  transport: import('../core/ai/cloud').CloudTransport;
+}
+
 export interface Platform {
   /** The local AI engine, or null where there is none (the browser preview). */
   ai: AiHost | null;
+  cloud: CloudHost;
+  /** Keeps the computer from sleeping while an overnight run works. Does nothing where that is not possible. */
+  keepAwake(awake: boolean): Promise<boolean>;
   /** Lets the user choose where to save a file and writes it. Returns where it went, or null if cancelled. */
   saveFile(defaultName: string, extension: string, bytes: Uint8Array): Promise<string | null>;
   info: PlatformInfo;

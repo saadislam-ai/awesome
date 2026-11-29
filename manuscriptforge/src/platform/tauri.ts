@@ -135,6 +135,25 @@ export async function createTauriPlatform(): Promise<Platform> {
 
   return {
     ai,
+    cloud: {
+      keychain: true,
+      setKey: (account, key) => call<void>('cloud_key_set', { account, key }),
+      hasKey: (account) => call<boolean>('cloud_key_exists', { account }),
+      deleteKey: (account) => call<void>('cloud_key_delete', { account }),
+      transport: async (payload, onData, signal) => {
+        const requestId = `c${Date.now()}-${++requestCounter}`;
+        const channel = new Channel<string>();
+        channel.onmessage = onData;
+        const onAbort = () => void invoke('cloud_cancel', { requestId }).catch(() => undefined);
+        signal?.addEventListener('abort', onAbort);
+        try {
+          await invoke('cloud_chat', { request: { requestId, ...payload }, onData: channel });
+        } finally {
+          signal?.removeEventListener('abort', onAbort);
+        }
+      },
+    },
+    keepAwake: (awake) => call<boolean>('keep_awake', { awake }).catch(() => false),
     saveFile: (defaultName, extension, bytes) => call<string | null>('save_file', { defaultName, extension, base64: toBase64(bytes) }),
     onBeforeClose: (handler) => {
       closeHandlers.add(handler);

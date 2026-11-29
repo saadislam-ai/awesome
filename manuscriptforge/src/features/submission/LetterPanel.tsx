@@ -22,7 +22,7 @@ import { loadPdfFonts } from '../export/pdf-fonts';
  */
 export function LetterPanel({ book }: { book: Book }) {
   const { platform, reportError, notify } = useApp();
-  const { submissions, provider, suggestionsVersion, touchSuggestions } = useAi();
+  const { submissions, provider, suggestionsVersion, touchSuggestions, allowFor } = useAi();
   const [letters, setLetters] = useState<Letter[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [purpose, setPurpose] = useState<LetterPurpose>(book.decision === 'accept' ? 'accept' : book.decision === 'decline' ? 'decline' : 'revise');
@@ -62,6 +62,7 @@ export function LetterPanel({ book }: { book: Book }) {
   const foreign = book.language !== 'en' && book.language !== 'und';
 
   const draft = async (withAi: boolean) => {
+    if (withAi && !(await allowFor(book.id))) return;
     if (withAi) setBusy('ai');
     try {
       const made = await submissions.draftLetter(book.id, { purpose, tone, note: note.trim() || undefined, language: inBookLanguage ? book.language : 'en' }, withAi ? provider : null);
@@ -86,7 +87,7 @@ export function LetterPanel({ book }: { book: Book }) {
   };
 
   const rewrite = async () => {
-    if (!letter || !provider || !change.trim()) return;
+    if (!letter || !provider || !change.trim() || !(await allowFor(book.id))) return;
     setBusy('rewrite');
     try {
       await save();

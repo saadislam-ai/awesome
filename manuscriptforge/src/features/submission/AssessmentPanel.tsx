@@ -43,7 +43,7 @@ function Numbers({ numbers, effort }: { numbers: AssessmentNumbers; effort?: Eff
  */
 export function AssessmentPanel({ book, onLetter }: { book: Book; onLetter(): void }) {
   const { reportError, refreshBooks, notify } = useApp();
-  const { submissions, provider, canRunAi, startAnalysis, suggestionsVersion, touchSuggestions } = useAi();
+  const { submissions, provider, canRunAi, startAnalysis, suggestionsVersion, touchSuggestions, allowFor } = useAi();
   const [assessment, setAssessment] = useState<Assessment | null | undefined>(undefined);
   const [numbers, setNumbers] = useState<AssessmentNumbers | null>(null);
   const [events, setEvents] = useState<SubmissionEvent[]>([]);
@@ -74,7 +74,7 @@ export function AssessmentPanel({ book, onLetter }: { book: Book; onLetter(): vo
 
   const assess = async () => {
     setConfirm(false);
-    if (!provider) return;
+    if (!provider || !(await allowFor(book.id))) return;
     setBusy(true);
     try {
       await submissions.assess(book.id, provider);

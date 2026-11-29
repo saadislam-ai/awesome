@@ -3,10 +3,14 @@ import type { CatalogModel } from '../core/ai/catalog';
 import { HttpProvider, isAbort, type AiProvider } from '../core/ai/provider';
 import { AnalysisStore, type Analysis } from '../data/analysis';
 import type { PlanKind } from '../core/edit/expand';
+import { CloudProvider, cloudAccount, cloudHost, cloudLabel, DEFAULT_CLOUD, type CloudConfig } from '../core/ai/cloud';
 import { EditStore, JobRunner, type EditJob, type NewJob, type RunnerState } from '../data/edits';
 import { PlanStore, type Plan, type PlanOptions } from '../data/plans';
+import { BatchStore, type Batch, type BatchTask } from '../data/batch';
+import type { EditStrength } from '../core/edit/types';
 import { SubmissionStore } from '../data/submissions';
 import type { EngineBinary, Hardware, ModelFile } from '../platform/types';
+import { Button, Modal } from '../ui/components';
 import { describeError } from '../ui/format';
 import { useApp } from './context';
 
@@ -29,11 +33,18 @@ export interface AiSettings {
   setupDismissed: boolean;
   /** Measured speed per model file, in tokens per second. */
   speeds: Record<string, number>;
+  /** Where the AI runs: on this computer, or at a cloud provider the publisher chose. */
+  mode: 'local' | 'cloud';
+  cloud: CloudConfig;
+  /** Books the publisher has agreed to send to a cloud provider: book id to the host agreed to. */
+  cloudConsent: Record<string, string>;
+  /** The model file an overnight run loads. Null means the largest one installed. */
+  overnightModel: string | null;
 }
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   engineDir: '', extraModels: [], lastModel: null, context: 8192, gpuLayers: null, cpuOnly: false, serverUrl: '', styleGuide: '',
-  setupDismissed: false, speeds: {},
+  setupDismissed: false, speeds: {}, mode: 'local', cloud: DEFAULT_CLOUD, cloudConsent: {}, overnightModel: null,
 };
 
 export type ModelState =
@@ -86,6 +97,20 @@ interface AiState {
   activeAnalysis: Analysis | null;
   /** Assessments, decisions and letters for manuscripts from new authors. */
   submissions: SubmissionStore;
+  /** The overnight run in progress, or the last one. */
+  batch: Batch | null;
+  /** Starts an overnight run: whole-book jobs for the chosen books, worked through unattended. */
+  startBatch(input: { books: { bookId: string; task: BatchTask }[]; model: string; strength: EditStrength; useStyleGuide: boolean }): Promise<Batch | null>;
+  stopBatch(): Promise<void>;
+  /** True when a key is saved for the chosen cloud provider. */
+  cloudKey: boolean;
+  /** Saves the API key for the chosen cloud provider in this computer's keychain. */
+  saveCloudKey(key: string): Promise<void>;
+  removeCloudKey(): Promise<void>;
+  /** Sends one tiny request to the cloud provider to see that the key and the model name work. */
+  testCloud(): Promise<{ ok: boolean; message: string }>;
+  /** In cloud mode: makes sure the publisher has agreed to send this book. Resolves false when they have not, or the book is locked. */
+  allowFor(bookId: string): Promise<boolean>;
   plans: PlanStore;
   /** Has the AI draw up a plan for a developmental edit or an expansion. Nothing is written until it is approved. */
   startPlan(bookId: string, kind: PlanKind, options: Omit<PlanOptions, 'styleGuide'> & { useStyleGuide: boolean }): Promise<Plan | null>;
@@ -124,6 +149,10 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   const [models, setModels] = useState<ModelFile[]>([]);
   const [scanning, setScanning] = useState(false);
   const [engineModel, setEngineModel] = useState<ModelState>({ state: 'none' });
+  const engineModelRef = useRef(engineModel);
+  engineModelRef.current = engineModel;
+  /** True once the first look for engines and models has finished. */
+  const [scanned, setScanned] = useState(false);
   const [downloads, setDownloads] = useState<Record<string, DownloadState>>({});
   const [jobs, setJobs] = useState<EditJob[]>([]);
   const [runnerState, setRunnerState] = useState<RunnerState>({ jobId: null, preview: '', problem: null });
@@ -151,13 +180,32 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   );
 
   // In the browser preview there is no built-in engine: a server address stands in for it.
+  // Cloud mode: ready as soon as a key is saved for the chosen provider.
+  const cloudOn = settings.mode === 'cloud';
+  const cloudConfig = settings.cloud;
+  const account = cloudAccount(cloudConfig);
+  const [cloudKey, setCloudKey] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    platform.cloud.hasKey(account).then((has) => !cancelled && setCloudKey(has)).catch(() => !cancelled && setCloudKey(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [platform.cloud, account]);
+  const { books } = useApp();
+  const booksRef = useRef(books);
+  booksRef.current = books;
+  const [consentAsk, setConsentAsk] = useState<{ bookId: string; title: string; host: string; resolve(ok: boolean): void } | null>(null);
+
   const model: ModelState = useMemo(() => {
+    if (cloudOn) return cloudKey && cloudConfig.model.trim() ? { state: 'ready', path: `cloud:${account}:${cloudConfig.model}`, name: `${cloudLabel(cloudConfig)} (cloud)` } : { state: 'none' };
     if (host) return engineModel;
     return settings.serverUrl ? { state: 'ready', path: settings.serverUrl, name: 'Custom server', speed: settings.speeds[settings.serverUrl] } : { state: 'none' };
-  }, [host, engineModel, settings.serverUrl, settings.speeds]);
+  }, [cloudOn, cloudKey, cloudConfig, account, host, engineModel, settings.serverUrl, settings.speeds]);
 
   const provider = useMemo<AiProvider | null>(() => {
     if (model.state !== 'ready') return null;
+    if (cloudOn) return new CloudProvider(cloudConfig, platform.cloud.transport);
     if (host) return host.provider(model.name);
     return new HttpProvider({ baseUrl: settings.serverUrl, kind: 'custom', label: model.name });
   }, [host, model, settings.serverUrl]);
@@ -169,18 +217,43 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   const analyses = useMemo(() => new AnalysisStore(platform.db, library, submissions), [platform.db, library, submissions]);
   const plans = useMemo(() => new PlanStore(platform.db, library), [platform.db, library]);
 
+  const batches = useMemo(() => new BatchStore(library, edits, analyses), [library, edits, analyses]);
+  const [batch, setBatch] = useState<Batch | null>(null);
+
   const refreshJobs = useCallback(async () => {
     setJobs(await edits.listJobs());
     setActiveAnalysis(await analyses.active());
     setActivePlan(await plans.active());
-  }, [edits, analyses, plans]);
+    // An overnight run moves on by itself: the next step is queued as soon as the one before it is done.
+    const current = await batches.get();
+    if (current?.state !== 'running') return setBatch(current);
+    const advanced = await batches.advance();
+    setBatch(advanced);
+    if (advanced.state === 'done') {
+      void platform.keepAwake(false);
+      const done = advanced.items.filter((i) => i.state === 'done').length;
+      notify('success', `The overnight run has finished: ${done} of ${advanced.items.length} book${advanced.items.length === 1 ? '' : 's'} done.`);
+      void library.addLog('info', 'batch', 'Overnight run finished', advanced.items.map((i) => `${i.title}: ${i.note}`).join('\n')).catch(() => undefined);
+    } else if (advanced.items.some((i) => i.state === 'waiting')) {
+      window.setTimeout(() => runnerRef.current?.kick(), 50);
+    }
+  }, [edits, analyses, plans, batches, platform, library, notify]);
 
   const timers = useRef<{ state?: number; jobs?: number }>({});
   const runner = useMemo(
     () =>
       new JobRunner(
         [edits, analyses, plans],
-        () => providerRef.current,
+        (job) => {
+          const current = providerRef.current;
+          if (!current || current.kind !== 'cloud') return current;
+          // A cloud model is only ever given a book the publisher has agreed to send, and never a locked one.
+          const book = booksRef.current.find((b) => b.id === (job as { bookId?: string }).bookId);
+          const target = cloudHost(settingsRef.current.cloud);
+          if (!book || book.neverCloud) return { blocked: 'This book is locked against cloud AI. Switch to the local model in Settings to continue this job.' };
+          if (settingsRef.current.cloudConsent[book.id] !== target) return { blocked: `You have not agreed to send this book to ${target}. Start the job again to be asked, or switch to the local model.` };
+          return current;
+        },
         () => {
           // The runner reports on every word of a reply: keep screen updates modest.
           if (timers.current.state === undefined) {
@@ -202,7 +275,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   runnerRef.current = runner;
 
   const refresh = useCallback(async () => {
-    if (!host) return;
+    if (!host) return setScanned(true);
     setScanning(true);
     try {
       const dir = settingsRef.current.engineDir || undefined;
@@ -226,6 +299,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
       reportError('ai', e, 'Could not check the AI engine.');
     } finally {
       setScanning(false);
+      setScanned(true);
     }
   }, [host, reportError]);
 
@@ -380,11 +454,125 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
     await refresh();
   }, [host, refresh, updateSettings]);
 
+  /**
+   * Asks, once per book and provider, before any of a book's text goes to a
+   * cloud AI. A book that is locked against cloud AI is always refused.
+   * In local mode there is nothing to ask.
+   */
+  const allowFor = useCallback<AiState['allowFor']>(
+    async (bookId) => {
+      const current = settingsRef.current;
+      if (current.mode !== 'cloud') return true;
+      const book = await library.getBook(bookId);
+      if (!book) return false;
+      const target = cloudHost(current.cloud);
+      if (book.neverCloud) {
+        notify('error', `"${book.title}" is locked against cloud AI, so nothing was sent. Switch to the local model in Settings, or remove the lock under Rules in the editor.`);
+        return false;
+      }
+      if (current.cloudConsent[bookId] === target) return true;
+      return new Promise<boolean>((resolve) => setConsentAsk({ bookId, title: book.title, host: target, resolve }));
+    },
+    [library, notify],
+  );
+
+  const answerConsent = async (answer: 'send' | 'cancel' | 'lock') => {
+    const ask = consentAsk;
+    if (!ask) return;
+    setConsentAsk(null);
+    if (answer === 'send') {
+      const cloudConsent = { ...settingsRef.current.cloudConsent, [ask.bookId]: ask.host };
+      updateSettings({ cloudConsent });
+      settingsRef.current = { ...settingsRef.current, cloudConsent };
+      await library.addLog('info', 'cloud', `Agreed to send "${ask.title}" to ${ask.host}`).catch(() => undefined);
+    } else if (answer === 'lock') {
+      await library.updateBook(ask.bookId, { neverCloud: true }).catch(() => undefined);
+      await refreshBooks();
+      notify('info', `"${ask.title}" is now locked against cloud AI.`);
+    }
+    ask.resolve(answer === 'send');
+  };
+
+  const saveCloudKey = useCallback<AiState['saveCloudKey']>(
+    async (key) => {
+      await platform.cloud.setKey(cloudAccount(settingsRef.current.cloud), key);
+      setCloudKey(true);
+    },
+    [platform.cloud],
+  );
+
+  const removeCloudKey = useCallback(async () => {
+    await platform.cloud.deleteKey(cloudAccount(settingsRef.current.cloud));
+    setCloudKey(false);
+  }, [platform.cloud]);
+
+  const testCloud = useCallback<AiState['testCloud']>(async () => {
+    try {
+      const reply = await new CloudProvider(settingsRef.current.cloud, platform.cloud.transport).chat({ messages: [{ role: 'user', content: 'Reply with the single word: ready' }], maxTokens: 30 });
+      return { ok: true, message: `It answered: "${reply.text.trim().slice(0, 60)}"` };
+    } catch (e) {
+      return { ok: false, message: describeError(e) };
+    }
+  }, [platform.cloud]);
+
+  const startBatch = useCallback<AiState['startBatch']>(
+    async ({ books: chosen, model: modelPath, strength, useStyleGuide }) => {
+      try {
+        const cloudMode = settingsRef.current.mode === 'cloud';
+        // In cloud mode every book needs the publisher's agreement first. Books without it are left out.
+        const allowed: typeof chosen = [];
+        for (const choice of chosen) if (await allowFor(choice.bookId)) allowed.push(choice);
+        if (!allowed.length) return null;
+        if (!cloudMode && host && modelPath && engineModelRef.current.state !== 'loading' && !(engineModelRef.current.state === 'ready' && engineModelRef.current.path === modelPath)) {
+          notify('info', 'Loading the model for the overnight run.');
+          if (!(await loadModel(modelPath))) throw new Error('The model for the overnight run could not be loaded.');
+        }
+        if (!providerRef.current) throw new Error(cloudMode ? 'Save an API key for the cloud AI first.' : 'Load an AI model first.');
+        const started = await batches.start({ books: allowed, model: cloudMode ? '' : modelPath, modelName: providerRef.current.label, strength, styleGuide: useStyleGuide ? settingsRef.current.styleGuide : '' });
+        if (!cloudMode && modelPath) updateSettings({ overnightModel: modelPath });
+        await platform.keepAwake(true);
+        await refreshJobs();
+        window.setTimeout(() => runner.kick(), 50);
+        return started;
+      } catch (e) {
+        reportError('batch', e, e instanceof Error ? e.message : 'The overnight run could not be started.');
+        return null;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [batches, host, notify, platform, refreshJobs, reportError, runner],
+  );
+
+  const stopBatch = useCallback(async () => {
+    for (const id of await batches.openWork()) await runner.pause(id);
+    await batches.stop();
+    await platform.keepAwake(false);
+    await refreshJobs();
+  }, [batches, platform, refreshJobs, runner]);
+
+  // An overnight run that was cut short by a restart carries on by itself, once the models have been found.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !scanned) return;
+    resumed.current = true;
+    void (async () => {
+      const current = await batches.get();
+      if (current?.state !== 'running') return;
+      notify('info', 'An overnight run was interrupted. It is being continued.');
+      if (current.model && host && settingsRef.current.mode !== 'cloud') await loadModel(current.model);
+      for (const id of await batches.openWork()) await runner.resume(id);
+      await platform.keepAwake(true);
+      await refreshJobs();
+    })().catch((e) => reportError('batch', e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanned]);
+
   const startJob = useCallback<AiState['startJob']>(
     async ({ useStyleGuide, ...input }) => {
       try {
+        if (!(await allowFor(input.bookId))) return null;
         // Load the last used model if none is loaded, so a job can be started in one step.
-        if (!providerRef.current && host && settingsRef.current.lastModel) {
+        if (!providerRef.current && host && settingsRef.current.mode !== 'cloud' && settingsRef.current.lastModel) {
           notify('info', 'Loading the AI model. Editing starts when it is ready.');
           await loadModel(settingsRef.current.lastModel);
         }
@@ -399,13 +587,14 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
         return null;
       }
     },
-    [edits, host, loadModel, notify, refreshJobs, reportError, runner],
+    [allowFor, edits, host, loadModel, notify, refreshJobs, reportError, runner],
   );
 
   const startAnalysis = useCallback<AiState['startAnalysis']>(
     async (bookId, deep, automatic = false) => {
       try {
-        if (deep && !providerRef.current && host && settingsRef.current.lastModel) {
+        if (deep && !(await allowFor(bookId))) return null;
+        if (deep && !providerRef.current && host && settingsRef.current.mode !== 'cloud' && settingsRef.current.lastModel) {
           notify('info', 'Loading the AI model. The analysis starts when it is ready.');
           await loadModel(settingsRef.current.lastModel);
         }
@@ -419,13 +608,14 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
         return null;
       }
     },
-    [analyses, host, loadModel, notify, refreshBooks, refreshJobs, reportError, runner],
+    [allowFor, analyses, host, loadModel, notify, refreshBooks, refreshJobs, reportError, runner],
   );
 
   const startPlan = useCallback<AiState['startPlan']>(
     async (bookId, kind, { useStyleGuide, ...options }) => {
       try {
-        if (!providerRef.current && host && settingsRef.current.lastModel) {
+        if (!(await allowFor(bookId))) return null;
+        if (!providerRef.current && host && settingsRef.current.mode !== 'cloud' && settingsRef.current.lastModel) {
           notify('info', 'Loading the AI model. Planning starts when it is ready.');
           await loadModel(settingsRef.current.lastModel);
         }
@@ -439,13 +629,15 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
         return null;
       }
     },
-    [plans, host, loadModel, notify, refreshJobs, reportError, runner],
+    [allowFor, plans, host, loadModel, notify, refreshJobs, reportError, runner],
   );
 
   const approvePlan = useCallback<AiState['approvePlan']>(
     async (planId) => {
       try {
-        if (!providerRef.current && host && settingsRef.current.lastModel) {
+        const planned = await plans.get(planId);
+        if (planned && !(await allowFor(planned.bookId))) return null;
+        if (!providerRef.current && host && settingsRef.current.mode !== 'cloud' && settingsRef.current.lastModel) {
           notify('info', 'Loading the AI model. Writing starts when it is ready.');
           await loadModel(settingsRef.current.lastModel);
         }
@@ -459,7 +651,7 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
         return null;
       }
     },
-    [plans, edits, host, loadModel, notify, refreshBooks, refreshJobs, reportError, runner],
+    [allowFor, plans, edits, host, loadModel, notify, refreshBooks, refreshJobs, reportError, runner],
   );
 
   // When a model becomes ready, continue any queued work.
@@ -470,9 +662,38 @@ export function AiProvider({ initialSettings, children }: { initialSettings: AiS
   const value: AiState = {
     hasEngine: !!host, settings, updateSettings, hardware, engines, models, scanning, refresh, model, provider, loadModel, unloadModel,
     measureSpeed, downloads, startDownload, addModelFile, removeModel, chooseEngineFolder, edits, runner, jobs, runnerState, refreshJobs,
+    batch, startBatch, stopBatch, cloudKey, saveCloudKey, removeCloudKey, testCloud, allowFor,
     submissions, plans, startPlan, approvePlan, activePlan, reviewTab, setReviewTab,
-    startJob, analyses, startAnalysis, activeAnalysis, canRunAi: model.state === 'ready' || (!!host && !!settings.lastModel),
+    startJob, analyses, startAnalysis, activeAnalysis, canRunAi: model.state === 'ready' || (!cloudOn && !!host && !!settings.lastModel),
     suggestionsVersion, touchSuggestions: () => setSuggestionsVersion((v) => v + 1),
   };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {consentAsk && (
+        <Modal
+          title="Send this book to a cloud AI?"
+          size="sm"
+          dismissable={false}
+          onClose={() => void answerConsent('cancel')}
+          footer={
+            <>
+              <Button onClick={() => void answerConsent('lock')} data-testid="consent-lock">Never for this book</Button>
+              <span className="grow" />
+              <Button onClick={() => void answerConsent('cancel')} data-testid="consent-cancel">Cancel</Button>
+              <Button variant="danger" onClick={() => void answerConsent('send')} data-testid="consent-send">Send to {consentAsk.host}</Button>
+            </>
+          }
+        >
+          <div className="consent" data-testid="cloud-consent">
+            <p>
+              You are in <strong>cloud mode</strong>. To do this, text from <strong>"{consentAsk.title}"</strong> will be sent over the internet to <strong>{consentAsk.host}</strong>, passage by passage.
+            </p>
+            <p>It leaves this computer. What happens to it there is governed by that provider's terms, not by this app. If the manuscript is confidential or belongs to an author who has not agreed to this, cancel and switch to the local model instead.</p>
+            <p className="fine-print">You are asked once for each book and provider. "Never for this book" locks it, so it cannot be sent by mistake later.</p>
+          </div>
+        </Modal>
+      )}
+    </Ctx.Provider>
+  );
 }
