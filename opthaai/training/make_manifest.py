@@ -1,0 +1,173 @@
+"""Publish trained models and write web/public/models/manifest.json.
+
+Usage: python make_manifest.py CKPT_DIR ONNX_DIR WEB_MODELS_DIR CANON_DIR VERSION
+
+ONNX_DIR holds gate.onnx, fundus.onnx and oct.onnx from export_onnx.py. Each
+file is copied to WEB_MODELS_DIR under a content-hashed name such as
+fundus-1a2b3c4d.onnx, so browsers and CDNs can cache it forever and a new
+deploy can never mix an old model with a new manifest. Model files in
+WEB_MODELS_DIR that the new manifest does not reference are removed. The
+sample list of the existing manifest is kept.
+
+By Dr. Saad Islam
+"""
+from __future__ import annotations
+
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sys
+
+import pandas as pd
+
+from models import FUNDUS_TASKS, OCT_TASKS, DR_GRADES, GATE_LABELS
+
+FUNDUS_INFO = {
+    "dr": ("Diabetic retinopathy", "Damage to the retinal blood vessels caused by diabetes, seen as microaneurysms, haemorrhages and exudates."),
+    "glaucoma": ("Glaucoma (suspect)", "Signs of glaucomatous optic nerve damage, mainly enlarged cupping of the optic disc."),
+    "amd": ("Age-related macular degeneration", "Degeneration of the macula: drusen, pigment changes, atrophy or neovascular scarring."),
+    "cataract": ("Cataract / media opacity", "Clouding of the lens or other ocular media that makes the fundus view hazy."),
+    "myopia": ("Pathologic myopia", "Degenerative changes from high short-sightedness: tessellation, atrophy around the disc and macula."),
+    "hypertensive": ("Hypertensive retinopathy", "Retinal blood vessel changes caused by high blood pressure."),
+    "rvo": ("Retinal vein occlusion", "A blocked retinal vein with haemorrhages and swelling in the affected area."),
+    "disc_edema": ("Optic disc edema", "Swelling of the optic disc, for example from raised pressure around the brain (papilloedema)."),
+    "retinal_detachment": ("Retinal detachment", "Separation of the retina from the tissue underneath it."),
+    "retinitis_pigmentosa": ("Retinitis pigmentosa", "An inherited retinal degeneration with typical dark pigment clumps."),
+    "cscr": ("Central serous chorioretinopathy", "A blister of fluid under the central retina."),
+    "macular_scar": ("Macular scar", "Scarring of the central retina, for example after inflammation or old neovascular disease."),
+    "abnormal": ("Any abnormality", "Overall likelihood that the photo shows any disease or abnormality."),
+}
+OCT_INFO = {
+    "cnv": ("Choroidal neovascularization (wet AMD)", "Abnormal new blood vessels under the retina with fluid or bleeding, typical of wet AMD."),
+    "drusen": ("Drusen (early / intermediate AMD)", "Deposits under the retinal pigment epithelium, the hallmark of early and intermediate AMD."),
+    "dme": ("Diabetic macular edema", "Fluid in the central retina caused by diabetes."),
+    "erm": ("Epiretinal membrane", "A thin fibrous layer on the retinal surface that can wrinkle the macula."),
+    "rvo": ("Retinal vein occlusion (macular edema)", "Macular swelling caused by a blocked retinal vein."),
+    "vid": ("Macular hole / vitreomacular traction", "Diseases of the vitreoretinal interface, such as a macular hole or vitreous traction on the macula."),
+    "abnormal": ("Any abnormality", "Overall likelihood that the scan shows any disease or abnormality."),
+}
+
+DATASETS = {
+    "fundus": [
+        dict(key="odir", name="ODIR-5K (Ocular Disease Intelligent Recognition)", license="MIT (Hugging Face mirror bumbledeep/odir); research data from Peking University and Shanggong Medical Technology",
+             url="https://huggingface.co/datasets/bumbledeep/odir"),
+        dict(key="rfmid", name="RFMiD (Retinal Fundus Multi-disease Image Dataset)", license="CC BY 4.0",
+             url="https://riadd.grand-challenge.org/"),
+        dict(key="aptos", name="APTOS 2019 Blindness Detection", license="Kaggle competition data (Hugging Face mirror bumbledeep/aptos)",
+             url="https://www.kaggle.com/c/aptos2019-blindness-detection"),
+        dict(key="eyepacs", name="EyePACS (Kaggle Diabetic Retinopathy Detection, subset)", license="Kaggle competition data (Hugging Face mirror bumbledeep/eyepacs)",
+             url="https://www.kaggle.com/c/diabetic-retinopathy-detection"),
+        dict(key="idrid", name="IDRiD (Indian Diabetic Retinopathy Image Dataset)", license="CC BY 4.0",
+             url="https://idrid.grand-challenge.org/"),
+        dict(key="airogs", name="Glaucoma collection: training images pooled from EyePACS-Glaucoma, ODIR, G1020, ORIGA, BEH, PAPILA, HRF, REFUGE, FIVES and others; validation and test images from EyePACS-AIROGS-light",
+             license="CC BY 4.0 as published on the Hugging Face mirror Nj-1111/Glaucoma_Dataset (component datasets carry their own terms)",
+             url="https://huggingface.co/datasets/Nj-1111/Glaucoma_Dataset"),
+        dict(key="peacein", name="Multi-class colour fundus collection (INFINITY project, gathered from public sources)", license="Not stated by the publisher",
+             url="https://huggingface.co/datasets/Peacein/color-fundus-eye"),
+        dict(key="messidor2", name="Messidor-2", license="Messidor-2 research licence (ADCIS); used only for external testing",
+             url="https://www.adcis.net/en/third-party/messidor2/"),
+    ],
+    "oct": [
+        dict(key="kermany", name="Kermany et al. 2018, labeled OCT images (v3)", license="CC BY 4.0",
+             url="https://data.mendeley.com/datasets/rscbjbr9sj/3"),
+        dict(key="octdl", name="OCTDL: Optical Coherence Tomography Dataset for Deep Learning", license="CC BY 4.0",
+             url="https://doi.org/10.1038/s41597-024-03182-7"),
+    ],
+}
+
+PRETRAINED = [
+    dict(name="ClementP/FundusDRGrading-efficientnet_b0 (fundus backbone initialisation)", license="MIT",
+         url="https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b0"),
+    dict(name="timm EfficientNet-B0 and MobileNetV3-Small ImageNet weights", license="Apache 2.0",
+         url="https://huggingface.co/timm"),
+]
+
+
+def experimental_flag(key: str, m: dict, n_train_pos: int, n_sources: int) -> tuple[bool, str]:
+    reasons = []
+    if n_train_pos < 200:
+        reasons.append(f"only {n_train_pos} positive training images")
+    if n_sources < 2 and key != "abnormal":
+        reasons.append("trained on a single data source")
+    met = m["metrics"]
+    if met["auc"] is None:
+        reasons.append("not enough test images to measure accuracy")
+    elif met["n_pos"] < 30:
+        reasons.append(f"only {met['n_pos']} positive test images")
+    elif met["auc_ci"] and met["auc_ci"][0] < 0.8:
+        reasons.append("lower validated accuracy")
+    return (len(reasons) > 0, "; ".join(reasons))
+
+
+def publish(onnx_dir: str, web_dir: str, kind: str) -> tuple[str, int]:
+    """Copy ONNX_DIR/<kind>.onnx to WEB_DIR/<kind>-<sha256[:8]>.onnx."""
+    src = os.path.join(onnx_dir, f"{kind}.onnx")
+    with open(src, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()[:8]
+    name = f"{kind}-{digest}.onnx"
+    shutil.copyfile(src, os.path.join(web_dir, name))
+    return name, os.path.getsize(src)
+
+
+def main():
+    ckpt, onnx_dir, models_dir, canon, version = sys.argv[1:6]
+    old_path = os.path.join(models_dir, "manifest.json")
+    old = json.load(open(old_path)) if os.path.exists(old_path) else {}
+    files = {k: publish(onnx_dir, models_dir, k) for k in ("gate", "fundus", "oct")}
+    man = {"schema": 1, "version": version, "stub": False, "author": "By Dr. Saad Islam",
+           "normalization": {"mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]}}
+    gm = json.load(open(os.path.join(ckpt, "gate_metrics.json")))
+    man["gate"] = {"file": files["gate"][0], "bytes": files["gate"][1],
+                   "size": 224, "pipeline": "gate", "input": "input", "output": "logits",
+                   "labels": GATE_LABELS, "min_confidence": 0.6,
+                   "metrics": {"accuracy": gm["accuracy"], "balanced_accuracy": gm["balanced_accuracy"],
+                               "n_test": gm["n_test"]}}
+    man["models"] = {}
+    for mod, tasks, info, size, cam in (("fundus", FUNDUS_TASKS, FUNDUS_INFO, 384, 12),
+                                         ("oct", OCT_TASKS, OCT_INFO, 256, 8)):
+        met = json.load(open(os.path.join(ckpt, f"{mod}_metrics.json")))
+        idx = pd.read_csv(os.path.join(canon, f"index_{mod}.csv"), dtype={"id": str})
+        pre = "f_" if mod == "fundus" else "o_"
+        tr = idx[idx.split == "train"]
+        out_tasks = []
+        for t in tasks:
+            m = met["tasks"][t]
+            col = pre + t
+            n_pos = int((tr[col] == 1).sum())
+            n_src = int(tr[tr[col] == 1].source.nunique())
+            exp, why = experimental_flag(t, m, n_pos, n_src)
+            out_tasks.append({
+                "key": t, "name": info[t][0], "description": info[t][1],
+                "experimental": exp, "experimental_reason": why,
+                "calibration": m["calibration"], "thresholds": m["thresholds"],
+                "metrics": {**m["metrics"], "n_train_pos": n_pos},
+            })
+        entry = {"file": files[mod][0], "bytes": files[mod][1],
+                 "size": size, "pipeline": mod, "input": "input",
+                 "outputs": {"logits": "logits", "cam": "cam", **({"grade": "grade_logits"} if mod == "fundus" else {})},
+                 "cam_size": cam, "tasks": out_tasks}
+        if mod == "fundus":
+            entry["grade"] = {"labels": DR_GRADES, "metrics": met.get("grade", {"qwk": None, "test_sets": []})}
+        ds = []
+        for d in DATASETS[mod]:
+            sub = idx[idx.source == d["key"]]
+            ds.append({**{k: v for k, v in d.items() if k != "key"},
+                       "images": {s: int((sub.split == s).sum()) for s in ("train", "val", "test")}})
+        entry["datasets"] = ds
+        man["models"][mod] = entry
+    man["pretrained"] = PRETRAINED
+    man["samples"] = old.get("samples", [])
+    with open(old_path, "w") as f:
+        json.dump(man, f, indent=1)
+    keep = {v[0] for v in files.values()}
+    for p in glob.glob(os.path.join(models_dir, "*.onnx")):
+        if os.path.basename(p) not in keep:
+            os.remove(p)
+            print("removed", os.path.basename(p))
+    print("wrote manifest", version, sorted(keep))
+
+
+if __name__ == "__main__":
+    main()

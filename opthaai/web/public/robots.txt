@@ -1,0 +1,7 @@
+# OpthaAI (opthaai.com), by Dr. Saad Islam
+User-agent: *
+Allow: /
+Disallow: /models/*.onnx
+Disallow: /ort/
+
+Sitemap: https://opthaai.com/sitemap.xml

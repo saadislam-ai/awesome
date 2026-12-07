@@ -1,0 +1,14 @@
+torch>=2.4
+torchvision>=0.19
+timm>=1.0
+onnx>=1.16
+onnxruntime>=1.18
+onnxscript
+numpy>=2.0
+scipy
+pandas
+pyarrow
+pillow
+scikit-learn
+huggingface_hub
+safetensors

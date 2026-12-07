@@ -1,0 +1,42 @@
+/*
+ * Analyzer print styles (report). Screen styles use Tailwind utilities.
+ * By Dr. Saad Islam
+ */
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  /* On the analyzer page the report has its own header and footer:
+     hide the global site footer so the printout stays clean. */
+  body:has([data-analyzer-report]) #main ~ footer {
+    display: none !important;
+  }
+
+  /* Scale the rem-based layout down so a result fits on fewer pages. */
+  html:has([data-analyzer-report]) {
+    font-size: 12px;
+  }
+
+  /* Each printed result starts on a new page, except the first printed one
+     (the class is set by the page, which knows which cards are printed). */
+  .print-break-before {
+    break-before: page;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+  }
+
+  /* Keep risk colors and bars in the printout. */
+  .print-exact,
+  .print-exact * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  [data-analyzer-report] canvas {
+    image-rendering: auto;
+  }
+}

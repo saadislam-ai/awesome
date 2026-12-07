@@ -1,0 +1,154 @@
+/**
+ * Downloadable results (JSON). Contains probabilities, bands, thresholds,
+ * image type check, DR grade distribution, quality hints and timings, but
+ * never the image itself.
+ *
+ * `buildReport` is pure (unit tested); `downloadJson` is a small DOM helper.
+ *
+ * By Dr. Saad Islam
+ */
+import type { Manifest } from '../../lib/manifest.ts'
+import { summarizeResult } from '../../lib/results.ts'
+import { DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
+import { round4, type AnalyzerItem } from './model.ts'
+
+export const REPORT_AUTHOR = 'By Dr. Saad Islam'
+
+export interface ReportTask {
+  key: string
+  name: string
+  probability: number
+  band: string
+  experimental: boolean
+  thresholds: { screen: number; high: number }
+  validation_auc: number | null
+}
+
+export interface ReportImage {
+  file_name: string
+  source: string
+  image_size: { width: number; height: number } | null
+  modality: string
+  modality_decided_by: string | null
+  image_type_check: {
+    probabilities: Record<string, number>
+    top: string
+    min_confidence: number
+    confident: boolean
+  } | null
+  /** Overall band: the highest of the "abnormal" band and the bands of the flagged conditions. */
+  overall_band: string
+  overall: { key: string; name: string; probability: number; band: string } | null
+  conditions: ReportTask[]
+  dr_severity: { labels: string[]; probabilities: number[]; most_likely: string } | null
+  quality_warnings: string[]
+  timing_ms: { model_load: number; preprocess: number; inference: number; total: number }
+  analyzed_at: string | null
+}
+
+export interface Report {
+  generator: string
+  author: string
+  url: string
+  generated_at: string
+  disclaimer: string
+  emergency: string
+  models: { manifest_version: string; demo_models: boolean }
+  note: string
+  images: ReportImage[]
+}
+
+/** Builds the JSON report of all completed results. */
+export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'version' | 'stub' | 'models'> | null, now = new Date()): Report {
+  const images: ReportImage[] = []
+  for (const item of items) {
+    const r = item.result
+    if (item.status !== 'done' || !r) continue
+    const spec = manifest?.models[r.kind]
+    const summary = summarizeResult(r)
+    const byP = [...summary.diseases].sort((a, b) => b.p - a.p)
+    const gate = item.gate
+    images.push({
+      file_name: item.name,
+      source: item.source,
+      image_size: r.original ? { width: r.original.width, height: r.original.height } : null,
+      modality: r.kind,
+      modality_decided_by: item.resultSource,
+      image_type_check: gate
+        ? {
+            probabilities: Object.fromEntries(gate.labels.map((l, i) => [l, round4(gate.probs[i])])),
+            top: gate.top.label,
+            min_confidence: gate.minConfidence,
+            confident: gate.suggested !== null,
+          }
+        : null,
+      overall_band: summary.overallBand,
+      overall: summary.abnormal
+        ? {
+            key: summary.abnormal.key,
+            name: summary.abnormal.name,
+            probability: round4(summary.abnormal.p),
+            band: summary.abnormal.band,
+          }
+        : null,
+      conditions: byP.map((t) => ({
+        key: t.key,
+        name: t.name,
+        probability: round4(t.p),
+        band: t.band,
+        experimental: t.experimental,
+        thresholds: { screen: t.thresholds.screen, high: t.thresholds.high },
+        validation_auc: spec?.tasks.find((s) => s.key === t.key)?.metrics?.auc ?? null,
+      })),
+      dr_severity: r.grade
+        ? {
+            labels: r.grade.labels,
+            probabilities: r.grade.probs.map(round4),
+            most_likely: r.grade.labels[r.grade.top] ?? '',
+          }
+        : null,
+      quality_warnings: r.quality.warnings.map((w) => w.message),
+      timing_ms: {
+        model_load: Math.round(r.timing.loadMs),
+        preprocess: Math.round(r.timing.preprocessMs),
+        inference: Math.round(r.timing.inferenceMs),
+        total: Math.round(r.timing.totalMs),
+      },
+      analyzed_at: item.completedAt ? new Date(item.completedAt).toISOString() : null,
+    })
+  }
+  const stub = manifest?.stub ?? false
+  return {
+    generator: 'OpthaAI (opthaai.com)',
+    author: REPORT_AUTHOR,
+    url: 'https://opthaai.com',
+    generated_at: now.toISOString(),
+    disclaimer: DISCLAIMER_TEXT,
+    emergency: EMERGENCY_LINE,
+    models: { manifest_version: manifest?.version ?? 'unknown', demo_models: stub },
+    note: stub
+      ? 'Demo models: predictions are random placeholders and must not be used for any decision.'
+      : 'Probabilities are independent per condition and do not add up to 1. The image was analyzed on the device and was not uploaded.',
+    images,
+  }
+}
+
+/** File name for a downloaded report, e.g. "opthaai-results-2026-12-07-1430.json". */
+export function reportFileName(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `opthaai-results-${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}.json`
+}
+
+/** Triggers a download of a JSON document (DOM only). */
+export function downloadJson(data: unknown, fileName: string): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

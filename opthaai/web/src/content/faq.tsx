@@ -1,0 +1,177 @@
+/**
+ * Frequently asked questions (Home page accordion).
+ * Answers take a few manifest-derived values so nothing about the models is
+ * hard coded.
+ * By Dr. Saad Islam
+ */
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+
+export interface FaqContext {
+  /** Total download size of all models, e.g. "38.2 MB", or null while loading. */
+  totalDownload: string | null
+  /** True while the installed models are random-weight demo models. */
+  stub: boolean
+}
+
+export interface FaqItem {
+  id: string
+  question: string
+  answer: ReactNode
+}
+
+export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
+  return [
+    {
+      id: 'faq-diagnosis',
+      question: 'Is the result a diagnosis?',
+      answer: (
+        <>
+          <p>
+            No. OpthaAI is an educational screening aid, not a medical device. It estimates how likely it is that an
+            image shows signs of certain conditions, and those estimates can be wrong in both directions: it can miss
+            disease and it can flag healthy eyes.
+          </p>
+          <p className="mt-3">
+            Only a qualified eye care professional who examines you can make a diagnosis. Whatever the result, keep
+            your regular eye checks. If you have sudden vision loss, flashes, new floaters, a curtain over your
+            vision or eye pain, seek emergency care immediately.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-images',
+      question: 'What images work?',
+      answer: (
+        <>
+          <p>Two kinds of images taken with eye clinic equipment:</p>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>Color retinal fundus photographs</strong>: a round photo of the back of the eye showing the optic
+              disc, the macula and the blood vessels, taken with a fundus (retinal) camera.
+            </li>
+            <li>
+              <strong>OCT B-scans</strong>: a grey cross-section of the retina through the macula from an optical
+              coherence tomography scanner. If your OCT report has several panels, crop it to the single B-scan.
+            </li>
+          </ul>
+          <p className="mt-3">
+            JPG, PNG and WebP files work best. Use the original image at full resolution when you can, rather than a
+            blurry screenshot. Angiograms, visual field printouts, ultra-widefield images and photos of the front of
+            the eye are not supported.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-get-images',
+      question: 'Where do I get my fundus photo or OCT scan?',
+      answer: (
+        <>
+          <p>
+            From the place that took it: your optometrist, ophthalmologist, hospital eye department or diabetic eye
+            screening program. Ask for a digital copy of your retinal photographs or OCT scans. Many clinics can
+            export them as image files, and some patient portals let you download them.
+          </p>
+          <p className="mt-3">
+            In many countries you have a right to access copies of your own medical records. If you only have a
+            printout, a sharp, straight, well-lit photo of the image can work, but quality matters.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-phone',
+      question: 'Can I use phone photos of my eye?',
+      answer: (
+        <>
+          <p>
+            No. An ordinary phone photo shows the front of the eye (the colored iris, the pupil and the white of the
+            eye), not the retina at the back of the eye. OpthaAI needs a retinal fundus photo or an OCT B-scan from an
+            eye clinic or a retinal camera.
+          </p>
+          <p className="mt-3">
+            Smartphone fundus adapters (devices that clip onto a phone and photograph the retina through the pupil)
+            may work, but their image quality varies and the models were trained mostly on images from clinical
+            fundus cameras, so results may be less reliable.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-uploaded',
+      question: 'Is my image uploaded?',
+      answer: (
+        <>
+          <p>
+            No. Your image is opened and analyzed by your own browser, on your own device. It is never sent to a
+            server, and OpthaAI does not store your images or results. There are no accounts, cookies or analytics.
+          </p>
+          <p className="mt-3">
+            Technically minded users can confirm this in the browser developer tools: the only network requests are
+            for the website itself and the model files. <Link to="/privacy">Read the privacy page</Link>.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-download',
+      question: 'Why does it need a download?',
+      answer: (
+        <p>
+          Because the AI runs on your device instead of on a server, your browser first downloads the AI engine and
+          the model files{totalDownload ? <> (about {totalDownload} in total)</> : null}. Each model is downloaded only when it is
+          first needed and is then cached by your browser, so later analyses start much faster. This download is what
+          makes it possible to keep your image private.
+        </p>
+      ),
+    },
+    {
+      id: 'faq-accuracy',
+      question: 'How accurate is it?',
+      answer: (
+        <>
+          {stub ? (
+            <p className="mb-3">
+              <strong>
+                The models currently installed on this site are demo models with random predictions. Do not use their
+                results for anything.
+              </strong>
+            </p>
+          ) : null}
+          <p>
+            Accuracy differs from condition to condition. The <Link to="/models">Models page</Link> lists, for each
+            condition, the AUC with its 95 percent confidence interval and the sensitivity and specificity at the
+            screening threshold, measured on test images the models never saw during training.
+          </p>
+          <p className="mt-3">
+            Those numbers come from public research datasets. Real-world performance is usually lower, especially
+            with different cameras, image quality or populations. Conditions marked experimental have limited or less
+            reliable validation data. Treat every result as a prompt to talk to a professional, not as an answer.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-children',
+      question: 'Can it be used for children?',
+      answer: (
+        <p>
+          No. The models were trained on images of adults, and children's eyes and eye diseases are different. For
+          any concern about a child's eyes or vision, see a pediatric eye care professional.
+        </p>
+      ),
+    },
+    {
+      id: 'faq-cost',
+      question: 'Does it cost anything?',
+      answer: (
+        <p>
+          No. OpthaAI is free to use, with no sign-up. It is an educational project by Dr. Saad Islam.{' '}
+          <Link to="/about">Learn more about OpthaAI</Link>.
+        </p>
+      ),
+    },
+  ]
+}

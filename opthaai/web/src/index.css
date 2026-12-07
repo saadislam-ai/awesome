@@ -1,0 +1,162 @@
+/*
+ * OpthaAI design tokens and global styles (Tailwind CSS v4).
+ * Calm clinical palette: deep navy and teal on white. By Dr. Saad Islam.
+ */
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+
+  /* Navy: text, headings, dark surfaces. */
+  --color-navy-50: #f2f6fa;
+  --color-navy-100: #e1eaf3;
+  --color-navy-200: #c3d4e6;
+  --color-navy-300: #97b2d0;
+  --color-navy-400: #648ab4;
+  --color-navy-500: #436c99;
+  --color-navy-600: #33557d;
+  --color-navy-700: #2a4566;
+  --color-navy-800: #213855;
+  --color-navy-900: #152943;
+  --color-navy-950: #0c1a2e;
+
+  /* Brand teal: actions, links, accents. 700 on white is about 5:1 (AA). */
+  --color-brand-50: #effcfa;
+  --color-brand-100: #d0f6f0;
+  --color-brand-200: #a3ece2;
+  --color-brand-300: #6ddbce;
+  --color-brand-400: #3cc2b5;
+  --color-brand-500: #20a69a;
+  --color-brand-600: #16857c;
+  --color-brand-700: #136b65;
+  --color-brand-800: #135652;
+  --color-brand-900: #134845;
+  --color-brand-950: #042b29;
+
+  /* Risk bands (always paired with an icon and a text label). */
+  --color-risk-low: #166534;
+  --color-risk-low-bg: #ecfdf3;
+  --color-risk-low-border: #a7e3bd;
+  --color-risk-possible: #8a4b00;
+  --color-risk-possible-bg: #fff8e6;
+  --color-risk-possible-border: #f5cf7a;
+  --color-risk-likely: #b42318;
+  --color-risk-likely-bg: #fef1f0;
+  --color-risk-likely-border: #f4b4ae;
+
+  --shadow-card: 0 1px 2px rgb(12 26 46 / 0.05), 0 4px 16px -4px rgb(12 26 46 / 0.08);
+  --shadow-card-hover: 0 2px 4px rgb(12 26 46 / 0.06), 0 12px 28px -8px rgb(12 26 46 / 0.14);
+
+  --radius-card: 1rem;
+
+  --animate-fade-in: fade-in 0.25s ease-out both;
+  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes indeterminate {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(250%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+    /* Keep focused elements and #fragment targets clear of the sticky header
+       (h-16, sm:h-18) plus a margin (WCAG 2.4.11 Focus Not Obscured). */
+    scroll-padding-top: 5.5rem;
+    scroll-padding-bottom: 1rem;
+  }
+  body {
+    @apply bg-white font-sans text-navy-800 antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-navy-950;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-brand-500);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--color-brand-100);
+    color: var(--color-navy-950);
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+/* Long-form text (privacy, disclaimer, conditions). */
+@layer components {
+  .prose-opthaai {
+    @apply max-w-3xl text-base leading-7 text-navy-800;
+  }
+  .prose-opthaai h2 {
+    @apply mt-10 mb-3 text-2xl font-semibold tracking-tight;
+  }
+  .prose-opthaai h3 {
+    @apply mt-8 mb-2 text-lg font-semibold;
+  }
+  .prose-opthaai p {
+    @apply my-4;
+  }
+  .prose-opthaai ul {
+    @apply my-4 list-disc space-y-2 pl-6;
+  }
+  .prose-opthaai ol {
+    @apply my-4 list-decimal space-y-2 pl-6;
+  }
+  .prose-opthaai a {
+    @apply font-medium text-brand-700 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-700;
+  }
+  .prose-opthaai strong {
+    @apply font-semibold text-navy-950;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    color: #000;
+  }
+}

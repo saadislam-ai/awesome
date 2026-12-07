@@ -1,0 +1,73 @@
+/**
+ * Summary at the top of a result: the overall band (never lower than the band
+ * of a flagged condition, see lib/results.ts) with its plain-language
+ * message, the "abnormal" (any abnormality) score on its own clearly
+ * labelled row, plus the most notable flagged condition (non-experimental
+ * first).
+ * By Dr. Saad Islam
+ */
+import { BandIcon, BAND_STYLES, RiskBadge } from '../../components/ui/RiskBadge.tsx'
+import { formatPercent, BAND_LABEL } from '../../lib/math.ts'
+import type { ResultSummary as Summary } from '../../lib/results.ts'
+import { cn } from '../../lib/cn.ts'
+import { OVERALL_MESSAGE } from './advice.ts'
+import { ProbabilityBar } from './ProbabilityBar.tsx'
+
+export function ResultSummary({ summary }: { summary: Summary }) {
+  const band = summary.overallBand
+  const s = BAND_STYLES[band]
+  const msg = OVERALL_MESSAGE[band]
+  const abnormal = summary.abnormal
+  const headline = summary.headline
+  return (
+    <section
+      aria-label="Overall result"
+      data-testid="result-summary"
+      data-band={band}
+      className={cn('print-exact print-avoid-break rounded-xl border p-4 sm:p-5', s.bg, s.border)}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className={cn('shrink-0', s.text)}>
+            <BandIcon band={band} size={26} />
+          </span>
+          <p className="text-sm font-semibold tracking-wide text-navy-700 uppercase">Overall result</p>
+        </div>
+        <span data-testid="overall-band">
+          <RiskBadge band={band} size="lg" />
+        </span>
+      </div>
+      <h4 className="mt-2 text-lg leading-snug font-semibold sm:text-xl">{msg.title}</h4>
+      <p className="mt-2 text-[0.95rem] leading-7 text-navy-800">{msg.body}</p>
+      {abnormal ? (
+        <div className="mt-3 rounded-lg bg-white/70 p-3 ring-1 ring-navy-900/10" data-testid="abnormal-score">
+          <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-navy-800">
+            <span className="font-semibold text-navy-900">{abnormal.name} score:</span>
+            <span className="text-xl leading-none font-bold text-navy-950 tabular-nums" data-testid="abnormal-p">
+              {formatPercent(abnormal.p)}
+            </span>
+            <span>
+              ({BAND_LABEL[abnormal.band]}
+              {summary.raisedByCondition ? ' on its own' : ''})
+            </span>
+          </p>
+          <ProbabilityBar p={abnormal.p} band={abnormal.band} thresholds={abnormal.thresholds} className="mt-2" />
+          {summary.raisedByCondition ? (
+            <p className="mt-1 text-sm leading-6 text-navy-800" data-testid="summary-disagreement">
+              This score is {BAND_LABEL[abnormal.band].toLowerCase()}, but at least one condition reached its own
+              threshold, so the overall result follows that condition.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {headline ? (
+        <p className="mt-3 text-sm text-navy-800">
+          <span className="font-semibold">Most notable finding:</span> {headline.name}, {formatPercent(headline.p)} (
+          {BAND_LABEL[headline.band]}){headline.experimental ? ', experimental' : ''}.
+        </p>
+      ) : (
+        <p className="mt-3 text-sm text-navy-800">No individual condition reached its screening threshold.</p>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,40 @@
+{
+  "name": "opthaai-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OpthaAI: free in-browser AI screening aid for retinal fundus photos and OCT scans. By Dr. Saad Islam.",
+  "author": "Dr. Saad Islam",
+  "type": "module",
+  "scripts": {
+    "prepare-ort": "node scripts/prepare-ort.mjs",
+    "predev": "npm run prepare-ort",
+    "dev": "vite",
+    "prebuild": "npm run prepare-ort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -b --noEmit",
+    "smoke-ort": "node tests/smoke-ort.mjs",
+    "e2e": "npm run build && node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "onnxruntime-web": "^1.31.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "pngjs": "^7.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

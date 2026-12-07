@@ -1,0 +1,446 @@
+/**
+ * Analyzer store: the list of images, their analysis state and model download
+ * progress. Lives in memory at module level (outside React) so results survive
+ * navigation inside the site (for example opening the conditions guide and
+ * coming back), and so the Home page can hand images to the analyzer.
+ * Nothing is persisted: closing or reloading the tab forgets everything.
+ *
+ * Images are processed one at a time: decode in the page, send to the
+ * inference worker, run the gate (image type check), then the fundus or OCT
+ * model. When the gate is unsure and the user has not chosen a modality, the
+ * item waits in "needs-modality" until the user picks one or removes it.
+ *
+ * By Dr. Saad Islam
+ */
+import { useSyncExternalStore } from 'react'
+import { decodeImage, getInferenceClient, type ImageHandle, type InferenceClient } from '../../lib/inference.ts'
+import { loadManifest, publicUrl, type SampleSpec } from '../../lib/manifest.ts'
+import { BAND_LABEL, formatPercent } from '../../lib/math.ts'
+import { summarizeResult } from '../../lib/results.ts'
+import { isEngineStartError, isUnsupportedEngineError } from '../../lib/support.ts'
+import { checkFile, MAX_ITEMS } from './files.ts'
+import {
+  BUSY_STATUSES,
+  INITIAL_STATE,
+  MODEL_LABEL,
+  newId,
+  resolveModality,
+  type AnalyzerItem,
+  type AnalyzerState,
+  type DownloadState,
+  type ItemSource,
+  type ModalityChoice,
+  type RejectedFile,
+} from './model.ts'
+
+export interface FriendlyError {
+  message: string
+  /** False when trying again cannot help. */
+  retryable: boolean
+  /** The worker's AI engine is in a failed state and must be replaced. */
+  resetEngine: boolean
+}
+
+export const UNSUPPORTED_BROWSER_MESSAGE =
+  'This browser cannot run the on-device AI (it needs WebAssembly with SIMD). Please try a current version of Chrome, Edge, Firefox or Safari. On iPhone and iPad, Lockdown Mode turns this feature off.'
+
+/** Turns any error into a short message for the user (no raw engine text). */
+export function friendlyError(e: unknown): FriendlyError {
+  const msg = e instanceof Error ? e.message : String(e)
+  if (isUnsupportedEngineError(msg)) {
+    return { message: UNSUPPORTED_BROWSER_MESSAGE, retryable: false, resetEngine: true }
+  }
+  if (/out of memory|memory access out of bounds|allocation/i.test(msg)) {
+    return {
+      message: 'Your device ran out of memory while analyzing this image. Close other tabs or try a smaller image.',
+      retryable: true,
+      resetEngine: true,
+    }
+  }
+  if (isEngineStartError(msg)) {
+    return {
+      message: 'The AI engine could not be started. Check your internet connection and try again.',
+      retryable: true,
+      resetEngine: true,
+    }
+  }
+  if (/fetch|network|Failed to load|HTTP/i.test(msg)) {
+    const status = msg.match(/HTTP (\d{3})/)?.[1]
+    return {
+      message: `The AI model could not be downloaded${status ? ` (HTTP ${status})` : ''}. Check your internet connection and try again.`,
+      retryable: true,
+      resetEngine: false,
+    }
+  }
+  return { message: msg || 'Something went wrong while analyzing this image.', retryable: true, resetEngine: false }
+}
+
+export class AnalyzerStore {
+  private state: AnalyzerState = INITIAL_STATE
+  private listeners = new Set<() => void>()
+  private queue: string[] = []
+  private running = false
+  private progressOff: (() => void) | null = null
+  private announceSeq = 0
+  private scrollSeq = 0
+  private readonly clientFactory: () => InferenceClient
+
+  constructor(clientFactory: () => InferenceClient = getInferenceClient) {
+    this.clientFactory = clientFactory
+  }
+
+  // -------------------------------------------------------------------------
+  // External store plumbing
+  // -------------------------------------------------------------------------
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  getSnapshot = (): AnalyzerState => this.state
+
+  private setState(patch: Partial<AnalyzerState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const l of this.listeners) l()
+  }
+
+  private find(id: string): AnalyzerItem | undefined {
+    return this.state.items.find((i) => i.id === id)
+  }
+
+  private patchItem(id: string, patch: Partial<AnalyzerItem>): void {
+    if (!this.find(id)) return
+    this.setState({ items: this.state.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) })
+  }
+
+  private announce(text: string): void {
+    this.announceSeq += 1
+    this.setState({ announcement: { text, seq: this.announceSeq } })
+  }
+
+  // -------------------------------------------------------------------------
+  // Adding and removing images
+  // -------------------------------------------------------------------------
+
+  /**
+   * Validates and adds files. Unsupported files are listed in `rejected` with
+   * a friendly explanation. Returns the number of images added.
+   */
+  async addFiles(files: ArrayLike<File> | File[], source: ItemSource): Promise<number> {
+    const list = Array.from(files)
+    if (list.length === 0) return 0
+    const rejected: RejectedFile[] = []
+    const accepted: AnalyzerItem[] = []
+    const room = MAX_ITEMS - this.state.items.length
+    for (const file of list) {
+      const name = file.name || (source === 'paste' ? 'Pasted image' : 'Image')
+      if (accepted.length >= room) {
+        rejected.push({
+          id: newId('rej'),
+          name,
+          message: `You can analyze up to ${MAX_ITEMS} images at a time. Remove some results or use "Clear all" first.`,
+        })
+        continue
+      }
+      const check = await checkFile(file, name)
+      if (!check.ok) {
+        rejected.push({ id: newId('rej'), name, message: check.message })
+        continue
+      }
+      accepted.push(this.makeItem(file, name, source, null))
+    }
+    this.commitAdded(accepted, rejected)
+    return accepted.length
+  }
+
+  /** Adds one of the manifest sample images. */
+  async addSample(sample: SampleSpec): Promise<boolean> {
+    const name = sample.file.split('/').pop() || sample.file
+    if (this.state.items.length >= MAX_ITEMS) {
+      this.commitAdded([], [{ id: newId('rej'), name, message: `You can analyze up to ${MAX_ITEMS} images at a time.` }])
+      return false
+    }
+    try {
+      const res = await fetch(publicUrl(sample.file))
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      const file = new File([blob], name, { type: blob.type || 'image/jpeg' })
+      this.commitAdded([this.makeItem(file, name, 'sample', sample)], [])
+      return true
+    } catch (e) {
+      this.commitAdded([], [
+        { id: newId('rej'), name, message: `The sample image could not be loaded (${e instanceof Error ? e.message : String(e)}).` },
+      ])
+      return false
+    }
+  }
+
+  private makeItem(file: Blob, name: string, source: ItemSource, sample: SampleSpec | null): AnalyzerItem {
+    return {
+      id: newId(),
+      file,
+      name,
+      size: file.size,
+      source,
+      sample,
+      hint: sample?.modality ?? null,
+      previewUrl: URL.createObjectURL(file),
+      status: 'queued',
+      activeKind: null,
+      dims: null,
+      gate: null,
+      choice: 'auto',
+      result: null,
+      resultSource: null,
+      error: null,
+      retryable: true,
+      addedAt: Date.now(),
+      completedAt: null,
+    }
+  }
+
+  private commitAdded(accepted: AnalyzerItem[], rejected: RejectedFile[]): void {
+    const patch: Partial<AnalyzerState> = { rejected }
+    if (accepted.length > 0) {
+      patch.items = [...this.state.items, ...accepted]
+      this.scrollSeq += 1
+      patch.scrollRequest = { id: accepted[0].id, seq: this.scrollSeq }
+    }
+    this.setState(patch)
+    if (accepted.length > 0) {
+      const what = accepted.length === 1 ? `Image "${accepted[0].name}" added` : `${accepted.length} images added`
+      const extra = rejected.length > 0 ? `. ${rejected.length} file${rejected.length === 1 ? ' was' : 's were'} not added.` : '. Analysis is starting.'
+      this.announce(what + extra)
+      for (const it of accepted) this.queue.push(it.id)
+      void this.pump()
+    } else if (rejected.length > 0) {
+      this.announce(`${rejected.length === 1 ? 'The file was' : `${rejected.length} files were`} not added: ${rejected[0].message}`)
+    }
+  }
+
+  /** Removes one image and frees its preview. */
+  remove(id: string): void {
+    const item = this.find(id)
+    if (!item) return
+    URL.revokeObjectURL(item.previewUrl)
+    this.queue = this.queue.filter((q) => q !== id)
+    this.setState({ items: this.state.items.filter((i) => i.id !== id) })
+    this.announce(`Removed "${item.name}".`)
+  }
+
+  /** Removes every image and result. */
+  clear(): void {
+    for (const it of this.state.items) URL.revokeObjectURL(it.previewUrl)
+    this.queue = []
+    this.setState({ items: [], rejected: [], scrollRequest: null })
+    this.announce('All images and results were cleared.')
+  }
+
+  dismissRejected(): void {
+    this.setState({ rejected: [] })
+  }
+
+  // -------------------------------------------------------------------------
+  // Modality choice and retries
+  // -------------------------------------------------------------------------
+
+  /** Sets the image type (Auto / Fundus photo / OCT scan) and re-analyzes if needed. */
+  setChoice(id: string, choice: ModalityChoice): void {
+    const item = this.find(id)
+    if (!item) return
+    if (item.choice === choice && item.status !== 'needs-modality' && item.status !== 'error') return
+    this.patchItem(id, { choice })
+    // Busy items pick the new choice up when they reach the model step.
+    if (BUSY_STATUSES.has(item.status)) return
+    const updated = this.find(id)
+    if (!updated) return
+    const resolved = resolveModality(updated)
+    if (!resolved) {
+      this.patchItem(id, { status: 'needs-modality', result: null, resultSource: null, error: null })
+      this.announce(`"${item.name}": please choose the image type.`)
+      return
+    }
+    if (updated.status === 'done' && updated.result?.kind === resolved.kind) {
+      this.patchItem(id, { resultSource: resolved.source })
+      return
+    }
+    this.enqueue(id)
+  }
+
+  /** Runs an item again (after an error). */
+  retry(id: string): void {
+    if (!this.find(id)) return
+    this.enqueue(id)
+  }
+
+  private enqueue(id: string): void {
+    this.patchItem(id, { status: 'queued', result: null, resultSource: null, error: null, retryable: true, completedAt: null })
+    if (!this.queue.includes(id)) this.queue.push(id)
+    void this.pump()
+  }
+
+  // -------------------------------------------------------------------------
+  // Processing
+  // -------------------------------------------------------------------------
+
+  private hookProgress(client: InferenceClient): void {
+    if (this.progressOff) return
+    this.progressOff = client.onProgress((e) => {
+      const prev = this.state.downloads[e.model]
+      let next: DownloadState | null = null
+      if (e.stage === 'download') {
+        next = { model: e.model, stage: 'download', loaded: e.loaded ?? prev?.loaded ?? 0, total: e.total ?? prev?.total ?? 0 }
+      } else if (e.stage === 'compile') {
+        next = { model: e.model, stage: 'compile', loaded: prev?.loaded ?? 0, total: prev?.total ?? 0 }
+      } else if (e.stage === 'ready' && prev && prev.stage !== 'ready') {
+        next = { ...prev, stage: 'ready', loaded: Math.max(prev.loaded, prev.total) }
+      }
+      if (!next) return
+      if (next.stage === 'download' && (!prev || prev.stage === 'ready')) {
+        this.announce(`Downloading the AI models. This happens only the first time.`)
+      }
+      this.setState({ downloads: { ...this.state.downloads, [e.model]: next } })
+    })
+  }
+
+  private async pump(): Promise<void> {
+    if (this.running) return
+    this.running = true
+    try {
+      while (this.queue.length > 0) {
+        const id = this.queue.shift() as string
+        const item = this.find(id)
+        if (!item || item.status !== 'queued') continue
+        await this.process(id)
+      }
+    } finally {
+      this.running = false
+    }
+  }
+
+  private async process(id: string): Promise<void> {
+    const start = this.find(id)
+    if (!start) return
+    const client = this.clientFactory()
+    this.hookProgress(client)
+    let handle: ImageHandle | null = null
+    try {
+      this.patchItem(id, { status: 'decoding', error: null })
+      const manifest = await loadManifest()
+      const info = await client.init(manifest)
+      if (!this.state.engine) {
+        this.setState({ engine: { threads: info.threads, crossOriginIsolated: info.crossOriginIsolated } })
+      }
+      const img = await decodeImage(start.file)
+      if (!this.find(id)) return
+      this.patchItem(id, {
+        dims: {
+          width: img.width,
+          height: img.height,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          downscaled: img.downscaled,
+          transparencyLost: img.transparencyLost,
+        },
+      })
+      handle = await client.putImage(img)
+
+      let item = this.find(id)
+      if (!item) return
+      if (!item.gate) {
+        this.patchItem(id, { status: 'gating' })
+        const gate = await client.runGate(handle)
+        if (!this.find(id)) return
+        this.patchItem(id, { gate })
+      }
+
+      item = this.find(id)
+      if (!item) return
+      const resolved = resolveModality(item)
+      if (!resolved) {
+        this.patchItem(id, { status: 'needs-modality' })
+        this.announce(
+          `"${item.name}" does not look like a retinal photo or OCT scan to the image type check. Please choose the image type or remove the image.`,
+        )
+        return
+      }
+
+      this.patchItem(id, { status: 'analyzing', activeKind: resolved.kind })
+      const result = await client.runModel(resolved.kind, handle)
+      item = this.find(id)
+      if (!item) return
+      // The user may have changed the image type while the model was running.
+      const now = resolveModality(item)
+      if (!now || now.kind !== resolved.kind) {
+        if (now) {
+          this.patchItem(id, { status: 'queued', activeKind: null })
+          this.queue.push(id)
+        } else {
+          this.patchItem(id, { status: 'needs-modality', activeKind: null })
+        }
+        return
+      }
+      this.patchItem(id, {
+        status: 'done',
+        activeKind: null,
+        result,
+        resultSource: now.source,
+        completedAt: Date.now(),
+      })
+      const summary = summarizeResult(result)
+      const parts = [`overall result ${BAND_LABEL[summary.overallBand]}`]
+      if (summary.abnormal) parts.push(`any abnormality ${formatPercent(summary.abnormal.p)}`)
+      if (summary.headline) {
+        parts.push(`most notable finding ${summary.headline.name}, ${formatPercent(summary.headline.p)} (${BAND_LABEL[summary.headline.band]})`)
+      }
+      this.announce(`Analysis complete for "${item.name}": ${parts.join('; ')}.`)
+    } catch (e) {
+      const err = friendlyError(e)
+      if (err.resetEngine) {
+        // onnxruntime keeps a failed backend start (for example a dropped
+        // runtime download) inside the worker, so every later run would fail
+        // the same way. Start over with a fresh worker on the next request.
+        handle = null // the worker that holds it is about to go away
+        client.terminate()
+        this.setState({ downloads: {} })
+      } else {
+        // A failed download must not leave a stuck progress bar behind.
+        const downloads = { ...this.state.downloads }
+        let changed = false
+        for (const k of Object.keys(downloads) as Array<keyof typeof downloads>) {
+          if (downloads[k]?.stage !== 'ready') {
+            delete downloads[k]
+            changed = true
+          }
+        }
+        if (changed) this.setState({ downloads })
+      }
+      const item = this.find(id)
+      if (!item) return
+      this.patchItem(id, { status: 'error', activeKind: null, error: err.message, retryable: err.retryable })
+      this.announce(`Could not analyze "${item.name}": ${err.message}`)
+    } finally {
+      if (handle) client.releaseImage(handle)
+    }
+  }
+}
+
+/** The app-wide analyzer store (memory only). */
+export const analyzerStore = new AnalyzerStore()
+
+/** Subscribes a component to a slice of the analyzer state. The selector must return stable references. */
+export function useAnalyzer<T>(selector: (s: AnalyzerState) => T): T {
+  return useSyncExternalStore(
+    analyzerStore.subscribe,
+    () => selector(analyzerStore.getSnapshot()),
+    () => selector(INITIAL_STATE),
+  )
+}
+
+/** Human label of a model for download messages. */
+export function modelLabel(kind: keyof typeof MODEL_LABEL): string {
+  return MODEL_LABEL[kind]
+}

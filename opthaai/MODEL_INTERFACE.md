@@ -1,0 +1,160 @@
+# OpthaAI model interface (contract between training and the website)
+
+By Dr. Saad Islam
+
+All inference runs in the browser with `onnxruntime-web`. Images never leave the
+user's device. Three ONNX models live in `web/public/models/` together with
+`manifest.json`, which is the single source of truth for files, input sizes,
+task lists, calibration, thresholds and validation metrics. The website must be
+fully data driven by the manifest: never hard code task lists or metrics.
+
+While the real models train, the folder holds **stub** models (random weights,
+`"stub": true` in the manifest) with exactly the final input and output
+signatures. The UI must show a clear banner "Demo models: predictions are
+random" whenever `manifest.stub === true`.
+
+## 1. ONNX models
+
+| model | input `input` | outputs |
+|---|---|---|
+| `gate.onnx` | float32 `[1,3,224,224]` | `logits` `[1,3]` softmax over `gate.labels` = `["fundus","oct","other"]` |
+| `fundus.onnx` | float32 `[1,3,384,384]` | `logits` `[1,T]`, `cam` `[1,T,12,12]`, `grade_logits` `[1,5]` |
+| `oct.onnx` | float32 `[1,3,256,256]` | `logits` `[1,T]`, `cam` `[1,T,8,8]` |
+
+`T` = number of tasks of that model, in manifest order (`models.<m>.tasks`).
+
+On the website the files are published under content-hashed names
+(`gate-<sha8>.onnx`, `fundus-<sha8>.onnx`, `oct-<sha8>.onnx`, where `<sha8>` is the
+first 8 hex digits of the file's SHA-256). The page loads whatever name the
+manifest's `file` field gives; `manifest.json` itself is always revalidated.
+Output names are also given in the manifest (`outputs`). Tensors are NCHW.
+
+### Probabilities
+
+For task `i` with raw logit `z`: `p = sigmoid(a * z + b)` where
+`{a, b} = tasks[i].calibration`. These are independent (multi-label)
+probabilities, they do not sum to 1.
+
+DR severity (fundus only): `softmax(grade_logits)` over `grade.labels`
+(No DR, Mild NPDR, Moderate NPDR, Severe NPDR, Proliferative DR). Show it as a
+distribution plus the most likely grade, and only as supporting detail of the
+`dr` task.
+
+### Risk bands (per task, on the calibrated probability `p`)
+
+* `p < thresholds.screen` : **Low**
+* `thresholds.screen <= p < thresholds.high` : **Possible** (consider an eye exam)
+* `p >= thresholds.high` : **Likely** (see an eye care professional)
+
+`screen` was chosen for about 90 percent sensitivity on validation data,
+`high` for about 95 percent specificity. Tasks with `experimental: true` were
+trained on little data: label them "experimental" and never show them as the
+headline finding unless no non-experimental task is above `screen`.
+
+The task with key `abnormal` is the overall "any abnormality" score. Show it as
+the summary at the top of the result, not in the per-disease list.
+
+### Heatmaps (class activation maps)
+
+`cam[0, i]` is a `h x w` grid of logits for task `i` (its spatial mean equals
+the task logit). To draw it: take the grid, min-max normalise it to 0..1 (if
+max == min, draw nothing), upsample bilinearly to the displayed model input
+canvas, map through a perceptual colormap (e.g. turbo or inferno) with alpha
+roughly proportional to the value, and overlay it on the **preprocessed canvas**
+(the exact 384x384 or 256x256 image the model saw, before normalisation),
+because the CAM is aligned with that canvas, not with the original upload.
+Let the user pick which task's heatmap to show (default: highest `p`
+non-abnormal task) and toggle opacity.
+
+## 2. Preprocessing (must match `training/preprocess.py` exactly)
+
+Reference implementation: `opthaai/training/preprocess.py`. The TypeScript port
+lives in `web/src/lib/preprocess.ts` and must be a pure function module that
+works on `{ data: Uint8ClampedArray /* RGBA */, width, height }` with no DOM
+dependency, so it runs in a Web Worker and in Node tests. It must reproduce the
+Python tensors within `1e-4` absolute error (`web/tests/fixtures/expected.json`).
+
+Decoding: browser decodes the file (createImageBitmap with
+`imageOrientation: "from-image"`, then OffscreenCanvas / canvas
+`getImageData`). Ignore the alpha channel (use R, G, B as they are). All math
+in float64 (JS numbers) on 0..255 values; only the final tensor is float32.
+
+`round_half_up(x) = Math.floor(x + 0.5)` everywhere Python uses it.
+
+### area_resize(src, sw, sh, dw, dh) -> float array
+Separable box filter. Horizontal pass first, then vertical pass. For one axis
+with source length `n` and destination length `m`, `s = n / m`; output index
+`o` covers source interval `[o*s, (o+1)*s)`; source pixel `i` contributes
+weight `overlap([i, i+1), [o*s, (o+1)*s)) / s` where only `i` in
+`floor(o*s) .. min(ceil((o+1)*s), n) - 1` can overlap. Works for both
+down- and upscaling.
+
+### Fundus pipeline (size 384)
+1. `L = max(W, H)`, `tw = max(1, round_half_up(W*256/L))`, `th = max(1, round_half_up(H*256/L))`.
+   `thumb = area_resize(rgb, tw, th)`.
+2. `m = max(R, G, B)` per thumb pixel. `p99 = sorted(m)[floor(0.99 * (n - 1))]`.
+   `t = min(40, max(8, 0.1 * p99))`. `mask = m > t`.
+3. Row `y` is inside if `count(mask[y, :]) > 0.05 * tw`; column `x` is inside if
+   `count(mask[:, x]) > 0.05 * th`. `x0, x1` = first and last inside column,
+   `y0, y1` = first and last inside row. If there are none, or
+   `(x1 - x0 + 1) < 0.25 * tw` or `(y1 - y0 + 1) < 0.25 * th`, use the whole image.
+4. Map to original pixels: `X0 = floor(x0*W/tw)`, `X1 = min(W, ceil((x1+1)*W/tw))`,
+   `Y0 = floor(y0*H/th)`, `Y1 = min(H, ceil((y1+1)*H/th))` (compute `x0*W/tw`
+   exactly in that order: multiply then divide).
+5. Crop `[Y0:Y1, X0:X1]` (`cw = X1-X0`, `ch = Y1-Y0`), `S = max(cw, ch)`,
+   `nw = max(1, round_half_up(cw*384/S))`, `nh = max(1, round_half_up(ch*384/S))`,
+   `small = area_resize(crop, nw, nh)`; paste into a black 384x384 canvas at
+   `ox = floor((384-nw)/2)`, `oy = floor((384-nh)/2)`.
+6. Normalise.
+
+### OCT pipeline (size 256)
+`Y = 0.299 R + 0.587 G + 0.114 B` (float), `area_resize(Y, 256, 256)` (squash,
+no crop, no aspect preservation), replicate to 3 channels, normalise.
+
+### Gate pipeline (size 224)
+`area_resize(rgb, 224, 224)` (squash), normalise.
+
+### Normalise
+`v = (x / 255 - mean[c]) / std[c]` with `mean = [0.485, 0.456, 0.406]`,
+`std = [0.229, 0.224, 0.225]` (also in the manifest), NCHW float32.
+
+## 3. Flow
+
+1. User adds one or more images (drag and drop, file picker, paste, mobile camera).
+2. Run the gate. `fundus`/`oct` with softmax >= `gate.min_confidence` selects
+   the model automatically. Otherwise, or if the top label is `other`, show a
+   warning ("This does not look like a retinal photo or OCT scan") and let the
+   user choose the modality manually or cancel. The user can always override
+   the auto-detected modality.
+3. Run the selected model, compute probabilities, bands, CAMs, DR grade.
+4. Show basic image quality hints computed from the canvas (e.g. very dark,
+   very low contrast or blurry) as non-blocking warnings.
+
+## 4. Manifest schema (abridged)
+
+```json
+{
+  "schema": 1, "version": "2026.12.0", "stub": false, "author": "By Dr. Saad Islam",
+  "normalization": { "mean": [..3], "std": [..3] },
+  "gate": { "file": "gate-<sha8>.onnx", "bytes": 0, "size": 224, "pipeline": "gate",
+            "input": "input", "output": "logits", "labels": ["fundus","oct","other"],
+            "min_confidence": 0.6, "metrics": { "accuracy": 0.99 } },
+  "models": {
+    "fundus": { "file": "fundus-<sha8>.onnx", "bytes": 0, "size": 384, "pipeline": "fundus",
+      "input": "input", "outputs": { "logits": "logits", "cam": "cam", "grade": "grade_logits" },
+      "cam_size": 12,
+      "tasks": [ { "key": "dr", "name": "Diabetic retinopathy", "description": "...",
+        "experimental": false, "calibration": { "a": 1, "b": 0 },
+        "thresholds": { "screen": 0.3, "high": 0.7 },
+        "metrics": { "auc": 0.95, "auc_ci": [0.94, 0.96], "sensitivity": 0.9,
+                     "specificity": 0.8, "n_pos": 100, "n_neg": 900,
+                     "test_sets": ["Messidor-2"] } } ],
+      "grade": { "labels": ["No DR", "..."], "metrics": { "qwk": 0.8, "test_sets": [] } },
+      "datasets": [ { "name": "ODIR-5K", "license": "...", "url": "...", "images": 0, "use": "train/test" } ] },
+    "oct": { "...": "same shape without grade" }
+  },
+  "samples": [ { "file": "samples/x.jpg", "modality": "fundus", "caption": "...", "credit": "..." } ]
+}
+```
+
+Metrics may be `null` in the stub; the UI must handle that ("pending").

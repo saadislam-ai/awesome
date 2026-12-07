@@ -1,0 +1,296 @@
+/**
+ * Unit tests for the analyzer's pure modules: file sniffing and friendly
+ * errors, modality resolution, the JSON report, browser support checks,
+ * engine error mapping and next-step advice.
+ * By Dr. Saad Islam
+ */
+import { describe, expect, it } from 'vitest'
+import { checkFileBytes, formatFromName, shortName, sniffFormat } from '../src/features/analyzer/files.ts'
+import { resolveModality, type AnalyzerItem } from '../src/features/analyzer/model.ts'
+import { buildReport, reportFileName } from '../src/features/analyzer/report.ts'
+import type { GateResult, ModelResult, TaskResult } from '../src/lib/inference-protocol.ts'
+import { MAX_FILE_BYTES } from '../src/lib/decode.ts'
+import { band } from '../src/lib/math.ts'
+import { summarizeResult } from '../src/lib/results.ts'
+import { checkBrowserSupport } from '../src/lib/support.ts'
+import { NEXT_STEP, nextStepFor } from '../src/features/analyzer/advice.ts'
+import { friendlyError } from '../src/features/analyzer/store.ts'
+
+function bytes(...parts: Array<number[] | string>): Uint8Array {
+  const out: number[] = []
+  for (const p of parts) {
+    if (typeof p === 'string') for (const ch of p) out.push(ch.charCodeAt(0))
+    else out.push(...p)
+  }
+  return Uint8Array.from(out)
+}
+
+function dicomHeader(): Uint8Array {
+  const b = new Uint8Array(132)
+  b.set(bytes('DICM'), 128)
+  return b
+}
+
+describe('sniffFormat', () => {
+  it('recognises the supported formats by their magic numbers', () => {
+    expect(sniffFormat(bytes([0xff, 0xd8, 0xff, 0xe0]))).toBe('jpeg')
+    expect(sniffFormat(bytes([0x89], 'PNG', [0x0d, 0x0a, 0x1a, 0x0a]))).toBe('png')
+    expect(sniffFormat(bytes('GIF89a'))).toBe('gif')
+    expect(sniffFormat(bytes('BM', new Array(20).fill(0)))).toBe('bmp')
+    expect(sniffFormat(bytes('RIFF', [0, 0, 0, 0], 'WEBPVP8 '))).toBe('webp')
+    expect(sniffFormat(bytes([0, 0, 0, 0x1c], 'ftypavif'))).toBe('avif')
+  })
+  it('recognises formats that need an explanation', () => {
+    expect(sniffFormat(bytes([0x49, 0x49, 0x2a, 0x00]))).toBe('tiff')
+    expect(sniffFormat(bytes([0x4d, 0x4d, 0x00, 0x2a]))).toBe('tiff')
+    expect(sniffFormat(dicomHeader())).toBe('dicom')
+    expect(sniffFormat(bytes([0, 0, 0, 0x18], 'ftypheic'))).toBe('heic')
+    expect(sniffFormat(bytes('%PDF-1.7'))).toBe('pdf')
+    expect(sniffFormat(bytes('<svg xmlns="http://www.w3.org/2000/svg">'))).toBe('svg')
+    expect(sniffFormat(bytes('hello world'))).toBe('unknown')
+  })
+  it('falls back to the name and MIME type', () => {
+    expect(formatFromName('scan.DCM', '')).toBe('dicom')
+    expect(formatFromName('x', 'application/dicom')).toBe('dicom')
+    expect(formatFromName('fundus.tif', '')).toBe('tiff')
+    expect(formatFromName('photo.HEIC', '')).toBe('heic')
+    expect(formatFromName('notes.txt', 'text/plain')).toBe('unknown')
+  })
+})
+
+describe('checkFileBytes', () => {
+  const jpeg = bytes([0xff, 0xd8, 0xff, 0xe1])
+  it('accepts a JPEG even when the extension is wrong', () => {
+    expect(checkFileBytes('image.tif', 'image/tiff', 1000, jpeg)).toEqual({ ok: true, format: 'jpeg' })
+  })
+  it('explains TIFF and DICOM files with export instructions', () => {
+    const tiff = checkFileBytes('scan.tiff', 'image/tiff', 1000, bytes([0x49, 0x49, 0x2a, 0x00]))
+    expect(tiff.ok).toBe(false)
+    if (!tiff.ok) {
+      expect(tiff.problem).toBe('tiff')
+      expect(tiff.message).toMatch(/JPG or PNG/)
+    }
+    const dcm = checkFileBytes('IM0001', '', 5000, dicomHeader())
+    expect(dcm.ok).toBe(false)
+    if (!dcm.ok) {
+      expect(dcm.problem).toBe('dicom')
+      expect(dcm.message).toMatch(/export/i)
+    }
+    // DICOM without the preamble: recognised by extension.
+    const dcm2 = checkFileBytes('scan.dcm', '', 5000, bytes('random'))
+    expect(!dcm2.ok && dcm2.problem).toBe('dicom')
+  })
+  it('rejects empty and very large files', () => {
+    const empty = checkFileBytes('a.jpg', 'image/jpeg', 0, new Uint8Array())
+    expect(!empty.ok && empty.problem).toBe('empty')
+    const big = checkFileBytes('a.jpg', 'image/jpeg', MAX_FILE_BYTES + 1, jpeg)
+    expect(!big.ok && big.problem).toBe('too_large')
+    if (!big.ok) expect(big.message).toMatch(/too large/)
+  })
+  it('rejects other files with a generic message', () => {
+    const txt = checkFileBytes('notes.txt', 'text/plain', 10, bytes('hello'))
+    expect(!txt.ok && txt.problem).toBe('unsupported')
+    const vid = checkFileBytes('clip.mp4', 'video/mp4', 10, bytes([0, 0, 0, 0x18], 'ftypisom'))
+    expect(!vid.ok && vid.problem).toBe('video')
+  })
+  it('never uses long dashes in messages', () => {
+    const problems = ['empty', 'too_large', 'tiff', 'dicom', 'heic', 'pdf', 'svg', 'video', 'unsupported'] as const
+    for (const p of problems) {
+      const r = checkFileBytes(`x.${p}`, p === 'video' ? 'video/mp4' : '', p === 'empty' ? 0 : p === 'too_large' ? MAX_FILE_BYTES * 2 : 10, new Uint8Array())
+      if (!r.ok) expect(r.message).not.toMatch(/[\u2013\u2014]/)
+    }
+  })
+  it('shortens long names but keeps the extension', () => {
+    const s = shortName('a'.repeat(80) + '.jpeg', 30)
+    expect(s.length).toBeLessThanOrEqual(30)
+    expect(s.endsWith('.jpeg')).toBe(true)
+  })
+})
+
+function gate(probs: [number, number, number], minConfidence = 0.6): GateResult {
+  const labels = ['fundus', 'oct', 'other'] as GateResult['labels']
+  const ti = probs.indexOf(Math.max(...probs))
+  const top = { label: labels[ti], p: probs[ti] }
+  return {
+    labels,
+    probs,
+    top,
+    suggested: top.label !== 'other' && top.p >= minConfidence ? (top.label as 'fundus' | 'oct') : null,
+    minConfidence,
+    timing: { loadMs: 0, preprocessMs: 0, inferenceMs: 0, totalMs: 0 },
+  }
+}
+
+describe('resolveModality', () => {
+  it('prefers the user choice, then a confident gate, then the sample hint', () => {
+    expect(resolveModality({ choice: 'oct', gate: gate([0.9, 0.05, 0.05]), hint: null })).toEqual({ kind: 'oct', source: 'user' })
+    expect(resolveModality({ choice: 'auto', gate: gate([0.9, 0.05, 0.05]), hint: 'oct' })).toEqual({ kind: 'fundus', source: 'auto' })
+    expect(resolveModality({ choice: 'auto', gate: gate([0.34, 0.33, 0.33]), hint: 'oct' })).toEqual({ kind: 'oct', source: 'sample' })
+  })
+  it('asks the user when the gate is unsure or says "other"', () => {
+    expect(resolveModality({ choice: 'auto', gate: gate([0.34, 0.33, 0.33]), hint: null })).toBeNull()
+    expect(resolveModality({ choice: 'auto', gate: gate([0.1, 0.1, 0.8]), hint: null })).toBeNull()
+    expect(resolveModality({ choice: 'auto', gate: null, hint: null })).toBeNull()
+  })
+})
+
+describe('buildReport', () => {
+  const th = { screen: 0.3, high: 0.7 }
+  const task = (key: string, index: number, p: number, experimental = false): TaskResult => ({
+    key,
+    index,
+    name: key.toUpperCase(),
+    experimental,
+    logit: 0,
+    p,
+    band: band(p, th),
+    thresholds: th,
+  })
+  const tasks = [task('dr', 0, 0.45), task('glaucoma', 1, 0.123456), task('abnormal', 2, 0.8)]
+  const result: ModelResult = {
+    kind: 'fundus',
+    manifestVersion: 'test',
+    stub: false,
+    tasks,
+    abnormal: tasks[2],
+    cam: null,
+    grade: { labels: ['No DR', 'Mild', 'Moderate', 'Severe', 'PDR'], probs: [0.1, 0.2, 0.5, 0.1, 0.1], top: 2 },
+    canvas: { data: new Uint8ClampedArray(4), width: 1, height: 1 },
+    box: null,
+    original: { width: 100, height: 80 },
+    quality: { metrics: { brightness: 100, contrast: 30, sharpness: 10, coverage: 0.7 }, warnings: [{ code: 'blurry', message: 'Blurry' }] },
+    timing: { loadMs: 10.4, preprocessMs: 20.6, inferenceMs: 30, totalMs: 61 },
+  }
+  const item = (status: AnalyzerItem['status']): AnalyzerItem => ({
+    id: 'a',
+    file: new Blob(['x']),
+    name: 'eye.jpg',
+    size: 1,
+    source: 'file',
+    sample: null,
+    hint: null,
+    previewUrl: 'blob:x',
+    status,
+    activeKind: null,
+    dims: null,
+    gate: gate([0.9, 0.05, 0.05]),
+    choice: 'auto',
+    result: status === 'done' ? result : null,
+    resultSource: 'auto',
+    error: null,
+    retryable: true,
+    addedAt: 0,
+    completedAt: Date.UTC(2026, 11, 7, 10, 0, 0),
+  })
+  const manifest = {
+    version: '2026.12.0',
+    stub: false,
+    models: {
+      fundus: { tasks: [{ key: 'dr', metrics: { auc: 0.95 } }, { key: 'glaucoma', metrics: null }] },
+      oct: { tasks: [] },
+    },
+  } as unknown as Parameters<typeof buildReport>[1]
+
+  it('includes only completed results, sorted by probability, without image data', () => {
+    const r = buildReport([item('done'), item('needs-modality')], manifest, new Date(Date.UTC(2026, 11, 7, 12)))
+    expect(r.author).toBe('By Dr. Saad Islam')
+    expect(r.models).toEqual({ manifest_version: '2026.12.0', demo_models: false })
+    expect(r.images).toHaveLength(1)
+    const img = r.images[0]
+    expect(img.modality).toBe('fundus')
+    expect(img.overall).toEqual({ key: 'abnormal', name: 'ABNORMAL', probability: 0.8, band: 'likely' })
+    expect(img.conditions.map((c) => c.key)).toEqual(['dr', 'glaucoma'])
+    expect(img.conditions[1].probability).toBe(0.1235)
+    expect(img.conditions[0].validation_auc).toBe(0.95)
+    expect(img.conditions[1].validation_auc).toBeNull()
+    expect(img.dr_severity?.most_likely).toBe('Moderate')
+    expect(img.image_type_check?.confident).toBe(true)
+    expect(img.quality_warnings).toEqual(['Blurry'])
+    expect(img.timing_ms).toEqual({ model_load: 10, preprocess: 21, inference: 30, total: 61 })
+    const json = JSON.stringify(r)
+    expect(json).not.toMatch(/blob:|data:image/)
+    expect(json).not.toMatch(/[\u2013\u2014]/)
+  })
+  it('names the file with the date and time', () => {
+    expect(reportFileName(new Date(2026, 11, 7, 9, 5))).toBe('opthaai-results-2026-12-07-0905.json')
+  })
+})
+
+describe('browser support and engine errors', () => {
+  it('detects missing WebAssembly, SIMD, workers and image decoding', () => {
+    expect(checkBrowserSupport({})).toEqual({ ok: false, missing: ['webassembly', 'worker', 'image-decoding'] })
+    const noSimd = checkBrowserSupport({ WebAssembly: { validate: () => false }, Worker: function W() {}, createImageBitmap: () => null })
+    expect(noSimd).toEqual({ ok: false, missing: ['wasm-simd'] })
+    const ok = checkBrowserSupport({ WebAssembly, Worker: class W {}, createImageBitmap: () => null })
+    expect(ok).toEqual({ ok: true, missing: [] })
+  })
+  it('maps engine errors to friendly messages without raw runtime text', () => {
+    const simd = friendlyError(
+      new Error('no available backend found. ERR: [wasm] Error: WebAssembly SIMD is not supported in the current environment.'),
+    )
+    expect(simd).toMatchObject({ retryable: false, resetEngine: true })
+    expect(simd.message).toMatch(/Chrome, Edge, Firefox or Safari/)
+    const aborted = friendlyError(
+      new Error("no available backend found. ERR: [wasm] RuntimeError: Aborted(NetworkError: Failed to execute 'compile'). Build with -sASSERTIONS for more info."),
+    )
+    expect(aborted).toMatchObject({ retryable: true, resetEngine: true })
+    expect(aborted.message).not.toMatch(/Aborted|ASSERTIONS|backend/)
+    const http = friendlyError(new Error('Could not download the fundus model (HTTP 503)'))
+    expect(http).toMatchObject({ retryable: true, resetEngine: false })
+    expect(http.message).toBe('The AI model could not be downloaded (HTTP 503). Check your internet connection and try again.')
+  })
+})
+
+describe('next step advice', () => {
+  const task = (key: string, p: number, experimental = false): TaskResult => ({
+    key,
+    index: 0,
+    name: key === 'retinal_detachment' ? 'Retinal detachment' : key,
+    experimental,
+    logit: 0,
+    p,
+    band: band(p, { screen: 0.3, high: 0.7 }),
+    thresholds: { screen: 0.3, high: 0.7 },
+  })
+  it('uses the urgency of a flagged condition that needs care within days or sooner', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('retinal_detachment', 0.95), task('dr', 0.5)] })
+    const step = nextStepFor('fundus', s)
+    expect(step.band).toBe('likely')
+    expect(step.condition?.level).toBe('emergency')
+    expect(step.condition?.href).toBe('/conditions#retinal_detachment')
+    expect(step.title).toBe('Seek emergency eye care today')
+    expect(step.body).toMatch(/Retinal detachment/)
+  })
+  it('keeps the band advice when it is already as urgent as the condition', () => {
+    const cataract = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('cataract', 0.5)] }))
+    expect(cataract.condition).toBeNull()
+    expect(cataract.title).toBe(NEXT_STEP.possible.title)
+    const drLikely = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.9)] }))
+    expect(drLikely.condition).toBeNull()
+    expect(drLikely.title).toBe(NEXT_STEP.likely.title)
+  })
+  it('never advises waiting for a routine exam for a condition that needs a check within weeks', () => {
+    const dr = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.4)] }))
+    expect(dr.band).toBe('possible')
+    expect(dr.condition?.level).toBe('soon')
+    expect(dr.title).toBe('Get checked within a few weeks')
+    expect(dr.body).toMatch(/within a few weeks/)
+    expect(dr.title).not.toBe(NEXT_STEP.possible.title)
+  })
+  it('follows the urgency of an experimental headline, and ignores other experimental ones below Likely', () => {
+    const rdOnly = summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.01), task('retinal_detachment', 0.6, true)] })
+    expect(rdOnly.headline?.key).toBe('retinal_detachment')
+    const rd = nextStepFor('fundus', rdOnly)
+    expect(rd.condition?.level).toBe('emergency')
+    expect(rd.title).toBe('Seek emergency eye care today')
+    expect(rd.body).toMatch(/experimental estimate/)
+    const withDr = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.5), task('retinal_detachment', 0.5, true)] }))
+    expect(withDr.condition?.key).toBe('dr')
+    const expLikely = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('retinal_detachment', 0.9, true)] }))
+    expect(expLikely.condition?.level).toBe('emergency')
+  })
+  it('uses the OCT entry for OCT keys that share a fundus key', () => {
+    const step = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.8), task('rvo', 0.8)] }))
+    expect(step.condition?.href).toBe('/conditions#oct-rvo')
+  })
+})
