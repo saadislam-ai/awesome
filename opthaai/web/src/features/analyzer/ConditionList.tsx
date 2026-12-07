@@ -24,6 +24,7 @@ import { conditionHref } from '../../content/conditions.ts'
 import {
   experimentalReasonText,
   formatCount,
+  formatPercentRange,
   modelsHref,
   reasonQuotesDatasetSensitivity,
   sensitivityCount,
@@ -112,6 +113,8 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
   const hasCI = !!m?.auc_ci
   const reason = spec ? experimentalReasonText(spec) : null
   const counted = spec ? sensitivityCount(spec) : null
+  // Without the count, the 95 percent range shows how uncertain the sensitivity is.
+  const sensRange = counted ? null : formatPercentRange(m?.sensitivity_ci ?? null)
   // The reason quotes the sensitivity on one dataset: say that this one is across all test images.
   const acrossAll = !!spec && task.experimental && reasonQuotesDatasetSensitivity(spec)
   const details = modelsHref(kind, task.key)
@@ -158,6 +161,8 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
                     ({formatCount(counted.found)} of {formatCount(counted.withCondition)}
                     {acrossAll ? ' with the condition' : ' test images with the condition'})
                   </>
+                ) : sensRange ? (
+                  <> (95% range {sensRange})</>
                 ) : null}
               </>
             ) : null}

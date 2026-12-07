@@ -20,9 +20,11 @@ browser does:
   when no other condition is flagged).
 
 Writes WEB_DIR/tests/fixtures/sample-expectations.json with the manifest
-version. The e2e test (web/tests/e2e.mjs) loads each sample through the real
-page and compares, but only when the served manifest has the same version.
-Run it again after every make_manifest.py.
+version and model file names. The e2e test (web/tests/e2e.mjs) loads each
+sample through the real page and compares. With trained models it fails
+when this file is missing or was made for another manifest version or other
+model files (E2E_ALLOW_STALE=1 skips instead), so run this again after every
+make_manifest.py.
 
 By Dr. Saad Islam
 """
@@ -138,8 +140,8 @@ def main():
         "model_files": {"gate": gate.file, **{k: m.file for k, m in models.items()}},
         "band_margin": BAND_MARGIN,
         "note": ("Expected results of the manifest samples, computed in Python (preprocess.py + ONNX Runtime) "
-                 "for the manifest version above. The e2e test uses them only when the served manifest has "
-                 "the same version. Bands: Low < screen <= Possible < high <= Likely."),
+                 "for the manifest version and model files above. The e2e test fails when the served trained "
+                 "manifest has another version or other model files. Bands: Low < screen <= Possible < high <= Likely."),
         "samples": {},
     }
     for s in man.get("samples", []):

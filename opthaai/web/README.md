@@ -71,13 +71,16 @@ Preprocessing (`src/lib/preprocess.ts`) is an exact port of
 `npm test` (vitest) and `npm run typecheck` need nothing but `npm install`. The
 model checks below also work with the demo stub models, but the two comparisons
 with the training code (model outputs and sample results) print `SKIPPED` and
-pass while `manifest.stub` is `true`:
+pass while `manifest.stub` is `true`. With trained models they fail when their
+fixture files are missing or were made for other models, so a forgotten
+regeneration cannot pass unnoticed (`npm run test:models -- --allow-stale` and
+`E2E_ALLOW_STALE=1` turn that into `SKIPPED` on purpose):
 
 | command | checks |
 |---|---|
 | `npm run smoke-ort` | every model named by the manifest loads, has the input and output names and shapes the manifest promises and gives finite outputs |
-| `npm run test:models` | for every fixture in `tests/fixtures/expected.json` that has Python model outputs, runs `src/lib/preprocess.ts` and onnxruntime-web (Node WebAssembly build, the browser's engine) for each model and compares every output value (gate logits, fundus logits and DR grade logits, OCT logits; not the heatmaps) within `output_tolerance` (2e-3, absolute). Prints the largest difference per model and in calibrated probability. Also `SKIPPED` when `expected.json` has no outputs |
-| `npm run e2e` | the whole site in Chromium; with trained models and a `tests/fixtures/sample-expectations.json` for the same manifest `version`, also loads every manifest sample with the sample buttons on `/analyze` and checks the detected image type, the band of every condition, the overall band and the "Any abnormality" band against Python, and the JSON report's probabilities within 0.01. A probability within 0.01 of a threshold may show either neighbouring band |
+| `npm run test:models` | for every fixture in `tests/fixtures/expected.json` that has Python model outputs, runs `src/lib/preprocess.ts` and onnxruntime-web (Node WebAssembly build, the browser's engine) for each model and compares every output value (gate logits, fundus logits and DR grade logits, OCT logits; not the heatmaps) within `output_tolerance` (2e-3, absolute). Prints the largest difference per model and in calibrated probability. Fails on any value that is not a finite number, and when `expected.json` has no outputs (unless `--allow-stale`) |
+| `npm run e2e` | the whole site in Chromium; with trained models and a `tests/fixtures/sample-expectations.json` for the same manifest `version`, also loads every manifest sample with the sample buttons on `/analyze` and checks the detected image type, the band of every condition, the overall band and the "Any abnormality" band against Python, and the JSON report's probabilities within 0.01. A probability within 0.01 of a threshold may show either neighbouring band. With trained models a missing file, or one for another manifest `version` or other model files, fails (unless `E2E_ALLOW_STALE=1`) |
 
 After installing new models with `training/make_manifest.py`, regenerate both
 fixture files from the same ONNX export, then run the checks:
@@ -95,8 +98,8 @@ npm run smoke-ort && npm run test:models && npm run e2e
 `fundus.onnx`, `oct.onnx`), so pass the folder the manifest's hashed copies were
 made from. `make_sample_expectations.py` reads the manifest and its hashed models
 from `public/models/`, decodes the samples with `training/preprocess.py` and
-records the manifest version; after a new manifest the e2e comparison prints
-`SKIPPED` until the file is regenerated.
+records the manifest version and model files; after a new manifest the e2e test
+fails until the file is regenerated.
 
 Options for trying models before they are installed in `public/models/`:
 
@@ -106,6 +109,7 @@ Options for trying models before they are installed in `public/models/`:
   tested too. Environment variables: `E2E_MODELS_DIR` (a folder with a `manifest.json` and its
   model files, served instead of the built ones), `E2E_EXPECTATIONS` (another
   sample expectations file), `E2E_ONLY=samples` (only the sample comparison, a few seconds),
+  `E2E_ALLOW_STALE=1` (skip the sample comparison when its file is missing or for other models),
   `SHOTS_DIR` (screenshots). Example: `E2E_ONLY=samples E2E_MODELS_DIR=../some/models node tests/e2e.mjs`.
 
 ## Code map

@@ -210,6 +210,7 @@ function ConditionSection({ entry }: { entry: ConditionEntry }) {
             <Link to={modelsHref(entry.kind, entry.key)} className="font-semibold underline underline-offset-2">
               See the test results<span className="sr-only"> for {entry.name}</span>
             </Link>
+            .
           </p>
         ) : null}
       </header>

@@ -14,10 +14,17 @@ import {
   accuracyStatus,
   bandOutcomeSentence,
   calibrationSentence,
+  calibratedShare,
   calibrationVerdict,
   calibrationWords,
+  datasetForSource,
   datasetNote,
   experimentalReasons,
+  experimentalReasonText,
+  modelDatasetNotes,
+  notesFor,
+  reasonQuotesDatasetSensitivity,
+  sensitivityCount,
   formatAucRange,
   formatPercentRange,
   joinList,
@@ -62,25 +69,39 @@ function text(html: string): string {
 }
 
 describe('calibration wording', () => {
-  it('reads the intercept with one simple limit of 0.5 on either side', () => {
-    expect(calibrationVerdict(-1.46)).toBe('too-high')
+  it('reads the intercept: about right within 0.5, somewhat beyond, much from 1 on', () => {
+    expect(calibrationVerdict(-2.32)).toBe('much-too-high')
+    expect(calibrationVerdict(-1.46)).toBe('much-too-high')
+    expect(calibrationVerdict(-1)).toBe('much-too-high')
+    expect(calibrationVerdict(-0.99)).toBe('too-high')
     expect(calibrationVerdict(-0.51)).toBe('too-high')
     expect(calibrationVerdict(-0.5)).toBe('about-right')
     expect(calibrationVerdict(0)).toBe('about-right')
     expect(calibrationVerdict(0.5)).toBe('about-right')
     expect(calibrationVerdict(0.6)).toBe('too-low')
+    expect(calibrationVerdict(1)).toBe('much-too-low')
+    expect(calibrationVerdict(2.66)).toBe('much-too-low')
     expect(calibrationVerdict(null)).toBeNull()
     expect(calibrationVerdict(undefined)).toBeNull()
     expect(calibrationVerdict(Number.NaN)).toBeNull()
   })
 
   it('says it in plain words, for all test images or one dataset', () => {
-    expect(calibrationSentence({ intercept: -1.46 })).toBe('On test images the percentages were somewhat too high.')
-    expect(calibrationSentence({ intercept: 2.66 }, 'OCTDL images')).toBe('On OCTDL images the percentages were somewhat too low.')
+    expect(calibrationSentence({ intercept: -1.46 })).toBe('On test images the percentages were much too high.')
+    expect(calibrationSentence({ intercept: -0.7 })).toBe('On test images the percentages were somewhat too high.')
+    expect(calibrationSentence({ intercept: 2.66 }, 'OCTDL images')).toBe('On OCTDL images the percentages were much too low.')
     expect(calibrationSentence({ intercept: 0.21 })).toBe('On test images the percentages were about right.')
     expect(calibrationSentence({ intercept: null })).toBeNull()
     expect(calibrationSentence(null)).toBeNull()
     expect(calibrationWords({ intercept: -0.7 })).toBe('somewhat too high')
+    expect(calibrationWords({ intercept: 0.5959 })).toBe('somewhat too low')
+  })
+
+  it('illustrates the limits with a shown 10 percent', () => {
+    expect(Math.round(100 * calibratedShare(0.1, -1))).toBe(4)
+    expect(Math.round(100 * calibratedShare(0.1, 1))).toBe(23)
+    expect(Math.round(100 * calibratedShare(0.1, 2.66))).toBe(61)
+    expect(calibratedShare(0.1, 0)).toBeCloseTo(0.1, 12)
   })
 })
 
@@ -120,15 +141,30 @@ describe('small formatters', () => {
     expect(modelsHref('fundus', 'dr')).toBe('/models#fundus-dr')
   })
 
-  it('splits the experimental reason into readable reasons', () => {
+  it('splits the experimental reason into readable reasons, in the site\'s words', () => {
     expect(experimentalReasons(task(full, 'oct', 'rvo'))).toEqual([
-      'Only 65 positive training images',
+      'Only 65 training images with the condition',
       'Trained on a single data source',
-      'Only 16 positive test images',
+      'Only 16 test images with the condition',
     ])
     expect(experimentalReasons(task(full, 'oct', 'dme'))).toEqual(['Misses more cases on OCTDL images (sensitivity 77 percent)'])
     expect(experimentalReasons(task(full, 'oct', 'cnv'))).toEqual([])
     expect(experimentalReasons(task(stub, 'oct', 'cnv'))).toEqual([])
+    expect(experimentalReasonText(task(full, 'oct', 'vid'))).toBe(
+      'Only 44 training images with the condition; trained on a single data source; only 9 test images with the condition',
+    )
+    expect(experimentalReasonText(task(full, 'oct', 'cnv'))).toBeNull()
+    const one = { ...task(full, 'oct', 'vid'), experimental_reason: 'only 1 positive test images; lower accuracy on RFMiD images' } as TaskSpec
+    expect(experimentalReasonText(one)).toBe('Only 1 test image with the condition; lower accuracy on RFMiD images')
+    expect(reasonQuotesDatasetSensitivity(task(full, 'oct', 'dme'))).toBe(true)
+    expect(reasonQuotesDatasetSensitivity(task(full, 'oct', 'vid'))).toBe(false)
+    expect(reasonQuotesDatasetSensitivity(task(stub, 'oct', 'dme'))).toBe(false)
+  })
+
+  it('counts the sensitivity in test images', () => {
+    expect(sensitivityCount(task(full, 'oct', 'dme'))).toEqual({ found: 279, withCondition: 289 })
+    expect(sensitivityCount(task(full, 'oct', 'vid'))).toEqual({ found: 9, withCondition: 9 })
+    expect(sensitivityCount(task(stub, 'oct', 'dme'))).toBeNull()
   })
 })
 
@@ -227,6 +263,35 @@ describe('taskAccuracy on the new schema', () => {
     expect(datasetNote({ name: 'x' })).toBeNull()
     expect(datasetNote({ name: 'x', note: '  ' })).toBeNull()
   })
+
+  it('matches the short dataset names of the results to the datasets and their notes', () => {
+    const oct = full.models.oct.datasets
+    expect(datasetForSource('OCTDL', oct)?.name).toMatch(/^OCTDL: Optical Coherence/)
+    expect(datasetForSource('Kermany 2018 OCT', oct)?.name).toMatch(/^Kermany et al\. 2018/)
+    expect(datasetForSource('Unknown set', oct)).toBeNull()
+    // The real fundus dataset names: short names that are words of another name do not match it.
+    const fundus = [
+      { name: 'ODIR-5K (Ocular Disease Intelligent Recognition)' },
+      { name: 'EyePACS (Kaggle Diabetic Retinopathy Detection, subset)' },
+      { name: 'Glaucoma collection: training images pooled from EyePACS-Glaucoma, ODIR, G1020 and others; validation and test images from EyePACS-AIROGS-light' },
+      { name: 'Multi-class colour fundus collection (INFINITY project, gathered from public sources)' },
+    ]
+    expect(datasetForSource('EyePACS', fundus)?.name).toMatch(/^EyePACS \(Kaggle/)
+    expect(datasetForSource('ODIR-5K', fundus)?.name).toMatch(/^ODIR-5K/)
+    expect(datasetForSource('EyePACS-AIROGS-light', fundus)?.name).toMatch(/^Glaucoma collection/)
+    expect(datasetForSource('Fundus multi-source (INFINITY)', fundus)).toBeNull()
+    expect(datasetForSource('X', [{ name: 'Long name', short_name: 'X' }])?.name).toBe('Long name')
+
+    const notes = modelDatasetNotes(full.models.oct)
+    expect(Object.keys(notes.bySource).sort()).toEqual(['Kermany 2018 OCT', 'OCTDL'])
+    expect(notes.bySource.OCTDL.note).toMatch(/somewhat optimistic/)
+    expect(notes.unmatched).toEqual([])
+    expect(notesFor(['OCTDL'], notes).map((n) => n.source)).toEqual(['OCTDL'])
+    // A note whose dataset no result name matches is shown with every condition.
+    const odd = modelDatasetNotes({ tasks: full.models.oct.tasks, datasets: [{ name: 'Other set', note: 'Caveat.' }] })
+    expect(odd.unmatched).toEqual([{ source: 'Other set', dataset: 'Other set', note: 'Caveat.' }])
+    expect(modelDatasetNotes(stub.models.oct)).toEqual({ bySource: {}, unmatched: [] })
+  })
 })
 
 describe('rendered Models page', () => {
@@ -253,14 +318,34 @@ describe('rendered Models page', () => {
     expect(t).toMatch(/Kermany 2018 OCT No image here has the condition, so only specificity applies\. Not part of the headline numbers\. 0 \/ 250 n\/a 100\.0%/)
     expect(t).toContain('Of 257 test images shown as Likely, 255 (99%) had the condition.')
     expect(t).toContain('On test images the percentages were somewhat too low.')
-    expect(t).toContain('29.4% of these validation images had the condition.')
+    expect(t).toContain('OCTDL: much too low')
+    expect(t).toContain('29.4% of these validation images had the condition. The percentages are calibrated to that mix')
+    // The OCTDL caveat next to the numbers that come from it, and "kept apart" qualified.
+    expect(t).toMatch(/Measured on 324 test images from OCTDL: 9 with the condition and 315 without\. Note on OCTDL: Split per image because the public copy has no patient IDs/)
+    expect(t).toContain('kept apart from the training and test images (but see the dataset notes on Kermany 2018 OCT and OCTDL for how they were split).')
+    expect(t).toContain('Some datasets have a note, for example on whether they could be split by patient')
     expect(t).toMatch(/too few validation images with and without the condition \(4 with it, 585 without\) to choose cut-offs/)
     expect(t).toMatch(/Note: Split per image because the public copy has no patient IDs/)
     // The summary table links to each condition's section.
     expect(html).toContain('href="/models#oct-dme"')
     // The rule, explained once.
     expect(t).toContain('50 percent or more is never Low, 90 percent or more is always Likely, and Likely always means at least 50 percent')
-    expect(t).toContain('Below -0.5 we say the percentages were somewhat too high, above +0.5 somewhat too low')
+    expect(t).toContain('Below -0.5 the percentages were somewhat too high, and at -1 or below much too high')
+    expect(t).toContain('of images shown as 10 percent, only about 4 percent or fewer had the condition')
+    // Experimental reasons in the site's words.
+    expect(t).toContain('Only 65 training images with the condition')
+    expect(t).not.toMatch(/positive (training|test) images/)
+  })
+
+  it('does not call uncalibrated percentages calibrated', async () => {
+    const vid = task(full, 'oct', 'vid')
+    expect(vid.calibration).toEqual({ a: 1, b: 0 })
+    const one: Manifest = { ...full, models: { ...full.models, oct: { ...full.models.oct, tasks: [vid] } } }
+    const html = await render(one)
+    const card = text(/id="oct-vid"[\s\S]*?<\/article>/.exec(html)?.[0] ?? '')
+    expect(card).toContain('could not be calibrated')
+    expect(card).toContain('0.7% of these validation images had the condition. That mix is not that of any real population, and the percentages were not adjusted to it either')
+    expect(card).not.toContain('calibrated to that mix')
   })
 
   it('shows pending results for the stub manifest without NaN or undefined', async () => {
@@ -268,6 +353,9 @@ describe('rendered Models page', () => {
     const t = text(html)
     expect(t).not.toMatch(/\bNaN\b|\bundefined\b|\bnull\b/)
     expect(t).toContain('Test results for this condition are pending.')
+    expect(t).toContain('Test results pending')
+    expect(t).not.toContain('Validation pending')
+    expect(t).not.toContain('Some datasets have a note')
     expect(t).toContain('Demo models: predictions are random')
     expect(html).toContain(`id="${modelsAnchor('fundus', 'dr')}"`)
   })
@@ -308,8 +396,38 @@ describe('result card', () => {
       )
     const html = render(full.models.oct)
     const line = text(/data-testid="condition-metrics"[^>]*>([\s\S]*?)<\/span><a/.exec(html)?.[1] ?? '')
-    expect(line).toBe('Test AUC: 0.993, sensitivity: 96.5%')
+    // The reason quotes the OCTDL sensitivity, so this one says it is across all test images, with its count.
+    expect(line).toBe('Test AUC: 0.993, sensitivity across all test images: 96.5% (279 of 289 with the condition)')
     expect(html).toContain('href="/models#oct-dme"')
+    // The experimental reason is in the row itself (printed too), not only in the collapsed panel.
+    const why = /<p[^>]*data-testid="experimental-why"[^>]*>([\s\S]*?)<\/p>/.exec(html)
+    expect(why?.[0]).not.toMatch(/no-print/)
+    expect(text(why?.[1] ?? '')).toBe('Experimental: treat with extra caution. Why: Misses more cases on OCTDL images (sensitivity 77 percent).')
+    expect(text(html)).not.toMatch(/validation data/)
+    expect(html).toContain('title="Less reliable: see why"')
+    // A condition that is not experimental: the plain count.
+    const cnvResult = { ...result, tasks: [tr('cnv', 0, 0.5), tasks[1]] } as unknown as ModelResult
+    const cnvHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(List, { result: cnvResult, diseases: summarizeResult(cnvResult).diseases, spec: full.models.oct, heatmapKey: null, onShowHeatmap: () => {}, heatmapAvailable: false }),
+      ),
+    )
+    const cnvLine = text(/data-testid="condition-metrics"[^>]*>([\s\S]*?)<\/span><a/.exec(cnvHtml)?.[1] ?? '')
+    expect(cnvLine).toMatch(/^Test AUC: \d\.\d{3}, sensitivity: \d+\.\d% \(\d[\d,]* of \d[\d,]* test images with the condition\)$/)
+    expect(cnvHtml).not.toContain('data-testid="experimental-why"')
+    // No count in the manifest: the 95 percent range instead.
+    const cnv = task(full, 'oct', 'cnv')
+    const noCount = { ...full.models.oct, tasks: [{ ...cnv, metrics: { ...cnv.metrics, n_pos: null, sensitivity_ci: [0.9701, 0.9954] } }] }
+    const noCountHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(List, { result: cnvResult, diseases: summarizeResult(cnvResult).diseases, spec: noCount, heatmapKey: null, onShowHeatmap: () => {}, heatmapAvailable: false }),
+      ),
+    )
+    expect(text(/data-testid="condition-metrics"[^>]*>([\s\S]*?)<\/span><a/.exec(noCountHtml)?.[1] ?? '')).toMatch(/sensitivity: \d+\.\d% \(95% range 97\.0% to 99\.5%\)$/)
     const stubHtml = render(stub.models.oct)
     expect(text(stubHtml)).toContain('Test AUC: pending')
     expect(text(stubHtml)).not.toMatch(/\bNaN\b|\bundefined\b/)

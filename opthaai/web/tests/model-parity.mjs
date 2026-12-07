@@ -1,7 +1,7 @@
 // Model output parity: browser pipeline vs Python.
 //
 //   npm run test:models
-//   node tests/model-parity.mjs [--models DIR] [--fixtures DIR]
+//   node tests/model-parity.mjs [--models DIR] [--fixtures DIR] [--allow-stale]
 //
 // For every fixture image in tests/fixtures/expected.json that has "outputs"
 // (written by training/make_parity_fixtures.py --models ONNX_DIR), runs the
@@ -12,13 +12,17 @@
 // with the Python ONNX Runtime values within expected.output_tolerance
 // (absolute). Model files are found through the manifest "file" field
 // (content-hashed names). Prints the largest difference per model, plus the
-// largest difference in calibrated probability, and exits 1 on any mismatch.
+// largest difference in calibrated probability, and exits 1 on any mismatch
+// or any value that is not a finite number.
 //
 // Prints SKIPPED and exits 0 when the manifest is a stub (random demo
-// models) or expected.json has no model outputs.
+// models). With trained models, an expected.json without model outputs
+// FAILS (the fixtures were not regenerated after make_manifest.py) unless
+// --allow-stale is given.
 //
 // --models DIR    folder with manifest.json and the model files (default public/models)
 // --fixtures DIR  folder with expected.json and the PNG fixtures (default tests/fixtures)
+// --allow-stale   print SKIPPED instead of failing when expected.json has no model outputs
 //
 // By Dr. Saad Islam
 import { existsSync, readFileSync } from 'node:fs'
@@ -31,14 +35,16 @@ import { preprocess } from '../src/lib/preprocess.ts'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 function parseArgs(argv) {
-  const opts = { models: join(root, 'public', 'models'), fixtures: join(root, 'tests', 'fixtures') }
+  const opts = { models: join(root, 'public', 'models'), fixtures: join(root, 'tests', 'fixtures'), allowStale: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--help' || a === '-h') {
-      console.log('Usage: node tests/model-parity.mjs [--models DIR] [--fixtures DIR]')
+      console.log('Usage: node tests/model-parity.mjs [--models DIR] [--fixtures DIR] [--allow-stale]')
       process.exit(0)
     }
-    if ((a === '--models' || a === '--fixtures') && argv[i + 1]) {
+    if (a === '--allow-stale') {
+      opts.allowStale = true
+    } else if ((a === '--models' || a === '--fixtures') && argv[i + 1]) {
       opts[a.slice(2)] = resolve(argv[++i])
     } else {
       console.error(`Unknown or incomplete argument: ${a}`)
@@ -65,11 +71,15 @@ if (manifest.stub === true) {
   process.exit(0)
 }
 if (withOutputs.length === 0) {
-  console.log(
-    '\nSKIPPED: expected.json has no model outputs. Generate them with\n' +
-      '  python training/make_parity_fixtures.py --models ONNX_DIR web/tests/fixtures <real images>',
-  )
-  process.exit(0)
+  const how =
+    'expected.json has no model outputs. Generate them with\n' +
+    '  python training/make_parity_fixtures.py --models ONNX_DIR web/tests/fixtures <real images>'
+  if (opts.allowStale) {
+    console.log(`\nSKIPPED (--allow-stale): ${how}`)
+    process.exit(0)
+  }
+  console.log(`\nModel parity FAILED: the manifest has trained models but ${how}\n(--allow-stale skips this check)`)
+  process.exit(1)
 }
 
 ort.env.wasm.numThreads = 1
@@ -159,19 +169,32 @@ for (const [kind, spec, outs, tasks] of modelPlan()) {
       }
       let outMax = 0
       let outIdx = -1
+      let notFinite = 0
       for (let i = 0; i < data.length; i++) {
-        const d = Math.abs(data[i] - want[i])
-        if (!(d <= outMax)) {
+        compared++
+        // A NaN or non-numeric value on either side is a failure of its own:
+        // it must not be hidden by a later finite difference.
+        const d = typeof want[i] === 'number' ? Math.abs(data[i] - want[i]) : Number.NaN
+        if (!Number.isFinite(d)) {
+          if (notFinite === 0) {
+            fail(`${name}: ${kind} ${outName}[${i}] is not a finite number (js ${data[i]}, python ${JSON.stringify(want[i])})`)
+            outIdx = i
+          }
+          notFinite++
+          outMax = Infinity
+          continue
+        }
+        if (d > outMax) {
           outMax = d
           outIdx = i
         }
-        compared++
       }
+      if (notFinite > 1) fail(`${name}: ${kind} ${outName} has ${notFinite} values that are not finite numbers`)
       if (!(outMax <= maxDiff)) {
         maxDiff = outMax
         worst = `${name} ${outName}[${outIdx}] js ${data[outIdx]?.toFixed(6)} python ${want[outIdx]}`
       }
-      if (!(outMax <= tol)) {
+      if (notFinite === 0 && !(outMax <= tol)) {
         fail(`${name}: ${kind} ${outName} differs by ${outMax.toExponential(2)} at index ${outIdx} (tolerance ${tol})`)
       }
       // Calibrated probability difference (what decides the bands on the result screen).
@@ -179,12 +202,14 @@ for (const [kind, spec, outs, tasks] of modelPlan()) {
         tasks.forEach((t, i) => {
           const a = t.calibration?.a ?? 1
           const b = t.calibration?.b ?? 0
+          // Math.max keeps a NaN once it appears; a non-finite result fails below.
           maxDp = Math.max(maxDp, Math.abs(sigmoid(a * data[i] + b) - sigmoid(a * want[i] + b)))
         })
       }
     }
   }
   await session.release()
+  if (tasks && !Number.isFinite(maxDp)) fail(`${kind}: the calibrated probability difference is not a finite number (${maxDp})`)
   const pNote = tasks ? `, max probability difference ${maxDp.toExponential(2)}` : ''
   const status = maxDiff <= tol ? 'ok  ' : 'FAIL'
   console.log(`  ${status} max |js - python| = ${maxDiff.toExponential(2)} over ${compared} values${pNote}`)
