@@ -4,22 +4,35 @@
  * message, the "abnormal" (any abnormality) score on its own clearly
  * labelled row, plus the most notable flagged condition (non-experimental
  * first), and a one-line reminder that the percentages are model estimates,
- * not the reader's chance of having a condition.
+ * not the reader's chance of having a condition. An experimental summary
+ * score (manifest `experimental`) carries the badge and its reason, so a Low
+ * summary is never read as more reassuring than the data support.
  * By Dr. Saad Islam
  */
+import { experimentalReasonText } from '../../components/content/modelCard.ts'
+import { Badge } from '../../components/ui/Badge.tsx'
+import { IconFlask } from '../../components/ui/icons.tsx'
 import { BandIcon, BAND_STYLES, RiskBadge } from '../../components/ui/RiskBadge.tsx'
+import type { TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent, BAND_LABEL } from '../../lib/math.ts'
 import type { ResultSummary as Summary } from '../../lib/results.ts'
 import { cn } from '../../lib/cn.ts'
 import { OVERALL_MESSAGE } from './advice.ts'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
 
-export function ResultSummary({ summary }: { summary: Summary }) {
+export interface ResultSummaryProps {
+  summary: Summary
+  /** Manifest entry of the summary ("abnormal") task, for its experimental reason. */
+  abnormalSpec?: TaskSpec
+}
+
+export function ResultSummary({ summary, abnormalSpec }: ResultSummaryProps) {
   const band = summary.overallBand
   const s = BAND_STYLES[band]
   const msg = OVERALL_MESSAGE[band]
   const abnormal = summary.abnormal
   const headline = summary.headline
+  const reason = abnormal?.experimental && abnormalSpec ? experimentalReasonText(abnormalSpec) : null
   return (
     <section
       aria-label="Overall result"
@@ -51,8 +64,21 @@ export function ResultSummary({ summary }: { summary: Summary }) {
               ({BAND_LABEL[abnormal.band]}
               {summary.raisedByCondition ? ' on its own' : ''})
             </span>
+            {abnormal.experimental ? (
+              <Badge tone="experimental" icon={<IconFlask size={12} />} title="Less reliable: see why" className="self-center">
+                Experimental
+              </Badge>
+            ) : null}
           </p>
           <ProbabilityBar p={abnormal.p} band={abnormal.band} thresholds={abnormal.thresholds} className="mt-2" />
+          {abnormal.experimental ? (
+            <p className="mt-1 text-xs leading-5 text-violet-900" data-testid="abnormal-experimental">
+              Experimental summary score: treat it with extra caution. {reason ? `Why: ${reason}. ` : ''}
+              {abnormal.band === 'low'
+                ? 'A Low score does not rule out eye disease. Each condition below is also checked on its own.'
+                : 'Each condition below is also checked on its own.'}
+            </p>
+          ) : null}
           {summary.raisedByCondition ? (
             <p className="mt-1 text-sm leading-6 text-navy-800" data-testid="summary-disagreement">
               This score is {BAND_LABEL[abnormal.band].toLowerCase()}, but at least one condition reached its own
@@ -71,7 +97,8 @@ export function ResultSummary({ summary }: { summary: Summary }) {
       )}
       <p className="mt-2 text-xs leading-5 text-navy-700" data-testid="percentage-meaning">
         The percentages are the AI&apos;s estimates, calibrated on research images with their own mix of healthy and
-        diseased eyes. They are not your chance of having a condition.
+        diseased eyes. They are not your chance of having a condition. On each bar, P marks where Possible starts and L
+        where Likely starts.
       </p>
     </section>
   )

@@ -55,11 +55,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 0.8863,
-      "b": -0.2842
+      "a": 0.8756,
+      "b": -0.4264
      },
      "thresholds": {
-      "screen": 0.187,
+      "screen": 0.1869,
       "high": 0.5
      },
      "validation": {
@@ -76,27 +76,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.1871,
-       "spec95": 0.425,
-       "spec80": 0.1095,
+       "sens90": 0.187,
+       "spec95": 0.4396,
+       "spec80": 0.1074,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9006,
-       "specificity": 0.8752,
-       "sensitivity_high": 0.806,
-       "specificity_high": 0.9622
+       "specificity": 0.8711,
+       "sensitivity_high": 0.8148,
+       "specificity_high": 0.9596
       }
      },
      "metrics": {
-      "auc": 0.9401,
+      "auc": 0.9459,
       "auc_ci": [
-       0.934,
-       0.9456
+       0.9401,
+       0.951
       ],
-      "sensitivity": 0.8408,
-      "specificity": 0.9034,
-      "sensitivity_high": 0.7446,
-      "specificity_high": 0.9702,
+      "sensitivity": 0.853,
+      "specificity": 0.9,
+      "sensitivity_high": 0.7589,
+      "specificity_high": 0.9724,
       "n_pos": 2306,
       "n_neg": 5402,
       "test_sets": [
@@ -112,40 +112,40 @@
        "APTOS 2019": {
         "n_pos": 376,
         "n_neg": 380,
-        "sensitivity": 0.9814,
+        "sensitivity": 0.9787,
         "sensitivity_ci": [
-         0.9621,
-         0.991
+         0.9586,
+         0.9892
         ],
-        "sensitivity_high": 0.9601,
+        "sensitivity_high": 0.9628,
         "specificity": 0.9842,
         "specificity_ci": [
          0.966,
          0.9927
         ],
-        "specificity_high": 0.9895,
+        "specificity_high": 1.0,
         "sensitivity_mild": 0.9077,
         "sensitivity_mild_ci": [
          0.8129,
          0.957
         ],
         "n_mild": 65,
-        "sensitivity_referable": 0.9968,
+        "sensitivity_referable": 0.9936,
         "sensitivity_referable_ci": [
-         0.982,
-         0.9994
+         0.9769,
+         0.9982
         ],
         "n_referable": 311,
         "informative": true,
-        "auc": 0.999,
+        "auc": 0.9993,
         "auc_ci": [
-         0.998,
-         0.9997
+         0.9984,
+         0.9998
         ],
         "test_calibration": {
-         "brier": 0.0184,
-         "intercept": 0.6556,
-         "slope": 1.7315
+         "brier": 0.0181,
+         "intercept": 0.8142,
+         "slope": 1.8997
         }
        },
        "IDRiD": {
@@ -156,11 +156,11 @@
          0.7367,
          0.9086
         ],
-        "sensitivity_high": 0.7246,
-        "specificity": 0.9412,
+        "sensitivity_high": 0.7536,
+        "specificity": 0.9706,
         "specificity_ci": [
-         0.8091,
-         0.9837
+         0.8508,
+         0.9948
         ],
         "specificity_high": 1.0,
         "sensitivity_mild": 0.6,
@@ -176,108 +176,108 @@
         ],
         "n_referable": 64,
         "informative": true,
-        "auc": 0.922,
+        "auc": 0.9399,
         "auc_ci": [
-         0.8689,
-         0.9681
+         0.8847,
+         0.984
         ],
         "test_calibration": {
-         "brier": 0.133,
-         "intercept": 1.9716,
-         "slope": 0.9098
+         "brier": 0.1243,
+         "intercept": 1.9977,
+         "slope": 1.0795
         }
        },
        "Messidor-2": {
         "n_pos": 727,
         "n_neg": 1017,
-        "sensitivity": 0.6644,
+        "sensitivity": 0.707,
         "sensitivity_ci": [
-         0.6293,
-         0.6978
+         0.6729,
+         0.7389
         ],
-        "sensitivity_high": 0.5309,
-        "specificity": 0.9046,
+        "sensitivity_high": 0.5585,
+        "specificity": 0.8948,
         "specificity_ci": [
-         0.885,
-         0.9212
+         0.8744,
+         0.9122
         ],
         "specificity_high": 0.9813,
-        "sensitivity_mild": 0.2815,
+        "sensitivity_mild": 0.3481,
         "sensitivity_mild_ci": [
-         0.2312,
-         0.3379
+         0.2938,
+         0.4067
         ],
         "n_mild": 270,
-        "sensitivity_referable": 0.8906,
+        "sensitivity_referable": 0.919,
         "sensitivity_referable_ci": [
-         0.8586,
-         0.916
+         0.8904,
+         0.9407
         ],
         "n_referable": 457,
         "informative": true,
-        "auc": 0.8403,
+        "auc": 0.8582,
         "auc_ci": [
-         0.8192,
-         0.859
+         0.8401,
+         0.8745
         ],
         "test_calibration": {
-         "brier": 0.1679,
-         "intercept": 1.6433,
-         "slope": 0.7782
+         "brier": 0.1568,
+         "intercept": 1.4937,
+         "slope": 0.8235
         }
        },
        "ODIR-5K": {
         "n_pos": 321,
         "n_neg": 1034,
-        "sensitivity": 0.81,
+        "sensitivity": 0.8069,
         "sensitivity_ci": [
-         0.7635,
-         0.8491
+         0.7601,
+         0.8463
         ],
-        "sensitivity_high": 0.6355,
-        "specificity": 0.7988,
+        "sensitivity_high": 0.648,
+        "specificity": 0.795,
         "specificity_ci": [
-         0.7733,
-         0.8221
+         0.7693,
+         0.8185
         ],
-        "specificity_high": 0.9516,
+        "specificity_high": 0.9526,
         "informative": true,
-        "auc": 0.8892,
+        "auc": 0.8953,
         "auc_ci": [
-         0.868,
-         0.9113
+         0.8753,
+         0.9171
         ],
         "test_calibration": {
-         "brier": 0.0977,
-         "intercept": -0.0083,
-         "slope": 0.9187
+         "brier": 0.0946,
+         "intercept": -0.0273,
+         "slope": 0.961
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 689,
         "n_neg": 2421,
-        "sensitivity": 0.9448,
+        "sensitivity": 0.9434,
         "sensitivity_ci": [
-         0.9252,
-         0.9596
+         0.9236,
+         0.9583
         ],
-        "sensitivity_high": 0.8868,
-        "specificity": 0.9397,
+        "sensitivity_high": 0.8911,
+        "specificity": 0.9393,
         "specificity_ci": [
-         0.9295,
-         0.9485
+         0.9291,
+         0.9481
         ],
-        "specificity_high": 0.9732,
+        "specificity_high": 0.9773,
         "informative": true,
-        "auc": 0.9838,
+        "auc": 0.9833,
         "auc_ci": [
-         0.9791,
-         0.988
+         0.9787,
+         0.9877
         ],
         "test_calibration": {
-         "brier": 0.0349,
-         "intercept": -0.0266,
-         "slope": 1.1598
+         "brier": 0.0351,
+         "intercept": 0.0048,
+         "slope": 1.1611
         }
        },
        "RFMiD": {
@@ -288,51 +288,51 @@
          0.8984,
          0.9776
         ],
-        "sensitivity_high": 0.8468,
-        "specificity": 0.8779,
+        "sensitivity_high": 0.871,
+        "specificity": 0.8702,
         "specificity_ci": [
-         0.8468,
-         0.9034
+         0.8384,
+         0.8964
         ],
-        "specificity_high": 0.9554,
+        "specificity_high": 0.9496,
         "informative": true,
-        "auc": 0.9778,
+        "auc": 0.9784,
         "auc_ci": [
-         0.9674,
-         0.9873
+         0.9663,
+         0.9882
         ],
         "test_calibration": {
-         "brier": 0.0473,
-         "intercept": -0.4209,
-         "slope": 1.3383
+         "brier": 0.0474,
+         "intercept": -0.4661,
+         "slope": 1.3721
         }
        }
       },
       "sensitivity_ci": [
-       0.8254,
-       0.8552
+       0.838,
+       0.8669
       ],
       "specificity_ci": [
-       0.8952,
-       0.911
+       0.8918,
+       0.9078
       ],
       "test_calibration": {
-       "brier": 0.0768,
-       "intercept": 0.5742,
-       "slope": 0.9287
+       "brier": 0.0737,
+       "intercept": 0.528,
+       "slope": 0.9666
       },
       "bands": {
        "low": {
-        "n": 5247,
-        "n_pos": 367
+        "n": 5201,
+        "n_pos": 339
        },
        "possible": {
-        "n": 583,
-        "n_pos": 222
+        "n": 608,
+        "n_pos": 217
        },
        "likely": {
-        "n": 1878,
-        "n_pos": 1717
+        "n": 1899,
+        "n_pos": 1750
        }
       },
       "n_train_pos": 6431
@@ -343,14 +343,14 @@
      "name": "Glaucoma (suspect)",
      "description": "Signs of glaucomatous optic nerve damage, mainly enlarged cupping of the optic disc.",
      "experimental": true,
-     "experimental_reason": "more false alarms on EyePACS-AIROGS-light images (specificity 51 percent); misses more cases on RFMiD images (sensitivity 63 percent)",
+     "experimental_reason": "more false alarms on EyePACS-AIROGS-light images (specificity 54 percent); misses more cases on ODIR-5K images (sensitivity 77 percent); misses more cases on RFMiD images (sensitivity 65 percent)",
      "calibration": {
-      "a": 1.0161,
-      "b": 0.0882
+      "a": 0.9682,
+      "b": -0.108
      },
      "thresholds": {
-      "screen": 0.1803,
-      "high": 0.5157
+      "screen": 0.1815,
+      "high": 0.5196
      },
      "validation": {
       "n_pos": 729,
@@ -364,27 +364,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.1431,
-       "spec95": 0.5157,
-       "spec80": 0.1804,
+       "sens90": 0.1396,
+       "spec95": 0.5196,
+       "spec80": 0.1815,
        "screen_floor_applied": false,
        "specificity_floor_applied": true,
-       "sensitivity": 0.8642,
+       "sensitivity": 0.8615,
        "specificity": 0.7997,
-       "sensitivity_high": 0.572,
+       "sensitivity_high": 0.5665,
        "specificity_high": 0.9503
       }
      },
      "metrics": {
-      "auc": 0.9076,
+      "auc": 0.9074,
       "auc_ci": [
-       0.8997,
-       0.9159
+       0.8994,
+       0.9155
       ],
-      "sensitivity": 0.8525,
-      "specificity": 0.8008,
-      "sensitivity_high": 0.5312,
-      "specificity_high": 0.9495,
+      "sensitivity": 0.848,
+      "specificity": 0.8027,
+      "sensitivity_high": 0.5357,
+      "specificity_high": 0.952,
       "n_pos": 1105,
       "n_neg": 4770,
       "test_sets": [
@@ -398,137 +398,137 @@
        "EyePACS-AIROGS-light": {
         "n_pos": 385,
         "n_neg": 385,
-        "sensitivity": 0.9429,
+        "sensitivity": 0.9377,
         "sensitivity_ci": [
-         0.915,
-         0.962
+         0.9089,
+         0.9578
         ],
-        "sensitivity_high": 0.7558,
-        "specificity": 0.5091,
+        "sensitivity_high": 0.7506,
+        "specificity": 0.5429,
         "specificity_ci": [
-         0.4593,
-         0.5587
+         0.4929,
+         0.592
         ],
-        "specificity_high": 0.8208,
+        "specificity_high": 0.8312,
         "informative": true,
-        "auc": 0.8687,
+        "auc": 0.8752,
         "auc_ci": [
-         0.8453,
-         0.8917
+         0.8529,
+         0.8971
         ],
         "test_calibration": {
-         "brier": 0.1472,
-         "intercept": 0.1037,
-         "slope": 0.8671
+         "brier": 0.1433,
+         "intercept": 0.1713,
+         "slope": 0.9085
         }
        },
        "ODIR-5K": {
         "n_pos": 53,
         "n_neg": 1302,
-        "sensitivity": 0.8113,
+        "sensitivity": 0.7736,
         "sensitivity_ci": [
-         0.6864,
-         0.8941
+         0.6447,
+         0.8655
         ],
-        "sensitivity_high": 0.4528,
-        "specificity": 0.8786,
+        "sensitivity_high": 0.434,
+        "specificity": 0.8909,
         "specificity_ci": [
-         0.8598,
-         0.8953
+         0.8728,
+         0.9067
         ],
-        "specificity_high": 0.9777,
+        "specificity_high": 0.9793,
         "informative": true,
-        "auc": 0.9278,
+        "auc": 0.923,
         "auc_ci": [
-         0.8951,
-         0.9552
+         0.8872,
+         0.9522
         ],
         "test_calibration": {
-         "brier": 0.0366,
-         "intercept": -1.4574,
-         "slope": 1.037
+         "brier": 0.0362,
+         "intercept": -1.4048,
+         "slope": 1.025
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 576,
         "n_neg": 2534,
-        "sensitivity": 0.8316,
+        "sensitivity": 0.8264,
         "sensitivity_ci": [
-         0.7989,
-         0.8599
+         0.7933,
+         0.8551
         ],
-        "sensitivity_high": 0.4271,
-        "specificity": 0.7976,
+        "sensitivity_high": 0.4392,
+        "specificity": 0.7904,
         "specificity_ci": [
-         0.7815,
-         0.8127
+         0.7742,
+         0.8059
         ],
-        "specificity_high": 0.9463,
+        "specificity_high": 0.9491,
         "informative": true,
-        "auc": 0.8947,
+        "auc": 0.8913,
         "auc_ci": [
-         0.8814,
-         0.9065
+         0.8779,
+         0.9035
         ],
         "test_calibration": {
-         "brier": 0.1009,
-         "intercept": 0.0397,
-         "slope": 0.9342
+         "brier": 0.1019,
+         "intercept": 0.0112,
+         "slope": 0.916
         }
        },
        "RFMiD": {
         "n_pos": 91,
         "n_neg": 549,
-        "sensitivity": 0.6264,
+        "sensitivity": 0.6484,
         "sensitivity_ci": [
-         0.5238,
-         0.7188
+         0.5461,
+         0.7386
         ],
-        "sensitivity_high": 0.2857,
-        "specificity": 0.8361,
+        "sensitivity_high": 0.2967,
+        "specificity": 0.8324,
         "specificity_ci": [
-         0.8028,
-         0.8647
+         0.7989,
+         0.8613
         ],
-        "specificity_high": 0.9872,
+        "specificity_high": 0.9854,
         "informative": true,
-        "auc": 0.8177,
+        "auc": 0.8246,
         "auc_ci": [
-         0.763,
-         0.8647
+         0.7707,
+         0.8711
         ],
         "test_calibration": {
-         "brier": 0.0905,
-         "intercept": 0.1316,
-         "slope": 0.8957
+         "brier": 0.0898,
+         "intercept": 0.0612,
+         "slope": 0.9321
         }
        }
       },
       "sensitivity_ci": [
-       0.8304,
-       0.8722
+       0.8256,
+       0.8679
       ],
       "specificity_ci": [
-       0.7893,
-       0.8119
+       0.7912,
+       0.8138
       ],
       "test_calibration": {
-       "brier": 0.091,
-       "intercept": -0.1087,
-       "slope": 0.9713
+       "brier": 0.0909,
+       "intercept": -0.1094,
+       "slope": 0.9794
       },
       "bands": {
        "low": {
-        "n": 3983,
-        "n_pos": 163
+        "n": 3997,
+        "n_pos": 168
        },
        "possible": {
-        "n": 1064,
-        "n_pos": 355
+        "n": 1057,
+        "n_pos": 345
        },
        "likely": {
-        "n": 828,
-        "n_pos": 587
+        "n": 821,
+        "n_pos": 592
        }
       },
       "n_train_pos": 6111
@@ -541,11 +541,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 0.8087,
-      "b": -1.0519
+      "a": 0.7884,
+      "b": -1.0167
      },
      "thresholds": {
-      "screen": 0.0445,
+      "screen": 0.0438,
       "high": 0.5
      },
      "validation": {
@@ -558,25 +558,25 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.0445,
-       "spec95": 0.1427,
-       "spec80": 0.0308,
+       "sens90": 0.0438,
+       "spec95": 0.1444,
+       "spec80": 0.0306,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9077,
-       "specificity": 0.8605,
+       "specificity": 0.8548,
        "sensitivity_high": 0.3231,
-       "specificity_high": 0.9902
+       "specificity_high": 0.9893
       }
      },
      "metrics": {
-      "auc": 0.9326,
+      "auc": 0.9316,
       "auc_ci": [
-       0.897,
-       0.9594
+       0.8965,
+       0.9593
       ],
       "sensitivity": 0.8519,
-      "specificity": 0.8788,
+      "specificity": 0.8689,
       "sensitivity_high": 0.321,
       "specificity_high": 0.9953,
       "n_pos": 81,
@@ -598,31 +598,31 @@
          0.9438
         ],
         "sensitivity_high": 0.32,
-        "specificity": 0.8766,
+        "specificity": 0.8621,
         "specificity_ci": [
-         0.8577,
-         0.8934
+         0.8423,
+         0.8797
         ],
-        "specificity_high": 0.9985,
+        "specificity_high": 0.9969,
         "informative": true,
-        "auc": 0.9508,
+        "auc": 0.9519,
         "auc_ci": [
-         0.9207,
-         0.9759
+         0.9239,
+         0.9769
         ],
         "test_calibration": {
-         "brier": 0.0217,
-         "intercept": -0.0532,
-         "slope": 1.5009
+         "brier": 0.0218,
+         "intercept": -0.1521,
+         "slope": 1.4956
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 0,
         "n_neg": 536,
-        "specificity": 0.9683,
+        "specificity": 0.9608,
         "specificity_ci": [
-         0.9498,
-         0.9801
+         0.9408,
+         0.9742
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -641,17 +641,17 @@
          0.8555,
          0.9065
         ],
-        "specificity_high": 0.9885,
+        "specificity_high": 0.9918,
         "informative": true,
-        "auc": 0.9073,
+        "auc": 0.911,
         "auc_ci": [
-         0.8434,
-         0.962
+         0.8527,
+         0.9629
         ],
         "test_calibration": {
-         "brier": 0.0336,
-         "intercept": 0.0119,
-         "slope": 0.9006
+         "brier": 0.0332,
+         "intercept": 0.1183,
+         "slope": 0.922
         }
        }
       },
@@ -660,21 +660,21 @@
        0.9132
       ],
       "specificity_ci": [
-       0.8634,
-       0.8927
+       0.853,
+       0.8832
       ],
       "test_calibration": {
        "brier": 0.0255,
-       "intercept": -0.0318,
-       "slope": 1.2073
+       "intercept": -0.066,
+       "slope": 1.2255
       },
       "bands": {
        "low": {
-        "n": 1694,
+        "n": 1675,
         "n_pos": 12
        },
        "possible": {
-        "n": 266,
+        "n": 285,
         "n_pos": 43
        },
        "likely": {
@@ -692,11 +692,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 1.0724,
-      "b": 0.3986
+      "a": 1.0299,
+      "b": 0.5155
      },
      "thresholds": {
-      "screen": 0.0753,
+      "screen": 0.0487,
       "high": 0.5
      },
      "validation": {
@@ -709,26 +709,26 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.0754,
-       "spec95": 0.2081,
-       "spec80": 0.0403,
+       "sens90": 0.0488,
+       "spec95": 0.2228,
+       "spec80": 0.0469,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9015,
-       "specificity": 0.8767,
-       "sensitivity_high": 0.6288,
+       "specificity": 0.8108,
+       "sensitivity_high": 0.5909,
        "specificity_high": 0.9844
       }
      },
      "metrics": {
-      "auc": 0.9613,
+      "auc": 0.9604,
       "auc_ci": [
-       0.9461,
-       0.9735
+       0.9444,
+       0.9727
       ],
-      "sensitivity": 0.9185,
-      "specificity": 0.8647,
-      "sensitivity_high": 0.7446,
+      "sensitivity": 0.9565,
+      "specificity": 0.8012,
+      "sensitivity_high": 0.7283,
       "specificity_high": 0.9691,
       "n_pos": 184,
       "n_neg": 1811,
@@ -743,37 +743,37 @@
        "ODIR-5K": {
         "n_pos": 80,
         "n_neg": 1275,
-        "sensitivity": 0.8875,
+        "sensitivity": 0.925,
         "sensitivity_ci": [
-         0.7998,
-         0.9397
+         0.8459,
+         0.9652
         ],
         "sensitivity_high": 0.725,
-        "specificity": 0.8957,
+        "specificity": 0.8494,
         "specificity_ci": [
-         0.8777,
-         0.9113
+         0.8287,
+         0.868
         ],
-        "specificity_high": 0.9725,
+        "specificity_high": 0.971,
         "informative": true,
-        "auc": 0.9594,
+        "auc": 0.9572,
         "auc_ci": [
-         0.9326,
+         0.9286,
          0.9789
         ],
         "test_calibration": {
-         "brier": 0.0306,
-         "intercept": -1.1459,
-         "slope": 0.8102
+         "brier": 0.0312,
+         "intercept": -1.2345,
+         "slope": 0.8107
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 0,
         "n_neg": 536,
-        "specificity": 0.9907,
+        "specificity": 0.9757,
         "specificity_ci": [
-         0.9784,
-         0.996
+         0.9589,
+         0.9858
         ],
         "specificity_high": 0.9963,
         "informative": false
@@ -781,56 +781,56 @@
        "RFMiD": {
         "n_pos": 104,
         "n_neg": 536,
-        "sensitivity": 0.9423,
+        "sensitivity": 0.9808,
         "sensitivity_ci": [
-         0.8798,
-         0.9733
+         0.9326,
+         0.9947
         ],
-        "sensitivity_high": 0.7596,
-        "specificity": 0.791,
+        "sensitivity_high": 0.7308,
+        "specificity": 0.6866,
         "specificity_ci": [
-         0.7546,
-         0.8233
+         0.6461,
+         0.7244
         ],
-        "specificity_high": 0.9608,
+        "specificity_high": 0.9646,
         "informative": true,
-        "auc": 0.955,
+        "auc": 0.9553,
         "auc_ci": [
-         0.9332,
-         0.9719
+         0.9364,
+         0.9725
         ],
         "test_calibration": {
-         "brier": 0.0547,
-         "intercept": -0.4156,
-         "slope": 0.9326
+         "brier": 0.0561,
+         "intercept": -0.2817,
+         "slope": 0.9645
         }
        }
       },
       "sensitivity_ci": [
-       0.8699,
-       0.95
+       0.9166,
+       0.9778
       ],
       "specificity_ci": [
-       0.8482,
-       0.8797
+       0.7822,
+       0.8189
       ],
       "test_calibration": {
-       "brier": 0.0383,
-       "intercept": -0.7649,
-       "slope": 0.8597
+       "brier": 0.0392,
+       "intercept": -0.7349,
+       "slope": 0.8623
       },
       "bands": {
        "low": {
-        "n": 1581,
-        "n_pos": 15
+        "n": 1459,
+        "n_pos": 8
        },
        "possible": {
-        "n": 221,
-        "n_pos": 32
+        "n": 346,
+        "n_pos": 42
        },
        "likely": {
-        "n": 193,
-        "n_pos": 137
+        "n": 190,
+        "n_pos": 134
        }
       },
       "n_train_pos": 481
@@ -843,11 +843,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 0.9563,
-      "b": -0.2594
+      "a": 0.941,
+      "b": -0.238
      },
      "thresholds": {
-      "screen": 0.0851,
+      "screen": 0.0904,
       "high": 0.5
      },
      "validation": {
@@ -861,27 +861,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.0852,
-       "spec95": 0.2066,
-       "spec80": 0.0444,
+       "sens90": 0.0905,
+       "spec95": 0.204,
+       "spec80": 0.0436,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9016,
-       "specificity": 0.8867,
-       "sensitivity_high": 0.582,
+       "specificity": 0.8927,
+       "sensitivity_high": 0.5861,
        "specificity_high": 0.9828
       }
      },
      "metrics": {
-      "auc": 0.9609,
+      "auc": 0.9602,
       "auc_ci": [
-       0.9538,
-       0.9671
+       0.9527,
+       0.9665
       ],
-      "sensitivity": 0.9168,
-      "specificity": 0.8851,
-      "sensitivity_high": 0.5388,
-      "specificity_high": 0.9823,
+      "sensitivity": 0.9112,
+      "specificity": 0.8936,
+      "sensitivity_high": 0.5236,
+      "specificity_high": 0.9814,
       "n_pos": 529,
       "n_neg": 4576,
       "test_sets": [
@@ -899,50 +899,50 @@
          0.9229,
          1.0
         ],
-        "sensitivity_high": 0.8043,
-        "specificity": 0.9595,
+        "sensitivity_high": 0.7174,
+        "specificity": 0.9641,
         "specificity_ci": [
-         0.9474,
-         0.9689
+         0.9526,
+         0.9729
         ],
-        "specificity_high": 0.9947,
+        "specificity_high": 0.9931,
         "informative": true,
-        "auc": 0.9974,
+        "auc": 0.9969,
         "auc_ci": [
-         0.9952,
-         0.9988
+         0.9943,
+         0.9985
         ],
         "test_calibration": {
-         "brier": 0.0084,
-         "intercept": -0.4382,
-         "slope": 2.1745
+         "brier": 0.0089,
+         "intercept": -0.4309,
+         "slope": 1.9888
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 451,
         "n_neg": 2659,
-        "sensitivity": 0.9047,
+        "sensitivity": 0.898,
         "sensitivity_ci": [
-         0.874,
-         0.9284
+         0.8666,
+         0.9227
         ],
-        "sensitivity_high": 0.5055,
-        "specificity": 0.8375,
+        "sensitivity_high": 0.5011,
+        "specificity": 0.8518,
         "specificity_ci": [
-         0.823,
-         0.8511
+         0.8378,
+         0.8648
         ],
-        "specificity_high": 0.9729,
+        "specificity_high": 0.9725,
         "informative": true,
-        "auc": 0.9404,
+        "auc": 0.9401,
         "auc_ci": [
-         0.9301,
-         0.9508
+         0.9295,
+         0.9501
         ],
         "test_calibration": {
-         "brier": 0.0676,
-         "intercept": 0.2557,
-         "slope": 0.9034
+         "brier": 0.0682,
+         "intercept": 0.2942,
+         "slope": 0.8896
         }
        },
        "RFMiD": {
@@ -953,51 +953,51 @@
          0.8426,
          0.9945
         ],
-        "sensitivity_high": 0.625,
-        "specificity": 0.9326,
+        "sensitivity_high": 0.5625,
+        "specificity": 0.9243,
         "specificity_ci": [
-         0.9098,
-         0.9499
+         0.9006,
+         0.9428
         ],
-        "specificity_high": 0.9967,
+        "specificity_high": 0.9951,
         "informative": true,
-        "auc": 0.9852,
+        "auc": 0.9849,
         "auc_ci": [
-         0.9698,
-         0.9951
+         0.9723,
+         0.9935
         ],
         "test_calibration": {
-         "brier": 0.0177,
-         "intercept": -0.1669,
-         "slope": 1.6874
+         "brier": 0.0193,
+         "intercept": -0.2028,
+         "slope": 1.5999
         }
        }
       },
       "sensitivity_ci": [
-       0.8902,
-       0.9375
+       0.8838,
+       0.9325
       ],
       "specificity_ci": [
-       0.8755,
-       0.894
+       0.8843,
+       0.9022
       ],
       "test_calibration": {
-       "brier": 0.0456,
-       "intercept": 0.1411,
-       "slope": 1.0202
+       "brier": 0.0463,
+       "intercept": 0.1673,
+       "slope": 1.002
       },
       "bands": {
        "low": {
-        "n": 4094,
-        "n_pos": 44
+        "n": 4136,
+        "n_pos": 47
        },
        "possible": {
-        "n": 645,
-        "n_pos": 200
+        "n": 607,
+        "n_pos": 205
        },
        "likely": {
-        "n": 366,
-        "n_pos": 285
+        "n": 362,
+        "n_pos": 277
        }
       },
       "n_train_pos": 1372
@@ -1014,7 +1014,7 @@
       "b": 0.0
      },
      "thresholds": {
-      "screen": 0.0495,
+      "screen": 0.0525,
       "high": 0.5
      },
      "validation": {
@@ -1027,27 +1027,27 @@
       ],
       "calibration_sources": "all",
       "operating_points": {
-       "sens90": 0.0084,
-       "spec95": 0.1433,
-       "spec80": 0.0495,
+       "sens90": 0.0164,
+       "spec95": 0.1622,
+       "spec80": 0.0526,
        "screen_floor_applied": false,
        "specificity_floor_applied": true,
        "sensitivity": 0.6667,
-       "specificity": 0.7998,
+       "specificity": 0.7974,
        "sensitivity_high": 0.0,
        "specificity_high": 0.9929
       }
      },
      "metrics": {
-      "auc": 0.7951,
+      "auc": 0.8071,
       "auc_ci": [
-       0.7029,
-       0.8798
+       0.7233,
+       0.8873
       ],
       "sensitivity": 0.6364,
-      "specificity": 0.7779,
+      "specificity": 0.7817,
       "sensitivity_high": 0.0455,
-      "specificity_high": 0.994,
+      "specificity_high": 0.9947,
       "n_pos": 22,
       "n_neg": 1333,
       "test_sets": [
@@ -1066,31 +1066,31 @@
          0.8027
         ],
         "sensitivity_high": 0.0455,
-        "specificity": 0.7779,
+        "specificity": 0.7817,
         "specificity_ci": [
-         0.7549,
-         0.7994
+         0.7587,
+         0.803
         ],
-        "specificity_high": 0.994,
+        "specificity_high": 0.9947,
         "informative": true,
-        "auc": 0.7951,
+        "auc": 0.8071,
         "auc_ci": [
-         0.703,
-         0.8763
+         0.7217,
+         0.8836
         ],
         "test_calibration": {
-         "brier": 0.0188,
-         "intercept": -1.1867,
-         "slope": 0.8515
+         "brier": 0.0192,
+         "intercept": -1.2545,
+         "slope": 0.8722
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 0,
         "n_neg": 536,
-        "specificity": 0.9422,
+        "specificity": 0.944,
         "specificity_ci": [
-         0.9191,
-         0.959
+         0.9212,
+         0.9605
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1101,25 +1101,25 @@
        0.8027
       ],
       "specificity_ci": [
-       0.7549,
-       0.7994
+       0.7587,
+       0.803
       ],
       "test_calibration": {
-       "brier": 0.0188,
-       "intercept": -1.1867,
-       "slope": 0.8515
+       "brier": 0.0192,
+       "intercept": -1.2545,
+       "slope": 0.8722
       },
       "bands": {
        "low": {
-        "n": 1045,
+        "n": 1050,
         "n_pos": 8
        },
        "possible": {
-        "n": 301,
+        "n": 297,
         "n_pos": 13
        },
        "likely": {
-        "n": 9,
+        "n": 8,
         "n_pos": 1
        }
       },
@@ -1133,11 +1133,11 @@
      "experimental": true,
      "experimental_reason": "only 101 positive training images; trained on a single data source",
      "calibration": {
-      "a": 0.8316,
-      "b": -1.368
+      "a": 0.7962,
+      "b": -1.448
      },
      "thresholds": {
-      "screen": 0.0268,
+      "screen": 0.0235,
       "high": 0.5
      },
      "validation": {
@@ -1149,27 +1149,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.0269,
-       "spec95": 0.1025,
-       "spec80": 0.0199,
+       "sens90": 0.0235,
+       "spec95": 0.0943,
+       "spec80": 0.0201,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9032,
-       "specificity": 0.8456,
+       "specificity": 0.8227,
        "sensitivity_high": 0.5806,
        "specificity_high": 0.9934
       }
      },
      "metrics": {
-      "auc": 0.9473,
+      "auc": 0.947,
       "auc_ci": [
-       0.8679,
-       0.9886
+       0.8684,
+       0.9889
       ],
       "sensitivity": 0.9375,
-      "specificity": 0.8421,
+      "specificity": 0.8076,
       "sensitivity_high": 0.6875,
-      "specificity_high": 0.9885,
+      "specificity_high": 0.9901,
       "n_pos": 32,
       "n_neg": 608,
       "test_sets": [
@@ -1183,10 +1183,10 @@
        "ODIR-5K": {
         "n_pos": 0,
         "n_neg": 623,
-        "specificity": 0.9968,
+        "specificity": 0.9904,
         "specificity_ci": [
-         0.9884,
-         0.9991
+         0.9791,
+         0.9956
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1194,10 +1194,10 @@
        "Fundus multi-source (INFINITY)": {
         "n_pos": 0,
         "n_neg": 536,
-        "specificity": 0.9963,
+        "specificity": 0.9944,
         "specificity_ci": [
-         0.9865,
-         0.999
+         0.9837,
+         0.9981
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1211,22 +1211,22 @@
          0.9827
         ],
         "sensitivity_high": 0.6875,
-        "specificity": 0.8421,
+        "specificity": 0.8076,
         "specificity_ci": [
-         0.811,
-         0.8689
+         0.7743,
+         0.8369
         ],
-        "specificity_high": 0.9885,
+        "specificity_high": 0.9901,
         "informative": true,
-        "auc": 0.9473,
+        "auc": 0.947,
         "auc_ci": [
-         0.868,
-         0.9885
+         0.8684,
+         0.9887
         ],
         "test_calibration": {
-         "brier": 0.0211,
-         "intercept": -0.3631,
-         "slope": 0.916
+         "brier": 0.0206,
+         "intercept": -0.2552,
+         "slope": 0.966
         }
        }
       },
@@ -1235,25 +1235,25 @@
        0.9827
       ],
       "specificity_ci": [
-       0.811,
-       0.8689
+       0.7743,
+       0.8369
       ],
       "test_calibration": {
-       "brier": 0.0211,
-       "intercept": -0.3631,
-       "slope": 0.916
+       "brier": 0.0206,
+       "intercept": -0.2552,
+       "slope": 0.966
       },
       "bands": {
        "low": {
-        "n": 514,
+        "n": 493,
         "n_pos": 2
        },
        "possible": {
-        "n": 97,
+        "n": 119,
         "n_pos": 8
        },
        "likely": {
-        "n": 29,
+        "n": 28,
         "n_pos": 22
        }
       },
@@ -1267,8 +1267,8 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 1.0451,
-      "b": -0.2513
+      "a": 0.9903,
+      "b": -0.6352
      },
      "thresholds": {
       "screen": 0.05,
@@ -1284,27 +1284,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.1091,
-       "spec95": 0.0396,
-       "spec80": 0.0052,
+       "sens90": 0.1165,
+       "spec95": 0.0401,
+       "spec80": 0.0053,
        "screen_floor_applied": true,
        "specificity_floor_applied": false,
-       "sensitivity": 0.931,
-       "specificity": 0.9555,
-       "sensitivity_high": 0.7471,
-       "specificity_high": 0.9957
+       "sensitivity": 0.9425,
+       "specificity": 0.9593,
+       "sensitivity_high": 0.7356,
+       "specificity_high": 0.9946
       }
      },
      "metrics": {
-      "auc": 0.9926,
+      "auc": 0.9929,
       "auc_ci": [
-       0.9858,
+       0.9865,
        0.9974
       ],
-      "sensitivity": 0.9706,
-      "specificity": 0.9623,
-      "sensitivity_high": 0.8588,
-      "specificity_high": 0.9944,
+      "sensitivity": 0.9765,
+      "specificity": 0.9656,
+      "sensitivity_high": 0.8353,
+      "specificity_high": 0.9947,
       "n_pos": 170,
       "n_neg": 3580,
       "test_sets": [
@@ -1318,10 +1318,10 @@
        "ODIR-5K": {
         "n_pos": 0,
         "n_neg": 623,
-        "specificity": 0.9872,
+        "specificity": 0.9904,
         "specificity_ci": [
-         0.9749,
-         0.9935
+         0.9791,
+         0.9956
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1334,32 +1334,32 @@
          0.9639,
          0.9988
         ],
-        "sensitivity_high": 0.8758,
-        "specificity": 0.9604,
+        "sensitivity_high": 0.8497,
+        "specificity": 0.9645,
         "specificity_ci": [
-         0.9528,
-         0.9669
+         0.9572,
+         0.9706
         ],
         "specificity_high": 0.9939,
         "informative": true,
         "auc": 0.9971,
         "auc_ci": [
          0.9953,
-         0.9984
+         0.9985
         ],
         "test_calibration": {
-         "brier": 0.0089,
-         "intercept": -0.2139,
-         "slope": 1.1974
+         "brier": 0.0087,
+         "intercept": -0.1509,
+         "slope": 1.2067
         }
        },
        "RFMiD": {
         "n_pos": 17,
         "n_neg": 623,
-        "sensitivity": 0.7647,
+        "sensitivity": 0.8235,
         "sensitivity_ci": [
-         0.5274,
-         0.9045
+         0.5897,
+         0.9381
         ],
         "sensitivity_high": 0.7059,
         "specificity": 0.9711,
@@ -1367,45 +1367,45 @@
          0.9548,
          0.9816
         ],
-        "specificity_high": 0.9968,
+        "specificity_high": 0.9984,
         "informative": true,
-        "auc": 0.9484,
+        "auc": 0.9495,
         "auc_ci": [
-         0.8755,
-         0.9959
+         0.8764,
+         0.997
         ],
         "test_calibration": {
-         "brier": 0.0093,
-         "intercept": -0.0159,
-         "slope": 0.7075
+         "brier": 0.0096,
+         "intercept": -0.1299,
+         "slope": 0.7187
         }
        }
       },
       "sensitivity_ci": [
-       0.933,
-       0.9874
+       0.9411,
+       0.9908
       ],
       "specificity_ci": [
-       0.9555,
-       0.9681
+       0.9592,
+       0.9711
       ],
       "test_calibration": {
-       "brier": 0.009,
-       "intercept": -0.1904,
-       "slope": 1.0623
+       "brier": 0.0089,
+       "intercept": -0.1482,
+       "slope": 1.0786
       },
       "bands": {
        "low": {
-        "n": 3450,
-        "n_pos": 5
+        "n": 3461,
+        "n_pos": 4
        },
        "possible": {
-        "n": 134,
-        "n_pos": 19
+        "n": 128,
+        "n_pos": 24
        },
        "likely": {
-        "n": 166,
-        "n_pos": 146
+        "n": 161,
+        "n_pos": 142
        }
       },
       "n_train_pos": 434
@@ -1418,8 +1418,8 @@
      "experimental": true,
      "experimental_reason": "trained on a single data source",
      "calibration": {
-      "a": 3.7635,
-      "b": 0.8307
+      "a": 2.6489,
+      "b": -0.5722
      },
      "thresholds": {
       "screen": 0.05,
@@ -1434,27 +1434,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.9996,
-       "spec95": 0.0,
+       "sens90": 0.9001,
+       "spec95": 0.0001,
        "spec80": 0.0,
        "screen_floor_applied": true,
        "specificity_floor_applied": false,
        "sensitivity": 1.0,
-       "specificity": 0.9968,
-       "sensitivity_high": 0.9464,
+       "specificity": 0.9951,
+       "sensitivity_high": 0.9107,
        "specificity_high": 1.0
       }
      },
      "metrics": {
       "auc": 0.9989,
       "auc_ci": [
-       0.9974,
-       0.9997
+       0.9976,
+       0.9998
       ],
-      "sensitivity": 0.9667,
+      "sensitivity": 0.9733,
       "specificity": 0.9943,
-      "sensitivity_high": 0.9133,
-      "specificity_high": 0.9983,
+      "sensitivity_high": 0.88,
+      "specificity_high": 0.9993,
       "n_pos": 150,
       "n_neg": 2960,
       "test_sets": [
@@ -1468,10 +1468,10 @@
        "ODIR-5K": {
         "n_pos": 0,
         "n_neg": 623,
-        "specificity": 0.9968,
+        "specificity": 0.9984,
         "specificity_ci": [
-         0.9884,
-         0.9991
+         0.991,
+         0.9997
         ],
         "specificity_high": 0.9984,
         "informative": false
@@ -1479,67 +1479,67 @@
        "Fundus multi-source (INFINITY)": {
         "n_pos": 150,
         "n_neg": 2960,
-        "sensitivity": 0.9667,
+        "sensitivity": 0.9733,
         "sensitivity_ci": [
-         0.9243,
-         0.9857
+         0.9334,
+         0.9896
         ],
-        "sensitivity_high": 0.9133,
+        "sensitivity_high": 0.88,
         "specificity": 0.9943,
         "specificity_ci": [
          0.9908,
          0.9964
         ],
-        "specificity_high": 0.9983,
+        "specificity_high": 0.9993,
         "informative": true,
         "auc": 0.9989,
         "auc_ci": [
-         0.9974,
-         0.9997
+         0.9976,
+         0.9998
         ],
         "test_calibration": {
-         "brier": 0.0048,
-         "intercept": 0.3303,
-         "slope": 0.4946
+         "brier": 0.0047,
+         "intercept": 1.0955,
+         "slope": 0.6053
         }
        },
        "RFMiD": {
         "n_pos": 0,
         "n_neg": 640,
-        "specificity": 1.0,
+        "specificity": 0.9984,
         "specificity_ci": [
-         0.994,
-         1.0
+         0.9912,
+         0.9997
         ],
         "specificity_high": 1.0,
         "informative": false
        }
       },
       "sensitivity_ci": [
-       0.9243,
-       0.9857
+       0.9334,
+       0.9896
       ],
       "specificity_ci": [
        0.9908,
        0.9964
       ],
       "test_calibration": {
-       "brier": 0.0048,
-       "intercept": 0.3303,
-       "slope": 0.4946
+       "brier": 0.0047,
+       "intercept": 1.0955,
+       "slope": 0.6053
       },
       "bands": {
        "low": {
-        "n": 2948,
-        "n_pos": 5
+        "n": 2947,
+        "n_pos": 4
        },
        "possible": {
-        "n": 20,
-        "n_pos": 8
+        "n": 29,
+        "n_pos": 14
        },
        "likely": {
-        "n": 142,
-        "n_pos": 137
+        "n": 134,
+        "n_pos": 132
        }
       },
       "n_train_pos": 401
@@ -1552,8 +1552,8 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 1.1676,
-      "b": -0.8643
+      "a": 1.1874,
+      "b": -0.7407
      },
      "thresholds": {
       "screen": 0.05,
@@ -1569,27 +1569,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.3768,
-       "spec95": 0.0092,
-       "spec80": 0.0012,
+       "sens90": 0.4122,
+       "spec95": 0.0093,
+       "spec80": 0.0011,
        "screen_floor_applied": true,
        "specificity_floor_applied": false,
        "sensitivity": 0.9877,
-       "specificity": 0.9816,
-       "sensitivity_high": 0.8519,
-       "specificity_high": 0.9951
+       "specificity": 0.9811,
+       "sensitivity_high": 0.8642,
+       "specificity_high": 0.9957
       }
      },
      "metrics": {
-      "auc": 0.9978,
+      "auc": 0.9976,
       "auc_ci": [
-       0.9968,
-       0.9987
+       0.9965,
+       0.9985
       ],
-      "sensitivity": 0.9882,
-      "specificity": 0.9813,
-      "sensitivity_high": 0.8757,
-      "specificity_high": 0.9941,
+      "sensitivity": 0.9822,
+      "specificity": 0.9805,
+      "sensitivity_high": 0.8639,
+      "specificity_high": 0.9944,
       "n_pos": 169,
       "n_neg": 3581,
       "test_sets": [
@@ -1614,28 +1614,28 @@
        "Fundus multi-source (INFINITY)": {
         "n_pos": 167,
         "n_neg": 2943,
-        "sensitivity": 0.988,
+        "sensitivity": 0.982,
         "sensitivity_ci": [
-         0.9574,
-         0.9967
+         0.9485,
+         0.9939
         ],
-        "sensitivity_high": 0.8743,
-        "specificity": 0.9796,
+        "sensitivity_high": 0.8623,
+        "specificity": 0.9793,
         "specificity_ci": [
-         0.9738,
-         0.9841
+         0.9735,
+         0.9838
         ],
-        "specificity_high": 0.9935,
+        "specificity_high": 0.9939,
         "informative": true,
-        "auc": 0.9976,
+        "auc": 0.9974,
         "auc_ci": [
-         0.9963,
-         0.9985
+         0.996,
+         0.9984
         ],
         "test_calibration": {
-         "brier": 0.009,
-         "intercept": 0.0089,
-         "slope": 0.9328
+         "brier": 0.0096,
+         "intercept": -0.0213,
+         "slope": 0.8941
         }
        },
        "RFMiD": {
@@ -1647,40 +1647,40 @@
          1.0
         ],
         "sensitivity_high": 1.0,
-        "specificity": 0.989,
+        "specificity": 0.9859,
         "specificity_ci": [
-         0.9775,
-         0.9947
+         0.9734,
+         0.9926
         ],
         "specificity_high": 0.9969,
         "informative": true
        }
       },
       "sensitivity_ci": [
-       0.9579,
-       0.9967
+       0.9491,
+       0.9939
       ],
       "specificity_ci": [
-       0.9763,
-       0.9852
+       0.9754,
+       0.9845
       ],
       "test_calibration": {
-       "brier": 0.008,
-       "intercept": -0.1261,
-       "slope": 0.9283
+       "brier": 0.0084,
+       "intercept": -0.1495,
+       "slope": 0.894
       },
       "bands": {
        "low": {
-        "n": 3516,
-        "n_pos": 2
+        "n": 3514,
+        "n_pos": 3
        },
        "possible": {
-        "n": 65,
-        "n_pos": 19
+        "n": 70,
+        "n_pos": 20
        },
        "likely": {
-        "n": 169,
-        "n_pos": 148
+        "n": 166,
+        "n_pos": 146
        }
       },
       "n_train_pos": 426
@@ -1693,11 +1693,11 @@
      "experimental": true,
      "experimental_reason": "only 37 positive training images; trained on a single data source; only 13 positive test images",
      "calibration": {
-      "a": 0.8403,
-      "b": -1.6676
+      "a": 0.7428,
+      "b": -1.8779
      },
      "thresholds": {
-      "screen": 0.0401,
+      "screen": 0.0359,
       "high": 0.5
      },
      "validation": {
@@ -1709,25 +1709,25 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.0401,
-       "spec95": 0.0707,
-       "spec80": 0.0127,
+       "sens90": 0.0359,
+       "spec95": 0.0703,
+       "spec80": 0.0136,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9091,
-       "specificity": 0.903,
+       "specificity": 0.8983,
        "sensitivity_high": 0.0,
        "specificity_high": 1.0
       }
      },
      "metrics": {
-      "auc": 0.9562,
+      "auc": 0.9528,
       "auc_ci": [
-       0.9255,
-       0.982
+       0.9195,
+       0.9799
       ],
-      "sensitivity": 0.6923,
-      "specificity": 0.9569,
+      "sensitivity": 0.7692,
+      "specificity": 0.9426,
       "sensitivity_high": 0.0,
       "specificity_high": 1.0,
       "n_pos": 13,
@@ -1743,10 +1743,10 @@
        "ODIR-5K": {
         "n_pos": 0,
         "n_neg": 623,
-        "specificity": 0.9936,
+        "specificity": 0.9952,
         "specificity_ci": [
-         0.9836,
-         0.9975
+         0.9859,
+         0.9984
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1754,10 +1754,10 @@
        "Fundus multi-source (INFINITY)": {
         "n_pos": 0,
         "n_neg": 3110,
-        "specificity": 0.9994,
+        "specificity": 0.999,
         "specificity_ci": [
-         0.9977,
-         0.9998
+         0.9972,
+         0.9997
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1765,52 +1765,52 @@
        "RFMiD": {
         "n_pos": 13,
         "n_neg": 627,
-        "sensitivity": 0.6923,
+        "sensitivity": 0.7692,
         "sensitivity_ci": [
-         0.4237,
-         0.8732
+         0.4974,
+         0.9182
         ],
         "sensitivity_high": 0.0,
-        "specificity": 0.9569,
+        "specificity": 0.9426,
         "specificity_ci": [
-         0.9381,
-         0.9702
+         0.9215,
+         0.9582
         ],
         "specificity_high": 1.0,
         "informative": true,
-        "auc": 0.9562,
+        "auc": 0.9528,
         "auc_ci": [
-         0.9213,
-         0.9821
+         0.9172,
+         0.9791
         ],
         "test_calibration": {
-         "brier": 0.0171,
-         "intercept": 0.7621,
-         "slope": 1.4107
+         "brier": 0.0174,
+         "intercept": 0.7148,
+         "slope": 1.4765
         }
        }
       },
       "sensitivity_ci": [
-       0.4237,
-       0.8732
+       0.4974,
+       0.9182
       ],
       "specificity_ci": [
-       0.9381,
-       0.9702
+       0.9215,
+       0.9582
       ],
       "test_calibration": {
-       "brier": 0.0171,
-       "intercept": 0.7621,
-       "slope": 1.4107
+       "brier": 0.0174,
+       "intercept": 0.7148,
+       "slope": 1.4765
       },
       "bands": {
        "low": {
-        "n": 604,
-        "n_pos": 4
+        "n": 594,
+        "n_pos": 3
        },
        "possible": {
-        "n": 36,
-        "n_pos": 9
+        "n": 46,
+        "n_pos": 10
        },
        "likely": {
         "n": 0,
@@ -1827,11 +1827,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 1.1526,
-      "b": -0.0173
+      "a": 1.1076,
+      "b": -0.0427
      },
      "thresholds": {
-      "screen": 0.0557,
+      "screen": 0.0625,
       "high": 0.5
      },
      "validation": {
@@ -1844,27 +1844,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.0558,
-       "spec95": 0.1548,
-       "spec80": 0.0418,
+       "sens90": 0.0625,
+       "spec95": 0.1627,
+       "spec80": 0.0425,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9006,
-       "specificity": 0.8492,
-       "sensitivity_high": 0.5652,
-       "specificity_high": 0.9893
+       "specificity": 0.8667,
+       "sensitivity_high": 0.559,
+       "specificity_high": 0.9887
       }
      },
      "metrics": {
-      "auc": 0.9227,
+      "auc": 0.9244,
       "auc_ci": [
-       0.9072,
-       0.9368
+       0.9089,
+       0.9382
       ],
-      "sensitivity": 0.8684,
-      "specificity": 0.8161,
-      "sensitivity_high": 0.5215,
-      "specificity_high": 0.9848,
+      "sensitivity": 0.8481,
+      "specificity": 0.8373,
+      "sensitivity_high": 0.5089,
+      "specificity_high": 0.9851,
       "n_pos": 395,
       "n_neg": 3355,
       "test_sets": [
@@ -1878,10 +1878,10 @@
        "ODIR-5K": {
         "n_pos": 0,
         "n_neg": 623,
-        "specificity": 0.9599,
+        "specificity": 0.9583,
         "specificity_ci": [
-         0.9414,
-         0.9727
+         0.9396,
+         0.9714
         ],
         "specificity_high": 1.0,
         "informative": false
@@ -1889,28 +1889,28 @@
        "Fundus multi-source (INFINITY)": {
         "n_pos": 388,
         "n_neg": 2722,
-        "sensitivity": 0.8763,
+        "sensitivity": 0.8557,
         "sensitivity_ci": [
-         0.8398,
-         0.9054
+         0.8172,
+         0.8872
         ],
-        "sensitivity_high": 0.5284,
-        "specificity": 0.7858,
+        "sensitivity_high": 0.5155,
+        "specificity": 0.8112,
         "specificity_ci": [
-         0.77,
-         0.8008
+         0.796,
+         0.8254
         ],
-        "specificity_high": 0.9842,
+        "specificity_high": 0.9846,
         "informative": true,
-        "auc": 0.9179,
+        "auc": 0.9196,
         "auc_ci": [
-         0.9027,
-         0.9343
+         0.904,
+         0.935
         ],
         "test_calibration": {
          "brier": 0.0568,
-         "intercept": 0.2709,
-         "slope": 0.8885
+         "intercept": 0.2711,
+         "slope": 0.9077
         }
        },
        "RFMiD": {
@@ -1922,50 +1922,50 @@
          0.7495
         ],
         "sensitivity_high": 0.1429,
-        "specificity": 0.9463,
+        "specificity": 0.9494,
         "specificity_ci": [
-         0.9259,
-         0.9613
+         0.9295,
+         0.964
         ],
         "specificity_high": 0.9874,
         "informative": true,
-        "auc": 0.7955,
+        "auc": 0.794,
         "auc_ci": [
-         0.5461,
-         0.959
+         0.5392,
+         0.9657
         ],
         "test_calibration": {
-         "brier": 0.0184,
-         "intercept": -1.3841,
-         "slope": 0.3527
+         "brier": 0.018,
+         "intercept": -1.3884,
+         "slope": 0.372
         }
        }
       },
       "sensitivity_ci": [
-       0.8314,
-       0.8982
+       0.8094,
+       0.8801
       ],
       "specificity_ci": [
-       0.8026,
-       0.8288
+       0.8244,
+       0.8494
       ],
       "test_calibration": {
-       "brier": 0.0503,
-       "intercept": 0.204,
-       "slope": 0.85
+       "brier": 0.0501,
+       "intercept": 0.2052,
+       "slope": 0.8689
       },
       "bands": {
        "low": {
-        "n": 2790,
-        "n_pos": 52
+        "n": 2869,
+        "n_pos": 60
        },
        "possible": {
-        "n": 703,
-        "n_pos": 137
+        "n": 630,
+        "n_pos": 134
        },
        "likely": {
-        "n": 257,
-        "n_pos": 206
+        "n": 251,
+        "n_pos": 201
        }
       },
       "n_train_pos": 1029
@@ -1976,14 +1976,14 @@
      "name": "Any abnormality",
      "description": "Overall AI score for signs of any disease or abnormality in the photo.",
      "experimental": true,
-     "experimental_reason": "misses more cases on ODIR-5K images (sensitivity 78 percent)",
+     "experimental_reason": "misses more cases on ODIR-5K images (sensitivity 79 percent)",
      "calibration": {
-      "a": 0.8256,
-      "b": -0.077
+      "a": 0.8091,
+      "b": -0.1504
      },
      "thresholds": {
-      "screen": 0.4714,
-      "high": 0.8006
+      "screen": 0.4897,
+      "high": 0.8176
      },
      "validation": {
       "n_pos": 2359,
@@ -1999,27 +1999,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.4105,
-       "spec95": 0.8006,
-       "spec80": 0.4714,
+       "sens90": 0.4137,
+       "spec95": 0.8175,
+       "spec80": 0.4897,
        "screen_floor_applied": false,
        "specificity_floor_applied": true,
-       "sensitivity": 0.88,
+       "sensitivity": 0.8724,
        "specificity": 0.7994,
-       "sensitivity_high": 0.73,
+       "sensitivity_high": 0.7147,
        "specificity_high": 0.9504
       }
      },
      "metrics": {
-      "auc": 0.92,
+      "auc": 0.9211,
       "auc_ci": [
-       0.9144,
-       0.9255
+       0.9154,
+       0.9264
       ],
-      "sensitivity": 0.865,
-      "specificity": 0.8043,
-      "sensitivity_high": 0.6986,
-      "specificity_high": 0.9589,
+      "sensitivity": 0.8577,
+      "specificity": 0.8135,
+      "sensitivity_high": 0.6918,
+      "specificity_high": 0.9618,
       "n_pos": 4984,
       "n_neg": 2724,
       "test_sets": [
@@ -2037,23 +2037,23 @@
        "EyePACS-AIROGS-light": {
         "n_pos": 385,
         "n_neg": 0,
-        "sensitivity": 0.8156,
+        "sensitivity": 0.8338,
         "sensitivity_ci": [
-         0.7738,
-         0.8511
+         0.7933,
+         0.8676
         ],
-        "sensitivity_high": 0.4935,
+        "sensitivity_high": 0.5039,
         "informative": false
        },
        "APTOS 2019": {
         "n_pos": 376,
         "n_neg": 380,
-        "sensitivity": 0.9867,
+        "sensitivity": 0.9814,
         "sensitivity_ci": [
-         0.9693,
-         0.9943
+         0.9621,
+         0.991
         ],
-        "sensitivity_high": 0.9309,
+        "sensitivity_high": 0.9202,
         "specificity": 0.9789,
         "specificity_ci": [
          0.959,
@@ -2066,37 +2066,37 @@
          0.9667
         ],
         "n_mild": 65,
-        "sensitivity_referable": 1.0,
+        "sensitivity_referable": 0.9936,
         "sensitivity_referable_ci": [
-         0.9878,
-         1.0
+         0.9769,
+         0.9982
         ],
         "n_referable": 311,
         "informative": true,
-        "auc": 0.9985,
+        "auc": 0.9989,
         "auc_ci": [
-         0.9972,
-         0.9994
+         0.9978,
+         0.9996
         ],
         "test_calibration": {
-         "brier": 0.0162,
-         "intercept": -0.2845,
-         "slope": 1.8437
+         "brier": 0.0153,
+         "intercept": -0.2601,
+         "slope": 2.1002
         }
        },
        "IDRiD": {
         "n_pos": 69,
         "n_neg": 34,
-        "sensitivity": 0.8986,
+        "sensitivity": 0.913,
         "sensitivity_ci": [
-         0.8051,
-         0.95
+         0.823,
+         0.9595
         ],
         "sensitivity_high": 0.7971,
-        "specificity": 0.7647,
+        "specificity": 0.8529,
         "specificity_ci": [
-         0.6,
-         0.8756
+         0.6987,
+         0.9355
         ],
         "specificity_high": 0.9412,
         "sensitivity_mild": 0.6,
@@ -2105,170 +2105,170 @@
          0.8824
         ],
         "n_mild": 5,
-        "sensitivity_referable": 0.9219,
+        "sensitivity_referable": 0.9375,
         "sensitivity_referable_ci": [
-         0.8298,
-         0.9662
+         0.85,
+         0.9754
         ],
         "n_referable": 64,
         "informative": true,
-        "auc": 0.9344,
+        "auc": 0.939,
         "auc_ci": [
-         0.8826,
-         0.9753
+         0.8934,
+         0.9736
         ],
         "test_calibration": {
-         "brier": 0.0963,
-         "intercept": -0.0966,
-         "slope": 0.9257
+         "brier": 0.0932,
+         "intercept": -0.1758,
+         "slope": 0.9535
         }
        },
        "Messidor-2": {
         "n_pos": 727,
         "n_neg": 1017,
-        "sensitivity": 0.7359,
+        "sensitivity": 0.7497,
         "sensitivity_ci": [
-         0.7027,
-         0.7666
+         0.7169,
+         0.7798
         ],
-        "sensitivity_high": 0.5598,
-        "specificity": 0.7955,
+        "sensitivity_high": 0.5736,
+        "specificity": 0.7945,
         "specificity_ci": [
-         0.7696,
-         0.8191
+         0.7686,
+         0.8182
         ],
-        "specificity_high": 0.9646,
-        "sensitivity_mild": 0.3963,
+        "specificity_high": 0.9636,
+        "sensitivity_mild": 0.437,
         "sensitivity_mild_ci": [
-         0.3398,
-         0.4557
+         0.3792,
+         0.4967
         ],
         "n_mild": 270,
-        "sensitivity_referable": 0.9365,
+        "sensitivity_referable": 0.9344,
         "sensitivity_referable_ci": [
-         0.9104,
-         0.9555
+         0.9078,
+         0.9536
         ],
         "n_referable": 457,
         "informative": true,
-        "auc": 0.8288,
+        "auc": 0.8408,
         "auc_ci": [
-         0.8062,
-         0.8498
+         0.8192,
+         0.8604
         ],
         "test_calibration": {
-         "brier": 0.1591,
-         "intercept": -0.4059,
-         "slope": 0.7919
+         "brier": 0.1558,
+         "intercept": -0.498,
+         "slope": 0.8224
         }
        },
        "ODIR-5K": {
         "n_pos": 732,
         "n_neg": 623,
-        "sensitivity": 0.7787,
+        "sensitivity": 0.7855,
         "sensitivity_ci": [
-         0.7472,
-         0.8073
+         0.7543,
+         0.8137
         ],
-        "sensitivity_high": 0.5533,
-        "specificity": 0.7368,
+        "sensitivity_high": 0.556,
+        "specificity": 0.74,
         "specificity_ci": [
-         0.7008,
-         0.7698
+         0.7041,
+         0.7729
         ],
-        "specificity_high": 0.9246,
+        "specificity_high": 0.931,
         "informative": true,
-        "auc": 0.8327,
+        "auc": 0.8386,
         "auc_ci": [
-         0.8121,
-         0.8509
+         0.8195,
+         0.857
         ],
         "test_calibration": {
-         "brier": 0.1675,
-         "intercept": -0.0992,
-         "slope": 0.7672
+         "brier": 0.1642,
+         "intercept": -0.1482,
+         "slope": 0.8136
         }
        },
        "Fundus multi-source (INFINITY)": {
         "n_pos": 2574,
         "n_neg": 536,
-        "sensitivity": 0.906,
+        "sensitivity": 0.8908,
         "sensitivity_ci": [
-         0.8941,
-         0.9167
+         0.8782,
+         0.9023
         ],
-        "sensitivity_high": 0.7382,
-        "specificity": 0.7556,
+        "sensitivity_high": 0.7273,
+        "specificity": 0.7873,
         "specificity_ci": [
-         0.7175,
-         0.7901
+         0.7507,
+         0.8198
         ],
-        "specificity_high": 0.9534,
+        "specificity_high": 0.9608,
         "informative": true,
         "auc": 0.9307,
         "auc_ci": [
-         0.9217,
-         0.939
+         0.9213,
+         0.9391
         ],
         "test_calibration": {
-         "brier": 0.0857,
-         "intercept": 0.7184,
-         "slope": 1.1788
+         "brier": 0.0869,
+         "intercept": 0.7585,
+         "slope": 1.1672
         }
        },
        "RFMiD": {
         "n_pos": 506,
         "n_neg": 134,
-        "sensitivity": 0.8715,
+        "sensitivity": 0.8498,
         "sensitivity_ci": [
-         0.8396,
-         0.8979
+         0.816,
+         0.8783
         ],
-        "sensitivity_high": 0.7213,
-        "specificity": 0.8955,
+        "sensitivity_high": 0.6937,
+        "specificity": 0.9254,
         "specificity_ci": [
-         0.8323,
-         0.9367
+         0.8681,
+         0.959
         ],
-        "specificity_high": 0.9925,
+        "specificity_high": 1.0,
         "informative": true,
-        "auc": 0.9651,
+        "auc": 0.9629,
         "auc_ci": [
-         0.9511,
-         0.9788
+         0.9494,
+         0.9762
         ],
         "test_calibration": {
-         "brier": 0.0815,
-         "intercept": 0.9959,
-         "slope": 1.6529
+         "brier": 0.085,
+         "intercept": 1.0324,
+         "slope": 1.6839
         }
        }
       },
       "sensitivity_ci": [
-       0.8552,
-       0.8742
+       0.8478,
+       0.8672
       ],
       "specificity_ci": [
-       0.789,
-       0.8188
+       0.7984,
+       0.8277
       ],
       "test_calibration": {
-       "brier": 0.1097,
-       "intercept": 0.1637,
-       "slope": 1.0163
+       "brier": 0.109,
+       "intercept": 0.1442,
+       "slope": 1.0325
       },
       "bands": {
        "low": {
-        "n": 2864,
-        "n_pos": 673
+        "n": 2925,
+        "n_pos": 709
        },
        "possible": {
-        "n": 1250,
-        "n_pos": 829
+        "n": 1231,
+        "n_pos": 827
        },
        "likely": {
-        "n": 3594,
-        "n_pos": 3482
+        "n": 3552,
+        "n_pos": 3448
        }
       },
       "n_train_pos": 17814
@@ -2284,7 +2284,7 @@
      "Proliferative DR"
     ],
     "metrics": {
-     "qwk": 0.8137,
+     "qwk": 0.8216,
      "n": 2603,
      "test_sets": [
       "APTOS 2019",
@@ -2293,30 +2293,30 @@
      ],
      "per_source": {
       "APTOS 2019": {
-       "qwk": 0.8697,
+       "qwk": 0.8819,
        "n": 756,
-       "referable_auc": 0.9863,
+       "referable_auc": 0.9868,
        "referable_auc_ci": [
-        0.979,
-        0.9919
+        0.9802,
+        0.9925
        ]
       },
       "IDRiD": {
-       "qwk": 0.7804,
+       "qwk": 0.795,
        "n": 103,
-       "referable_auc": 0.9351,
+       "referable_auc": 0.9443,
        "referable_auc_ci": [
-        0.8824,
-        0.9746
+        0.8986,
+        0.9838
        ]
       },
       "Messidor-2": {
-       "qwk": 0.7706,
+       "qwk": 0.7761,
        "n": 1744,
-       "referable_auc": 0.9519,
+       "referable_auc": 0.9566,
        "referable_auc_ci": [
-        0.9383,
-        0.9642
+        0.9457,
+        0.9672
        ]
       }
      }
@@ -2424,11 +2424,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 0.7382,
-      "b": 0.0409
+      "a": 0.7447,
+      "b": 0.0286
      },
      "thresholds": {
-      "screen": 0.236,
+      "screen": 0.2226,
       "high": 0.5
      },
      "validation": {
@@ -2441,27 +2441,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.3426,
-       "spec95": 0.236,
-       "spec80": 0.0335,
+       "sens90": 0.3707,
+       "spec95": 0.2227,
+       "spec80": 0.0309,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
-       "sensitivity": 0.936,
+       "sensitivity": 0.9333,
        "specificity": 0.9495,
        "sensitivity_high": 0.864,
-       "specificity_high": 0.9748
+       "specificity_high": 0.9777
       }
      },
      "metrics": {
-      "auc": 0.9956,
+      "auc": 0.9957,
       "auc_ci": [
-       0.9916,
+       0.9918,
        0.9987
       ],
-      "sensitivity": 0.9882,
-      "specificity": 0.88,
+      "sensitivity": 0.9853,
+      "specificity": 0.8789,
       "sensitivity_high": 0.9824,
-      "specificity_high": 0.9486,
+      "specificity_high": 0.9496,
       "n_pos": 340,
       "n_neg": 933,
       "test_sets": [
@@ -2479,76 +2479,76 @@
          0.9993
         ],
         "sensitivity_high": 0.992,
-        "specificity": 0.86,
+        "specificity": 0.8573,
         "specificity_ci": [
-         0.8333,
-         0.883
+         0.8305,
+         0.8805
         ],
-        "specificity_high": 0.9413,
+        "specificity_high": 0.9427,
         "informative": true,
-        "auc": 0.9971,
+        "auc": 0.9972,
         "auc_ci": [
-         0.9923,
+         0.9926,
          0.9997
         ],
         "test_calibration": {
-         "brier": 0.0342,
-         "intercept": -1.7467,
-         "slope": 1.8752
+         "brier": 0.0343,
+         "intercept": -1.7734,
+         "slope": 1.8611
         }
        },
        "OCTDL": {
         "n_pos": 90,
         "n_neg": 183,
-        "sensitivity": 0.9667,
+        "sensitivity": 0.9556,
         "sensitivity_ci": [
-         0.9065,
-         0.9886
+         0.8912,
+         0.9826
         ],
         "sensitivity_high": 0.9556,
-        "specificity": 0.9617,
+        "specificity": 0.9672,
         "specificity_ci": [
-         0.9232,
-         0.9813
+         0.9303,
+         0.9849
         ],
         "specificity_high": 0.9781,
         "informative": true,
         "auc": 0.9969,
         "auc_ci": [
-         0.9932,
-         0.9993
+         0.9931,
+         0.9992
         ],
         "test_calibration": {
-         "brier": 0.0227,
-         "intercept": 0.2106,
-         "slope": 0.9543
+         "brier": 0.0225,
+         "intercept": 0.2309,
+         "slope": 0.9427
         }
        }
       },
       "sensitivity_ci": [
-       0.9701,
-       0.9954
+       0.966,
+       0.9937
       ],
       "specificity_ci": [
-       0.8575,
-       0.8993
+       0.8564,
+       0.8983
       ],
       "test_calibration": {
        "brier": 0.0318,
-       "intercept": -1.4612,
-       "slope": 1.4774
+       "intercept": -1.485,
+       "slope": 1.4613
       },
       "bands": {
        "low": {
         "n": 825,
-        "n_pos": 4
+        "n_pos": 5
        },
        "possible": {
-        "n": 66,
-        "n_pos": 2
+        "n": 67,
+        "n_pos": 1
        },
        "likely": {
-        "n": 382,
+        "n": 381,
         "n_pos": 334
        }
       },
@@ -2562,12 +2562,12 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 1.0569,
-      "b": 0.4249
+      "a": 1.0521,
+      "b": 0.4309
      },
      "thresholds": {
-      "screen": 0.1611,
-      "high": 0.6831
+      "screen": 0.1528,
+      "high": 0.7001
      },
      "validation": {
       "n_pos": 364,
@@ -2579,27 +2579,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.6831,
-       "spec95": 0.1611,
-       "spec80": 0.0307,
+       "sens90": 0.7,
+       "spec95": 0.1529,
+       "spec80": 0.0301,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
-       "sensitivity": 0.9615,
+       "sensitivity": 0.9643,
        "specificity": 0.9499,
        "sensitivity_high": 0.8984,
-       "specificity_high": 0.99
+       "specificity_high": 0.992
       }
      },
      "metrics": {
-      "auc": 0.9959,
+      "auc": 0.9956,
       "auc_ci": [
-       0.992,
+       0.9916,
        0.9988
       ],
       "sensitivity": 0.991,
-      "specificity": 0.8921,
-      "sensitivity_high": 0.9731,
-      "specificity_high": 0.9861,
+      "specificity": 0.8968,
+      "sensitivity_high": 0.9701,
+      "specificity_high": 0.9877,
       "n_pos": 335,
       "n_neg": 649,
       "test_sets": [
@@ -2616,23 +2616,23 @@
          0.9849,
          1.0
         ],
-        "sensitivity_high": 1.0,
-        "specificity": 0.87,
+        "sensitivity_high": 0.996,
+        "specificity": 0.876,
         "specificity_ci": [
-         0.8377,
-         0.8967
+         0.8442,
+         0.9021
         ],
-        "specificity_high": 0.99,
+        "specificity_high": 0.992,
         "informative": true,
-        "auc": 0.9999,
+        "auc": 0.9998,
         "auc_ci": [
-         0.9996,
+         0.9995,
          1.0
         ],
         "test_calibration": {
-         "brier": 0.0127,
-         "intercept": -1.7645,
-         "slope": 2.0902
+         "brier": 0.0119,
+         "intercept": -1.6964,
+         "slope": 1.9853
         }
        },
        "OCTDL": {
@@ -2651,15 +2651,15 @@
         ],
         "specificity_high": 0.9732,
         "informative": true,
-        "auc": 0.9916,
+        "auc": 0.991,
         "auc_ci": [
-         0.9812,
-         0.9985
+         0.9813,
+         0.998
         ],
         "test_calibration": {
-         "brier": 0.0382,
-         "intercept": 0.77,
-         "slope": 0.5605
+         "brier": 0.0376,
+         "intercept": 0.7719,
+         "slope": 0.5528
         }
        }
       },
@@ -2668,26 +2668,26 @@
        0.9969
       ],
       "specificity_ci": [
-       0.8659,
-       0.9137
+       0.871,
+       0.9179
       ],
       "test_calibration": {
-       "brier": 0.0188,
-       "intercept": -1.3009,
-       "slope": 0.9689
+       "brier": 0.018,
+       "intercept": -1.2761,
+       "slope": 0.9604
       },
       "bands": {
        "low": {
-        "n": 582,
+        "n": 585,
         "n_pos": 3
        },
        "possible": {
-        "n": 67,
-        "n_pos": 6
+        "n": 66,
+        "n_pos": 7
        },
        "likely": {
-        "n": 335,
-        "n_pos": 326
+        "n": 333,
+        "n_pos": 325
        }
       },
       "n_train_pos": 6894
@@ -2700,12 +2700,12 @@
      "experimental": true,
      "experimental_reason": "misses more cases on OCTDL images (sensitivity 77 percent)",
      "calibration": {
-      "a": 0.9532,
-      "b": 0.0581
+      "a": 0.9486,
+      "b": 0.0649
      },
      "thresholds": {
-      "screen": 0.0897,
-      "high": 0.8319
+      "screen": 0.0877,
+      "high": 0.7985
      },
      "validation": {
       "n_pos": 511,
@@ -2717,8 +2717,8 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.8318,
-       "spec95": 0.0897,
+       "sens90": 0.7985,
+       "spec95": 0.0878,
        "spec80": 0.0079,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
@@ -2729,14 +2729,14 @@
       }
      },
      "metrics": {
-      "auc": 0.9925,
+      "auc": 0.992,
       "auc_ci": [
-       0.9855,
-       0.9975
+       0.9845,
+       0.9973
       ],
-      "sensitivity": 0.9654,
-      "specificity": 0.9749,
-      "sensitivity_high": 0.8824,
+      "sensitivity": 0.9689,
+      "specificity": 0.9768,
+      "sensitivity_high": 0.8858,
       "specificity_high": 0.9981,
       "n_pos": 289,
       "n_neg": 1035,
@@ -2749,28 +2749,28 @@
        "Kermany 2018 OCT": {
         "n_pos": 250,
         "n_neg": 750,
-        "sensitivity": 0.996,
+        "sensitivity": 1.0,
         "sensitivity_ci": [
-         0.9777,
-         0.9993
+         0.9849,
+         1.0
         ],
-        "sensitivity_high": 0.944,
-        "specificity": 0.9693,
+        "sensitivity_high": 0.948,
+        "specificity": 0.972,
         "specificity_ci": [
-         0.9544,
-         0.9795
+         0.9576,
+         0.9816
         ],
         "specificity_high": 0.9973,
         "informative": true,
-        "auc": 0.9994,
+        "auc": 0.9995,
         "auc_ci": [
-         0.9987,
+         0.999,
          0.9999
         ],
         "test_calibration": {
-         "brier": 0.0075,
-         "intercept": -0.1913,
-         "slope": 1.3532
+         "brier": 0.007,
+         "intercept": -0.1872,
+         "slope": 1.4436
         }
        },
        "OCTDL": {
@@ -2789,43 +2789,43 @@
         ],
         "specificity_high": 1.0,
         "informative": true,
-        "auc": 0.9753,
+        "auc": 0.9742,
         "auc_ci": [
-         0.9498,
-         0.9931
+         0.9489,
+         0.9925
         ],
         "test_calibration": {
-         "brier": 0.0384,
-         "intercept": 2.6615,
-         "slope": 0.7487
+         "brier": 0.0372,
+         "intercept": 2.7202,
+         "slope": 0.7309
         }
        }
       },
       "sensitivity_ci": [
-       0.9375,
-       0.9811
+       0.9419,
+       0.9835
       ],
       "specificity_ci": [
-       0.9634,
-       0.9828
+       0.9657,
+       0.9844
       ],
       "test_calibration": {
-       "brier": 0.0151,
-       "intercept": 0.5959,
-       "slope": 0.9454
+       "brier": 0.0144,
+       "intercept": 0.5888,
+       "slope": 0.9456
       },
       "bands": {
        "low": {
-        "n": 1019,
-        "n_pos": 10
+        "n": 1020,
+        "n_pos": 9
        },
        "possible": {
-        "n": 48,
+        "n": 46,
         "n_pos": 24
        },
        "likely": {
-        "n": 257,
-        "n_pos": 255
+        "n": 258,
+        "n_pos": 256
        }
       },
       "n_train_pos": 6524
@@ -2838,11 +2838,11 @@
      "experimental": true,
      "experimental_reason": "only 80 positive training images; trained on a single data source",
      "calibration": {
-      "a": 0.4483,
-      "b": -1.2284
+      "a": 0.4442,
+      "b": -1.1745
      },
      "thresholds": {
-      "screen": 0.076,
+      "screen": 0.0758,
       "high": 0.5
      },
      "validation": {
@@ -2854,9 +2854,9 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.095,
-       "spec95": 0.076,
-       "spec80": 0.0134,
+       "sens90": 0.088,
+       "spec95": 0.0759,
+       "spec80": 0.0151,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 0.9444,
@@ -2866,15 +2866,15 @@
       }
      },
      "metrics": {
-      "auc": 0.995,
+      "auc": 0.9952,
       "auc_ci": [
-       0.9888,
+       0.9896,
        0.9991
       ],
       "sensitivity": 0.9706,
       "specificity": 0.9483,
-      "sensitivity_high": 0.9412,
-      "specificity_high": 0.9828,
+      "sensitivity_high": 0.9118,
+      "specificity_high": 0.9862,
       "n_pos": 34,
       "n_neg": 290,
       "test_sets": [
@@ -2903,23 +2903,23 @@
          0.8508,
          0.9948
         ],
-        "sensitivity_high": 0.9412,
+        "sensitivity_high": 0.9118,
         "specificity": 0.9483,
         "specificity_ci": [
          0.9164,
          0.9684
         ],
-        "specificity_high": 0.9828,
+        "specificity_high": 0.9862,
         "informative": true,
-        "auc": 0.995,
+        "auc": 0.9952,
         "auc_ci": [
-         0.9886,
+         0.9891,
          0.999
         ],
         "test_calibration": {
-         "brier": 0.0164,
-         "intercept": -0.3818,
-         "slope": 1.2132
+         "brier": 0.0171,
+         "intercept": -0.4274,
+         "slope": 1.178
         }
        }
       },
@@ -2932,9 +2932,9 @@
        0.9684
       ],
       "test_calibration": {
-       "brier": 0.0164,
-       "intercept": -0.3818,
-       "slope": 1.2132
+       "brier": 0.0171,
+       "intercept": -0.4274,
+       "slope": 1.178
       },
       "bands": {
        "low": {
@@ -2942,12 +2942,12 @@
         "n_pos": 1
        },
        "possible": {
-        "n": 11,
-        "n_pos": 1
+        "n": 13,
+        "n_pos": 2
        },
        "likely": {
-        "n": 37,
-        "n_pos": 32
+        "n": 35,
+        "n_pos": 31
        }
       },
       "n_train_pos": 80
@@ -2960,11 +2960,11 @@
      "experimental": true,
      "experimental_reason": "only 65 positive training images; trained on a single data source; only 16 positive test images",
      "calibration": {
-      "a": 0.8948,
-      "b": 0.8399
+      "a": 0.8251,
+      "b": 0.8236
      },
      "thresholds": {
-      "screen": 0.063,
+      "screen": 0.0694,
       "high": 0.5
      },
      "validation": {
@@ -2976,25 +2976,25 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.2771,
-       "spec95": 0.063,
-       "spec80": 0.0038,
+       "sens90": 0.2813,
+       "spec95": 0.0695,
+       "spec80": 0.0047,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
        "sensitivity": 1.0,
        "specificity": 0.9481,
-       "sensitivity_high": 0.7,
+       "sensitivity_high": 0.6,
        "specificity_high": 0.987
       }
      },
      "metrics": {
-      "auc": 0.9872,
+      "auc": 0.9868,
       "auc_ci": [
-       0.9742,
-       0.9976
+       0.9726,
+       0.9968
       ],
       "sensitivity": 1.0,
-      "specificity": 0.9188,
+      "specificity": 0.9091,
       "sensitivity_high": 0.75,
       "specificity_high": 0.9773,
       "n_pos": 16,
@@ -3026,22 +3026,22 @@
          1.0
         ],
         "sensitivity_high": 0.75,
-        "specificity": 0.9188,
+        "specificity": 0.9091,
         "specificity_ci": [
-         0.8829,
-         0.9444
+         0.8717,
+         0.9364
         ],
         "specificity_high": 0.9773,
         "informative": true,
-        "auc": 0.9872,
+        "auc": 0.9868,
         "auc_ci": [
-         0.9746,
-         0.9976
+         0.9734,
+         0.997
         ],
         "test_calibration": {
-         "brier": 0.0216,
-         "intercept": -1.1215,
-         "slope": 0.7143
+         "brier": 0.0217,
+         "intercept": -1.1243,
+         "slope": 0.7649
         }
        }
       },
@@ -3050,21 +3050,21 @@
        1.0
       ],
       "specificity_ci": [
-       0.8829,
-       0.9444
+       0.8717,
+       0.9364
       ],
       "test_calibration": {
-       "brier": 0.0216,
-       "intercept": -1.1215,
-       "slope": 0.7143
+       "brier": 0.0217,
+       "intercept": -1.1243,
+       "slope": 0.7649
       },
       "bands": {
        "low": {
-        "n": 283,
+        "n": 280,
         "n_pos": 0
        },
        "possible": {
-        "n": 22,
+        "n": 25,
         "n_pos": 4
        },
        "likely": {
@@ -3106,7 +3106,7 @@
        0.9979,
        1.0
       ],
-      "sensitivity": 1.0,
+      "sensitivity": 0.8889,
       "specificity": 0.9968,
       "sensitivity_high": 0.8889,
       "specificity_high": 0.9968,
@@ -3133,10 +3133,10 @@
        "OCTDL": {
         "n_pos": 9,
         "n_neg": 315,
-        "sensitivity": 1.0,
+        "sensitivity": 0.8889,
         "sensitivity_ci": [
-         0.7008,
-         1.0
+         0.565,
+         0.9801
         ],
         "sensitivity_high": 0.8889,
         "specificity": 0.9968,
@@ -3152,33 +3152,33 @@
          1.0
         ],
         "test_calibration": {
-         "brier": 0.0032,
-         "intercept": -0.3072,
-         "slope": 1.0178
+         "brier": 0.0044,
+         "intercept": -0.2279,
+         "slope": 0.8449
         }
        }
       },
       "sensitivity_ci": [
-       0.7008,
-       1.0
+       0.565,
+       0.9801
       ],
       "specificity_ci": [
        0.9822,
        0.9994
       ],
       "test_calibration": {
-       "brier": 0.0032,
-       "intercept": -0.3072,
-       "slope": 1.0178
+       "brier": 0.0044,
+       "intercept": -0.2279,
+       "slope": 0.8449
       },
       "bands": {
        "low": {
-        "n": 314,
-        "n_pos": 0
+        "n": 315,
+        "n_pos": 1
        },
        "possible": {
-        "n": 1,
-        "n_pos": 1
+        "n": 0,
+        "n_pos": 0
        },
        "likely": {
         "n": 9,
@@ -3195,11 +3195,11 @@
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
-      "a": 1.0417,
-      "b": 0.6206
+      "a": 1.0491,
+      "b": 0.6627
      },
      "thresholds": {
-      "screen": 0.3827,
+      "screen": 0.4233,
       "high": 0.9
      },
      "validation": {
@@ -3212,27 +3212,27 @@
       ],
       "calibration_sources": "informative",
       "operating_points": {
-       "sens90": 0.9801,
-       "spec95": 0.3828,
-       "spec80": 0.0931,
+       "sens90": 0.9805,
+       "spec95": 0.4233,
+       "spec80": 0.0941,
        "screen_floor_applied": false,
        "specificity_floor_applied": false,
-       "sensitivity": 0.9821,
+       "sensitivity": 0.9767,
        "specificity": 0.9491,
-       "sensitivity_high": 0.9409,
-       "specificity_high": 0.9867
+       "sensitivity_high": 0.9432,
+       "specificity_high": 0.9889
       }
      },
      "metrics": {
       "auc": 0.9992,
       "auc_ci": [
-       0.9981,
-       0.9998
+       0.998,
+       0.9999
       ],
       "sensitivity": 0.9971,
-      "specificity": 0.9158,
+      "specificity": 0.9327,
       "sensitivity_high": 0.9912,
-      "specificity_high": 0.9865,
+      "specificity_high": 0.9899,
       "n_pos": 1027,
       "n_neg": 297,
       "test_sets": [
@@ -3250,12 +3250,12 @@
          1.0
         ],
         "sensitivity_high": 0.9987,
-        "specificity": 0.916,
+        "specificity": 0.932,
         "specificity_ci": [
-         0.875,
-         0.9444
+         0.8938,
+         0.9571
         ],
-        "specificity_high": 0.984,
+        "specificity_high": 0.988,
         "informative": true,
         "auc": 0.9999,
         "auc_ci": [
@@ -3263,9 +3263,9 @@
          1.0
         ],
         "test_calibration": {
-         "brier": 0.0123,
-         "intercept": -2.3189,
-         "slope": 1.9424
+         "brier": 0.0117,
+         "intercept": -2.2771,
+         "slope": 2.1271
         }
        },
        "OCTDL": {
@@ -3277,22 +3277,22 @@
          0.9963
         ],
         "sensitivity_high": 0.9711,
-        "specificity": 0.9149,
+        "specificity": 0.9362,
         "specificity_ci": [
-         0.8007,
-         0.9664
+         0.8284,
+         0.9781
         ],
         "specificity_high": 1.0,
         "informative": true,
-        "auc": 0.9979,
+        "auc": 0.998,
         "auc_ci": [
-         0.995,
-         0.9998
+         0.9946,
+         1.0
         ],
         "test_calibration": {
-         "brier": 0.0126,
-         "intercept": -0.0884,
-         "slope": 1.081
+         "brier": 0.0115,
+         "intercept": -0.1097,
+         "slope": 1.1027
         }
        }
       },
@@ -3301,25 +3301,25 @@
        0.999
       ],
       "specificity_ci": [
-       0.8787,
-       0.9423
+       0.8983,
+       0.956
       ],
       "test_calibration": {
-       "brier": 0.0124,
-       "intercept": -1.7141,
-       "slope": 1.3303
+       "brier": 0.0117,
+       "intercept": -1.7121,
+       "slope": 1.3714
       },
       "bands": {
        "low": {
-        "n": 275,
+        "n": 280,
         "n_pos": 3
        },
        "possible": {
-        "n": 27,
+        "n": 23,
         "n_pos": 6
        },
        "likely": {
-        "n": 1022,
+        "n": 1021,
         "n_pos": 1018
        }
       },

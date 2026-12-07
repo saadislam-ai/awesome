@@ -7,7 +7,15 @@
 import { Link } from 'react-router-dom'
 import { EmergencyNotice, MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import { conditionEntries, MODEL_KINDS, MODALITY_GROUP_LABEL } from '../components/content/conditionList.ts'
-import { formatAucRange, gateMetrics, gradeMetrics } from '../components/content/modelCard.ts'
+import {
+  experimentalReasonText,
+  formatAucRange,
+  gateMetrics,
+  gradeMetrics,
+  headlineSeveritySplit,
+  severitySetName,
+  type SeveritySplit,
+} from '../components/content/modelCard.ts'
 import { StatTile } from '../components/content/StatTile.tsx'
 import { Container, Section } from '../components/layout/Container.tsx'
 import { Accordion } from '../components/ui/Disclosure.tsx'
@@ -40,6 +48,7 @@ import {
   useManifest,
   type Manifest,
   type ModelKind,
+  type TaskSpec,
 } from '../lib/manifest.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
@@ -110,9 +119,9 @@ function Hero() {
           </h1>
           <p className="mt-3 text-base font-semibold text-brand-800">By Dr. Saad Islam</p>
           <p className="mt-5 max-w-xl text-lg leading-8 text-navy-700">
-            Upload a retinal fundus photograph or an OCT B-scan and see estimated probabilities of diabetic
-            retinopathy, glaucoma, age-related macular degeneration and other eye conditions. The AI runs inside your
-            browser, so your image never leaves your device.
+            Upload a retinal fundus photograph or an OCT B-scan and see AI estimates for diabetic retinopathy,
+            glaucoma, age-related macular degeneration and other eye conditions. The AI runs inside your browser, so
+            your image never leaves your device.
           </p>
         </div>
         <div className="relative w-full lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:max-w-xl lg:self-center lg:justify-self-end">
@@ -170,7 +179,7 @@ const STEPS = [
   {
     icon: <IconStethoscope size={22} />,
     title: 'Understand the result',
-    text: 'See an estimated probability and a Low, Possible or Likely band for each condition, a heatmap and clear next steps.',
+    text: 'See an AI estimate (a percentage and a Low, Possible or Likely band) for each condition, a heatmap and clear next steps.',
   },
 ]
 
@@ -328,6 +337,35 @@ function aucNote(ci: [number, number] | null | undefined): string {
   return range ? `AUC, 95% range ${range}` : 'AUC (area under the ROC curve)'
 }
 
+/** Label of a summary score tile, with the Experimental badge when the manifest marks the task experimental. */
+function summaryLabel(text: string, task: TaskSpec | undefined) {
+  return (
+    <>
+      {text}
+      {task?.experimental ? (
+        <Badge tone="experimental" icon={<IconFlask size={12} />}>
+          Experimental
+        </Badge>
+      ) : null}
+    </>
+  )
+}
+
+/** Note of a summary score tile: the AUC range and, when experimental, why. */
+function summaryNote(task: TaskSpec | undefined): string {
+  const note = aucNote(task?.metrics?.auc_ci)
+  if (!task?.experimental) return note
+  const why = experimentalReasonText(task)
+  return `${note}. Experimental${why ? `: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : ''}.`
+}
+
+/** "On the external Messidor-2 test set, the diabetic retinopathy AUC was 0.840; ..." */
+function severityLine(split: SeveritySplit): string {
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const auc = split.auc !== null ? `, the diabetic retinopathy AUC was ${formatMetric(split.auc, 'decimal', 3)};` : ','
+  return `On ${severitySetName(split)}${split.external ? ' (not used for training)' : ''}${auc} ${pct(split.referable.value)} of the photos with moderate or worse diabetic retinopathy were flagged, but only ${pct(split.mild.value)} of those with mild (early) diabetic retinopathy.`
+}
+
 function TestResultsSnapshot({ manifest }: { manifest: Manifest | null }) {
   const fundus = manifest?.models.fundus
   const oct = manifest?.models.oct
@@ -335,6 +373,8 @@ function TestResultsSnapshot({ manifest }: { manifest: Manifest | null }) {
   const oAbn = oct ? abnormalTask(oct) : undefined
   const grade = fundus ? gradeMetrics(fundus) : null
   const gate = manifest ? gateMetrics(manifest) : null
+  const drTask = fundus?.tasks.find((t) => t.key === 'dr')
+  const drSplit = fundus && drTask ? headlineSeveritySplit(drTask, Array.isArray(fundus.datasets) ? fundus.datasets : []) : null
 
   const rows = manifest
     ? MODEL_KINDS.flatMap((kind) =>
@@ -361,14 +401,14 @@ function TestResultsSnapshot({ manifest }: { manifest: Manifest | null }) {
         ) : null}
         <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile
-            label="Fundus: any abnormality"
+            label={summaryLabel('Fundus: any abnormality', fAbn)}
             value={formatMetric(fAbn?.metrics?.auc ?? null, 'decimal', 3)}
-            note={aucNote(fAbn?.metrics?.auc_ci)}
+            note={summaryNote(fAbn)}
           />
           <StatTile
-            label="OCT: any abnormality"
+            label={summaryLabel('OCT: any abnormality', oAbn)}
             value={formatMetric(oAbn?.metrics?.auc ?? null, 'decimal', 3)}
-            note={aucNote(oAbn?.metrics?.auc_ci)}
+            note={summaryNote(oAbn)}
           />
           <StatTile
             label="Diabetic retinopathy grade"
@@ -386,7 +426,8 @@ function TestResultsSnapshot({ manifest }: { manifest: Manifest | null }) {
           <div className="mt-6 rounded-(--radius-card) border border-navy-100 bg-white p-5 shadow-card sm:p-6">
             <h3 className="text-base font-semibold">AUC by condition</h3>
             <p className="mt-1 text-sm text-navy-600">
-              1.0 is perfect, 0.5 is no better than chance. Experimental conditions are listed on the Models page.
+              1.0 is perfect, 0.5 is no better than chance. Conditions marked experimental are left out of this list;
+              they are on the Models page with the reasons.
             </p>
             <ul className="mt-4 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
               {rows.map(({ kind, task }) => (
@@ -409,6 +450,11 @@ function TestResultsSnapshot({ manifest }: { manifest: Manifest | null }) {
                 </li>
               ))}
             </ul>
+            {drSplit ? (
+              <p className="mt-4 text-sm leading-6 text-navy-700" data-testid="home-dr-severity">
+                {severityLine(drSplit)} Keep up regular diabetic eye screening whatever the result.
+              </p>
+            ) : null}
           </div>
         ) : null}
 

@@ -5,7 +5,7 @@
  * By Dr. Saad Islam
  */
 import { conditionContent, conditionHref, type UrgencyLevel } from '../../content/conditions.ts'
-import type { TaskResult } from '../../lib/inference-protocol.ts'
+import type { GradeResult, TaskResult } from '../../lib/inference-protocol.ts'
 import type { ModelKind } from '../../lib/manifest.ts'
 import { BAND_LABEL, BAND_RANK, formatPercent, type Band } from '../../lib/math.ts'
 import type { ResultSummary } from '../../lib/results.ts'
@@ -82,10 +82,40 @@ export function centralVisionWarning(text: string): string | null {
   return sentences.find((s) => /central vision/i.test(s) && /dark|distort|missing|loss/i.test(s) && SAME_DAY.test(s)) ?? null
 }
 
-/** First letter in lower case, unless the sentence starts with an acronym ("AMD"). */
-function lowerFirst(s: string): string {
-  return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
+/**
+ * First letter in lower case ("A sudden loss" gives "a sudden loss"), unless
+ * the sentence starts with an acronym ("AMD").
+ */
+export function lowerFirst(s: string): string {
+  return /^[A-Z](?=[a-z]|\s)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
 }
+
+/** Task whose advice the DR severity grade can make more urgent. */
+const DR_KEY = 'dr'
+/** Grades that usually need an eye specialist within days to two weeks. */
+const ADVANCED_DR_GRADE = /^(severe|proliferative)\b/i
+
+/**
+ * The urgency of a flagged condition: the guide's, except that a flagged
+ * diabetic retinopathy whose most likely severity grade is severe
+ * non-proliferative or proliferative DR needs care within days (no later than
+ * about two weeks), not the guide's usual few weeks.
+ */
+function urgencyOf(kind: ModelKind, task: TaskResult, grade: GradeResult | null | undefined): { level: UrgencyLevel; text: string } | undefined {
+  const urgency = conditionContent(kind, task.key)?.urgency
+  const label = grade ? grade.labels[grade.top] : undefined
+  if (kind === 'fundus' && task.key === DR_KEY && grade && label && ADVANCED_DR_GRADE.test(label)) {
+    return {
+      level: 'prompt',
+      text: `The most likely severity grade is ${label} (${formatPercent(grade.probs[grade.top] ?? 0)}), which suggests advanced diabetic retinopathy: see an eye care professional within days, and no later than about two weeks. Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.`,
+    }
+  }
+  return urgency
+}
+
+/** Added to the Low advice for fundus photos: early diabetic retinopathy is often missed. */
+export const MILD_DR_NOTE =
+  'A Low result does not rule out early (mild) diabetic retinopathy, which a single photo often misses: if you have diabetes, keep up your regular diabetic eye screening.'
 
 /**
  * Recommended next step for a result. Starts from the overall band and is
@@ -102,17 +132,23 @@ function lowerFirst(s: string): string {
  * yet, the guide's same-day sentence for them is added, so a result that
  * keeps the routine band advice still says that a sudden dark or distorted
  * spot in central vision needs same-day care.
+ *
+ * `grade` (fundus): when diabetic retinopathy is flagged and its most likely
+ * severity grade is severe or proliferative, the advice asks for care within
+ * days. A Low fundus result adds that early diabetic retinopathy is often
+ * missed (MILD_DR_NOTE).
  */
 export function nextStepFor(
   kind: ModelKind,
   summary: Pick<ResultSummary, 'overallBand' | 'flagged' | 'headline'>,
+  grade?: GradeResult | null,
 ): NextStep {
   const band = summary.overallBand
   const bandRank = URGENCY_RANK[BAND_URGENCY[band]]
   const counted = summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
   let best: { task: TaskResult; level: Exclude<UrgencyLevel, 'routine'>; text: string } | null = null
   for (const task of counted) {
-    const urgency = conditionContent(kind, task.key)?.urgency
+    const urgency = urgencyOf(kind, task, grade)
     if (!urgency || urgency.level === 'routine') continue
     const rank = URGENCY_RANK[urgency.level]
     // The band advice is already at least this urgent.
@@ -134,6 +170,7 @@ export function nextStepFor(
         condition: { key: best.task.key, name: best.task.name, level: best.level, href: conditionHref(kind, best.task.key) },
       }
     : { ...NEXT_STEP[band], band, condition: null }
+  if (kind === 'fundus' && band === 'low') step.body = `${step.body} ${MILD_DR_NOTE}`
   if (centralVisionWarning(step.body)) return step
   // Counted conditions come in order of concern (summarizeResult).
   for (const task of counted) {
@@ -161,4 +198,4 @@ export const HEATMAP_EXPLANATION = {
 
 /** Explanation of how probabilities work, shown once per result. */
 export const PROBABILITY_NOTE =
-  'Each percentage is an independent estimate for one condition, so they do not add up to 100%. On each bar, S marks where Possible starts and H where Likely starts; each condition has its own cut-offs.'
+  'Each percentage is an independent estimate for one condition, so they do not add up to 100%. On each bar, P marks where Possible starts and L where Likely starts; each condition has its own cut-offs.'

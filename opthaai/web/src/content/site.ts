@@ -70,7 +70,7 @@ export const DATA_CITATIONS: Citation[] = [
   {
     name: 'RFMiD',
     group: 'fundus',
-    role: 'Color fundus photos labeled for many retinal diseases',
+    role: 'Color fundus photos labeled for many retinal diseases; also the source of the other fundus sample images on this site',
     reference:
       'Pachade S, Porwal P, Thulkar D, et al. Retinal Fundus Multi-Disease Image Dataset (RFMiD): a dataset for multi-disease detection research. Data. 2021;6(2):14.',
     url: 'https://doi.org/10.3390/data6020014',
@@ -95,7 +95,7 @@ export const DATA_CITATIONS: Citation[] = [
   {
     name: 'IDRiD',
     group: 'fundus',
-    role: 'Color fundus photos graded for diabetic retinopathy; also the source of the sample images on this site',
+    role: 'Color fundus photos graded for diabetic retinopathy; also the source of the diabetic retinopathy sample images on this site',
     reference:
       'Porwal P, Pachade S, Kamble R, et al. Indian Diabetic Retinopathy Image Dataset (IDRiD): a database for diabetic retinopathy screening research. Data. 2018;3(3):25.',
     url: 'https://doi.org/10.3390/data3030025',
@@ -125,7 +125,7 @@ export const DATA_CITATIONS: Citation[] = [
   {
     name: 'Multi-class color fundus collection (INFINITY project)',
     group: 'fundus',
-    role: 'Color fundus photos of diabetic retinopathy, glaucoma, myopia, optic disc edema, retinal detachment, retinitis pigmentosa, central serous chorioretinopathy and macular scar, gathered from public sources. Its photos of the front of the eye (pterygium) help the image type check recognize images that are not of the retina',
+    role: 'Color fundus photos of diabetic retinopathy, glaucoma, myopia, optic disc edema, retinal detachment, retinitis pigmentosa and macular scar, gathered from public sources (the copy used had no central serous chorioretinopathy photos). Its photos of the front of the eye (pterygium) help the image type check recognize images that are not of the retina',
     reference: 'Color fundus eye image collection published on Hugging Face (Peacein/color-fundus-eye) as part of the INFINITY project.',
     url: 'https://huggingface.co/datasets/Peacein/color-fundus-eye',
     license: 'Not stated by the publisher',

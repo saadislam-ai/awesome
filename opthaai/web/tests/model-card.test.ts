@@ -21,6 +21,7 @@ import {
   datasetNote,
   experimentalReasons,
   experimentalReasonText,
+  headlineSeveritySplit,
   modelDatasetNotes,
   notesFor,
   reasonQuotesDatasetSensitivity,
@@ -31,12 +32,16 @@ import {
   modelsAnchor,
   modelsHref,
   oneClassNote,
+  severityCaveat,
+  severitySentence,
+  severitySplits,
   sharePercent,
+  specificityFloorConditions,
   taskAccuracy,
   testImagesSentence,
 } from '../src/components/content/modelCard.ts'
 import type { ModelResult, TaskResult } from '../src/lib/inference-protocol.ts'
-import { validateManifest, type Manifest, type TaskSpec } from '../src/lib/manifest.ts'
+import { formatMetric, validateManifest, type Manifest, type TaskSpec } from '../src/lib/manifest.ts'
 import { band } from '../src/lib/math.ts'
 import { summarizeResult, type ResultSummary } from '../src/lib/results.ts'
 
@@ -471,5 +476,157 @@ describe('copy about percentages and cut-offs', () => {
     const items = faqItems({ totalDownload: null, stub: false })
     expect(items.map((i) => i.id)).toContain('faq-percentage')
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length)
+  })
+})
+
+describe('the installed (real) manifest', () => {
+  // Expectations are read from the manifest itself, so the tests follow a re-evaluated model.
+  const real = validateManifest(JSON.parse(readFileSync('public/models/manifest.json', 'utf8')))
+  const fundus = real.models.fundus
+  const whole = (v: number) => `${Math.round(v * 100)}%`
+  const ps = (key: string, source: string) => task(real, 'fundus', key).metrics?.per_source?.[source] as Record<string, unknown>
+  const m2 = (key: string) => ps(key, 'Messidor-2') as { sensitivity_mild: number; sensitivity_referable: number; n_mild: number; n_referable: number; sensitivity_mild_ci: [number, number]; sensitivity_referable_ci: [number, number] }
+  const floorKeys = (['fundus', 'oct'] as const).flatMap((k) =>
+    real.models[k].tasks.filter((t) => t.validation?.operating_points?.specificity_floor_applied === true).map((t) => `${k}.${t.key}`),
+  )
+
+  it('has the DR severity split and the raised cut-offs these tests are about', () => {
+    expect(typeof m2('dr').sensitivity_mild).toBe('number')
+    expect(typeof m2('abnormal').sensitivity_referable).toBe('number')
+    expect(floorKeys.length).toBeGreaterThan(0)
+  })
+
+  it('reads the sensitivity for mild and for moderate or worse DR per dataset', () => {
+    const dr = task(real, 'fundus', 'dr')
+    const messidor = taskAccuracy(dr).sources.find((s) => s.name === 'Messidor-2')
+    const e = m2('dr')
+    expect(messidor?.mild).toEqual({ value: e.sensitivity_mild, ci: e.sensitivity_mild_ci, n: e.n_mild })
+    expect(messidor?.referable).toEqual({ value: e.sensitivity_referable, ci: e.sensitivity_referable_ci, n: e.n_referable })
+    // Datasets without DR grades have no split.
+    expect(taskAccuracy(dr).sources.find((s) => s.name === 'RFMiD')?.mild).toBeNull()
+  })
+
+  it('quotes the external Messidor-2 set for DR and the any-abnormality score', () => {
+    const dr = task(real, 'fundus', 'dr')
+    const split = headlineSeveritySplit(dr, fundus.datasets)
+    expect(split).toMatchObject({ source: 'Messidor-2', external: true })
+    expect(severitySplits(dr, fundus.datasets).filter((s) => s.external).map((s) => s.source)).toEqual(['Messidor-2'])
+    const e = m2('dr')
+    expect(severitySentence(split!)).toBe(
+      `On the external Messidor-2 test set (not used for training or for choosing the cut-offs), ${whole(e.sensitivity_referable)} of the images with moderate or worse diabetic retinopathy, the stage that needs referral, were shown as Possible or Likely, but only ${whole(e.sensitivity_mild)} of those with mild (early) diabetic retinopathy.`,
+    )
+    expect(severityCaveat(split!)).toContain(
+      `on the external Messidor-2 test set, ${whole(e.sensitivity_mild)} of the photos with mild diabetic retinopathy were flagged, against ${whole(e.sensitivity_referable)} of those with moderate or worse disease. A Low result does not rule out early diabetic retinopathy`,
+    )
+    const abn = headlineSeveritySplit(task(real, 'fundus', 'abnormal'), fundus.datasets)
+    expect(abn).toMatchObject({ source: 'Messidor-2', external: true })
+    expect(severitySentence(abn!)).toContain(`${whole(m2('abnormal').sensitivity_referable)} of the images with moderate or worse`)
+    // OCT tasks have no DR grades.
+    for (const t of real.models.oct.tasks) expect(headlineSeveritySplit(t, real.models.oct.datasets)).toBeNull()
+  })
+
+  it('wording for the severity split: "often missed" below 50 percent, softer above', () => {
+    const base = { source: 'X', external: false, auc: null, referable: { value: 0.9, ci: null, n: 100 } }
+    expect(severityCaveat({ ...base, mild: { value: 0.3, ci: null, n: 50 } })).toMatch(/^Mild \(early\) diabetic retinopathy is often missed: on the X test images, 30%/)
+    expect(severityCaveat({ ...base, mild: { value: 0.7, ci: null, n: 50 } })).toMatch(/is missed more often than more advanced disease/)
+    expect(severityCaveat({ ...base, mild: { value: 0.88, ci: null, n: 50 } })).toMatch(/can be missed/)
+    expect(severitySentence({ ...base, mild: { value: 0.88, ci: null, n: 50 } })).toMatch(/Possible or Likely, and 88% of those with mild/)
+  })
+
+  it('knows where the 80 percent specificity floor raised the Possible cut-off', () => {
+    for (const k of floorKeys) {
+      const [kind, key] = k.split('.') as ['fundus' | 'oct', string]
+      expect(taskAccuracy(task(real, kind, key)).validation?.specFloorApplied, k).toBe(true)
+    }
+    expect(taskAccuracy(task(real, 'fundus', 'dr')).validation?.specFloorApplied).toBe(false)
+    expect(specificityFloorConditions(real)).toHaveLength(floorKeys.length)
+    expect(specificityFloorConditions(real)).toContain('the fundus any-abnormality score')
+    expect(specificityFloorConditions(real)).toContain('glaucoma (suspect)')
+  })
+
+  it('renders the severity split, the raised cut-off and one-sentence reasons on the Models page', async () => {
+    const ModelCard = await load<FunctionComponent<{ manifest: Manifest }>>('../src/pages/Models.tsx', 'ModelCard')
+    const { MemoryRouter } = await import('react-router-dom')
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ModelCard, { manifest: real })))
+    const t = text(html)
+    expect(t).not.toMatch(/\bNaN\b|\bundefined\b|\bnull\b/)
+    const card = (kind: string, key: string) => text(new RegExp(`id="${kind}-${key}"[\\s\\S]*?</article>`).exec(html)?.[0] ?? '')
+    const dr = card('fundus', 'dr')
+    const e = m2('dr')
+    expect(dr).toContain(`Mild DR: ${formatMetric(e.sensitivity_mild, 'percent')} of ${e.n_mild} (${formatPercentRange(e.sensitivity_mild_ci)})`)
+    expect(dr).toContain(`Moderate or worse DR: ${formatMetric(e.sensitivity_referable, 'percent')} of ${e.n_referable} (${formatPercentRange(e.sensitivity_referable_ci)})`)
+    expect(dr).toContain('By severity: On the external Messidor-2 test set')
+    expect(card('fundus', 'abnormal')).toContain(`Mild DR: ${formatMetric(m2('abnormal').sensitivity_mild, 'percent')} of ${m2('abnormal').n_mild}`)
+    // Raised cut-off, with the validation sensitivity it left.
+    for (const k of floorKeys) {
+      const [kind, key] = k.split('.') as ['fundus' | 'oct', string]
+      const sens = task(real, kind, key).validation?.operating_points?.sensitivity ?? null
+      expect(card(kind, key), k).toMatch(/The Possible cut-off was raised so that at least 80 percent of the validation images without the condition stay Low/)
+      expect(card(kind, key), k).toContain(`(${formatMetric(sens, 'percent')} of them on the validation images)`)
+    }
+    expect(dr).not.toContain('The Possible cut-off was raised so that')
+    // Summary table: one sentence, later reasons in lower case.
+    const multi = real.models.fundus.tasks.find((x) => experimentalReasons(x).length > 1)!
+    expect(t).toContain(experimentalReasonText(multi)!)
+    expect(t).not.toMatch(/; (Trained|Misses|Only|More|Finds|Lower) /)
+    // No "pending" sentence when every condition has test results.
+    expect(t).not.toContain('Results that are not available yet are shown as pending')
+  })
+
+  it('labels the experimental fundus summary score on the result, with its reason', async () => {
+    const Summary = await load<FunctionComponent<Record<string, unknown>>>('../src/features/analyzer/ResultSummary.tsx', 'ResultSummary')
+    const abnSpec = task(real, 'fundus', 'abnormal')
+    expect(abnSpec.experimental).toBe(true)
+    const th = abnSpec.thresholds
+    const abnormal: TaskResult = { key: 'abnormal', index: 12, name: abnSpec.name, experimental: true, logit: 0, p: 0.11, band: band(0.11, th), thresholds: th }
+    const s = summarizeResult({ tasks: [abnormal] })
+    const t = text(renderToStaticMarkup(createElement(Summary, { summary: s, abnormalSpec: abnSpec })))
+    expect(t).toContain('Any abnormality score: 11% (Low) Experimental')
+    expect(t).toContain(`Experimental summary score: treat it with extra caution. Why: ${experimentalReasonText(abnSpec)}. A Low score does not rule out eye disease.`)
+    expect(t).toContain('P marks where Possible starts and L where Likely starts')
+    // Not experimental: no badge, no reason.
+    const plain = text(renderToStaticMarkup(createElement(Summary, { summary: summarizeResult({ tasks: [{ ...abnormal, experimental: false }] }) })))
+    expect(plain).not.toContain('Experimental')
+  })
+
+  it('shows the DR grade only when DR is flagged, the mild DR caveat when it is Low, and the image limit of flagged conditions', async () => {
+    const List = await load<FunctionComponent<Record<string, unknown>>>('../src/features/analyzer/ConditionList.tsx', 'ConditionList')
+    const { MemoryRouter } = await import('react-router-dom')
+    const tr = (key: string, p: number): TaskResult => {
+      const sp = task(real, 'fundus', key)
+      return { key, index: fundus.tasks.indexOf(sp), name: sp.name, experimental: sp.experimental, logit: 0, p, band: band(p, sp.thresholds), thresholds: sp.thresholds }
+    }
+    const grade = { labels: fundus.grade!.labels, probs: [0.39, 0.47, 0.1, 0.01, 0.03], top: 1 }
+    const render = (tasks: TaskResult[]) => {
+      const result = { kind: 'fundus', tasks, grade, cam: null } as unknown as ModelResult
+      return renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(List, { result, diseases: summarizeResult(result).diseases, spec: fundus, heatmapKey: null, onShowHeatmap: () => {}, heatmapAvailable: false }),
+        ),
+      )
+    }
+    const low = render([tr('dr', 0.004), tr('glaucoma', 0.79)])
+    expect(low).not.toContain('data-testid="dr-grade"')
+    expect(text(low)).not.toContain('Most likely grade')
+    expect(text(low)).toContain('Severity grade not shown: it is only meaningful when diabetic retinopathy is flagged.')
+    expect(text(low)).toContain(`on the external Messidor-2 test set, ${whole(m2('dr').sensitivity_mild)} of the photos with mild diabetic retinopathy were flagged`)
+    expect(text(low)).toContain('Keep in mind: Glaucoma cannot be diagnosed from a photo alone.')
+    const flagged = render([tr('dr', 0.9), tr('glaucoma', 0.01)])
+    expect(flagged).toContain('data-testid="dr-grade"')
+    expect(text(flagged)).toContain('unreliable for other eye diseases')
+    expect(flagged).not.toContain('data-testid="severity-caveat"')
+    expect(text(flagged)).toContain('Keep in mind: A single photo of the central retina can miss changes in the periphery')
+    expect(text(flagged)).not.toContain('Glaucoma cannot be diagnosed')
+  })
+
+  it('explains the 80 percent specificity floor wherever the cut-offs are explained', () => {
+    const src = (f: string) => readFileSync(f, 'utf8').replace(/\s+/g, ' ')
+    for (const f of ['src/pages/HowItWorks.tsx', 'src/pages/Models.tsx', 'src/content/faq.tsx', '../MODEL_INTERFACE.md', '../training/README.md', 'src/lib/manifest.ts']) {
+      expect(src(f), f).toMatch(/80 percent/)
+    }
+    expect(src('../MODEL_INTERFACE.md')).toContain('specificity_floor_applied')
+    expect(src('../MODEL_INTERFACE.md')).toContain('sensitivity_mild')
   })
 })

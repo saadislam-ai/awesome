@@ -251,6 +251,60 @@ def evaluate_task(vz, vy, vs, tz, ty, ts, grade=None):
     return rec
 
 
+BAND_NAMES = ("low", "possible", "likely")
+
+
+def task_bands(z, tasks, recs):
+    """Band per image and task (0 Low, 1 Possible, 2 Likely), with the published calibration and cut-offs."""
+    out = np.zeros(z.shape, dtype=int)
+    for j, t in enumerate(tasks):
+        c, th = recs[t]["calibration"], recs[t]["thresholds"]
+        p = sigmoid(c["a"] * z[:, j] + c["b"])
+        out[:, j] = (p >= th["screen"]).astype(int) + (p >= th["high"]).astype(int)
+    return out
+
+
+def overall_band(b, tasks):
+    """Overall result as on the result screen (web/src/lib/results.ts), from task bands b [N, T].
+
+    It is the band of the "any abnormality" score, raised to Likely when any single condition is Likely.
+    A condition in the Possible band is listed as a borderline finding but does not raise the overall
+    result: every condition's Possible cut-off is tuned for sensitivity, so with a dozen conditions most
+    healthy eyes would otherwise come out Possible, and an overall Possible would then be more common in
+    healthy eyes than in eyes with disease. Returns (overall band, has a borderline finding)."""
+    ai = tasks.index("abnormal")
+    cond = [j for j, t in enumerate(tasks) if t != "abnormal"]
+    return np.where((b[:, cond] == 2).any(1), 2, b[:, ai]), (b[:, cond] == 1).any(1)
+
+
+def overall_outcomes(tz, ty, ts, tasks, recs):
+    """How often test images without and with a condition (the abnormal label) get each overall result.
+
+    Pooled over the datasets that have both (as the headline metrics), plus each dataset on its own.
+    "low_with_borderline" counts overall Low results that list at least one Possible condition."""
+    ai = tasks.index("abnormal")
+    y = ty[:, ai]
+    known = y >= 0
+    inf = informative(ts[known], y[known])
+    ov, border = overall_band(task_bands(tz, tasks, recs), tasks)
+
+    def counts(mask):
+        res = {}
+        for name, lab in (("no_condition", 0), ("condition", 1)):
+            m = mask & (y == lab)
+            e = {"n": int(m.sum())}
+            for k, band in enumerate(BAND_NAMES):
+                e[band] = int((ov[m] == k).sum())
+            e["low_with_borderline"] = int((m & (ov == 0) & border).sum())
+            res[name] = e
+        return res
+
+    out = {"rule": "abnormal band, raised to likely when any condition is likely",
+           "test_sets": [SOURCE_NAMES.get(s, s) for s in inf], **counts(known & np.isin(ts, inf)),
+           "per_source": {SOURCE_NAMES.get(s, s): counts(known & (ts == s)) for s in inf}}
+    return out
+
+
 def evaluate_grade(gl, g, src):
     gm = g >= 0
     res = {"qwk": r4(cohen_kappa_score(g[gm], gl[gm].argmax(1), weights="quadratic")),
@@ -288,6 +342,9 @@ def main():
               f"pos/neg {mm['n_pos']}/{mm['n_neg']} thr {th['screen']}/{th['high']} "
               f"cal {rec['calibration']} testcal {mm.get('test_calibration')} val {rec['val']['operating_points']} "
               f"per-source(auc,sens,spec) {ps}", flush=True)
+    if "abnormal" in tasks:
+        out["overall"] = overall_outcomes(tz, ty, ts, tasks, out["tasks"])
+        print("overall", json.dumps({k: v for k, v in out["overall"].items() if k != "per_source"}), flush=True)
     if "test_grade_logits" in d.files:
         out["grade"] = evaluate_grade(d["test_grade_logits"], d["test_grade"], ts)
         print("grade", json.dumps(out["grade"]))

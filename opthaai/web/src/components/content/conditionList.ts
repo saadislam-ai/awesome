@@ -13,7 +13,7 @@ import {
   type ConditionContent,
 } from '../../content/conditions.ts'
 import { diseaseTasks, type Manifest, type ModelKind } from '../../lib/manifest.ts'
-import { experimentalReasonText } from './modelCard.ts'
+import { experimentalReasonText, headlineSeveritySplit, type SeveritySplit } from './modelCard.ts'
 
 export interface ConditionEntry {
   kind: ModelKind
@@ -27,6 +27,8 @@ export interface ConditionEntry {
   anchor: string
   href: string
   content: ConditionContent | undefined
+  /** Diabetic retinopathy: sensitivity for mild and for moderate or worse DR on one test dataset (manifest), else null. */
+  severity: SeveritySplit | null
 }
 
 export const MODEL_KINDS: ModelKind[] = ['fundus', 'oct']
@@ -44,8 +46,10 @@ export function conditionEntries(manifest: Manifest | null, kind: ModelKind): Co
       anchor: conditionAnchor(kind, c.key),
       href: conditionHref(kind, c.key),
       content: c,
+      severity: null,
     }))
   }
+  const datasets = Array.isArray(manifest.models[kind].datasets) ? manifest.models[kind].datasets : []
   return diseaseTasks(manifest.models[kind]).map((t) => {
     const content = conditionContent(kind, t.key)
     return {
@@ -58,6 +62,7 @@ export function conditionEntries(manifest: Manifest | null, kind: ModelKind): Co
       anchor: conditionAnchor(kind, t.key),
       href: conditionHref(kind, t.key),
       content,
+      severity: headlineSeveritySplit(t, datasets),
     }
   })
 }

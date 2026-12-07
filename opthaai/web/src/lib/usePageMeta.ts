@@ -13,7 +13,7 @@ export const SITE_NAME = 'OpthaAI'
 export const SITE_URL = 'https://opthaai.com'
 export const SITE_AUTHOR = 'By Dr. Saad Islam'
 export const DEFAULT_DESCRIPTION =
-  'Free AI eye screening aid: upload a retinal fundus photo or OCT scan and get estimated probabilities of diabetic retinopathy, glaucoma, AMD and more. Images are analyzed on your device. Not a diagnosis. By Dr. Saad Islam.'
+  'Free AI eye screening aid: upload a retinal fundus photo or OCT scan and get AI estimates for diabetic retinopathy, glaucoma, AMD and more. Images are analyzed on your device. Not a diagnosis. By Dr. Saad Islam.'
 
 export interface PageMeta {
   /** Page title without the site name. Omit for the home page. */

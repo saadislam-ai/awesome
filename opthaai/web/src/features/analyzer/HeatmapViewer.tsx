@@ -178,7 +178,7 @@ export function HeatmapViewer({
             >
               {tasks.map((t) => (
                 <option key={t.key} value={t.key}>
-                  {t.name} ({formatPercent(t.p, t.thresholds)})
+                  {t.name} ({formatPercent(t.p, t.thresholds)}){t.experimental ? ', experimental' : ''}
                 </option>
               ))}
             </select>

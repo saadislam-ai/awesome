@@ -16,7 +16,7 @@
  */
 import { DATA_CITATIONS, type Citation, type CitationGroup } from '../../content/site.ts'
 import type { DatasetSpec, Manifest } from '../../lib/manifest.ts'
-import { datasetImages, datasetUse, pretrainedWeights, type PretrainedSpec } from './modelCard.ts'
+import { datasetImages, datasetNote, datasetUse, pretrainedWeights, type PretrainedSpec } from './modelCard.ts'
 
 export interface DatasetCredit {
   name: string
@@ -31,6 +31,12 @@ export interface DatasetCredit {
   referenceUrl: string | null
   /** How many images the installed model version used (see `datasetUsage`); null when not known. */
   usage: string | null
+  /**
+   * The manifest's caveat for this dataset (`note`), for example that it was
+   * split per image because it has no patient IDs, so its results may be
+   * optimistic. Null when there is none.
+   */
+  note: string | null
 }
 
 export interface DatasetCreditGroup {
@@ -132,6 +138,7 @@ function fromManifest(d: DatasetSpec, group: CitationGroup, citations: Citation[
     reference: c?.reference ?? null,
     referenceUrl,
     usage: datasetUsage(d),
+    note: datasetNote(d),
   }
 }
 
@@ -144,6 +151,7 @@ function fromCitation(c: Citation): DatasetCredit {
     reference: c.reference,
     referenceUrl: null,
     usage: null,
+    note: null,
   }
 }
 

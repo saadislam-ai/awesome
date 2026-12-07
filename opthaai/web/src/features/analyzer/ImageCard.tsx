@@ -344,10 +344,11 @@ function NeedsModality({ item }: { item: AnalyzerItem }) {
     <div data-testid="needs-modality">
       <Callout tone="warning" title="This does not look like a retinal photo or OCT scan">
         <p>
-          The image type check was not confident
-          {gate ? ` (most likely: ${gate.top.label === 'oct' ? 'OCT' : gate.top.label}, ${formatPercent(gate.top.p, [gate.minConfidence])})` : ''}. OpthaAI only
-          works with color photographs of the back of the eye (fundus photos) and OCT B-scans of the retina. Photos of
-          the outside of the eye, faces or other images give meaningless results.
+          {gate?.top.label === 'other'
+            ? `The image type check found that this is most likely not a fundus photo or OCT scan (other image, ${formatPercent(gate.top.p, [gate.minConfidence])}).`
+            : `The image type check was not confident${gate ? ` (most likely: ${gate.top.label === 'oct' ? 'OCT scan' : 'fundus photo'}, ${formatPercent(gate.top.p, [gate.minConfidence])})` : ''}.`}{' '}
+          OpthaAI only works with color photographs of the back of the eye (fundus photos) and OCT B-scans of the
+          retina. Photos of the outside of the eye, faces or other images give meaningless results.
         </p>
         <p className="mt-2">If you are sure this is one of them, choose the type to continue. Otherwise remove the image.</p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -390,7 +391,7 @@ function ErrorState({ item }: { item: AnalyzerItem }) {
 
 function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: ModelResult; manifest: Manifest | null }) {
   const summary = useMemo(() => summarizeResult(result), [result])
-  const step = useMemo(() => nextStepFor(result.kind, summary), [result.kind, summary])
+  const step = useMemo(() => nextStepFor(result.kind, summary, result.grade), [result.kind, summary, result.grade])
   const [camKey, setCamKey] = useState<string | null>(summary.defaultCamKey)
   const [view, setView] = useState<HeatmapView>('heatmap')
   const heatmapRef = useRef<HTMLDivElement>(null)
@@ -456,7 +457,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
         </Callout>
       ) : null}
 
-      <ResultSummary summary={summary} />
+      <ResultSummary summary={summary} abnormalSpec={spec?.tasks.find((t) => t.key === summary.abnormal?.key)} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8 print:grid print:grid-cols-[16rem_minmax(0,1fr)] print:gap-5">
         <div ref={heatmapRef} className="lg:sticky lg:top-24 lg:self-start print:static">

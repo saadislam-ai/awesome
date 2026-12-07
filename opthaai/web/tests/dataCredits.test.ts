@@ -94,7 +94,7 @@ describe('About page dataset credits', () => {
         },
         { name: 'Messidor-2', license: 'Messidor-2 research licence (ADCIS)', url: 'https://www.adcis.net/en/third-party/messidor2/', images: { train: 0, val: 0, test: 1744 } },
         { name: 'IDRiD (Indian Diabetic Retinopathy Image Dataset)', license: 'CC BY 4.0', url: 'https://idrid.grand-challenge.org/', images: { train: 0, val: 0, test: 0 } },
-        { name: 'A new dataset', url: 'https://example.org/new', images: 12 },
+        { name: 'A new dataset', url: 'https://example.org/new', images: 12, note: 'Split per image, so its results may be optimistic.' },
         { license: 'no name: skipped' },
         'not an object',
       ]
@@ -123,6 +123,9 @@ describe('About page dataset credits', () => {
     expect(idrid.usage).toBe('Not used to train or test this model version')
     // No citation and no license in the manifest: still listed, license "not stated".
     expect(extra).toMatchObject({ role: null, reference: null, license: null, usage: '12 images used' })
+    // The manifest's dataset caveat is credited with the dataset.
+    expect(extra.note).toBe('Split per image, so its results may be optimistic.')
+    expect(odir.note).toBeNull()
     // The OCT model and the image type check have no manifest datasets: hand-written list.
     expect(credits.groups.find((g) => g.key === 'oct')!.fromManifest).toBe(false)
     expect(credits.groups.find((g) => g.key === 'gate')!.credits.map((c) => c.name)).toEqual(
@@ -135,6 +138,8 @@ describe('About page dataset credits', () => {
     const html = await render(manifest)
     expect(html).toContain('License: not stated')
     expect(html).toContain('Starting weights')
+    expect(html).toContain('data-testid="dataset-credit-note"')
+    expect(html).toContain('Split per image, so its results may be optimistic.')
   })
 
   it('uses gate datasets from the manifest when a future manifest lists them', () => {

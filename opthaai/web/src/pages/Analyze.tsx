@@ -85,7 +85,7 @@ export default function Analyze() {
   usePageMeta({
     title: 'Analyze an eye image',
     description:
-      'Upload a retinal fundus photo or OCT scan and get AI-estimated probabilities of eye disease, computed privately on your device. Not a diagnosis.',
+      'Upload a retinal fundus photo or OCT scan and get AI estimates for common eye conditions, computed privately on your device. Not a diagnosis.',
   })
   const { manifest, loading, error, reload } = useManifest()
   const items = useAnalyzer((s) => s.items)
@@ -171,7 +171,7 @@ export default function Analyze() {
           size="xl"
           eyebrow="Analyzer"
           title="Analyze an eye image"
-          lead="Add a retinal fundus photograph or an OCT B-scan. OpthaAI estimates the probability of common eye conditions right here in your browser."
+          lead="Add a retinal fundus photograph or an OCT B-scan. OpthaAI gives an AI estimate (a percentage and a Low, Possible or Likely band) for common eye conditions right here in your browser."
           leadClassName="hidden sm:block"
         >
           <p className="hidden items-center gap-2 rounded-full bg-brand-50 px-3.5 py-1.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 sm:inline-flex">

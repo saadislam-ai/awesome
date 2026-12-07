@@ -17,6 +17,11 @@ function CreditCard({ c }: { c: DatasetCredit }) {
       <p className="mt-1 text-xs font-medium text-navy-600">License: {c.license ?? 'not stated'}</p>
       {c.role ? <p className="mt-2 text-sm text-navy-700">{c.role}.</p> : null}
       {c.usage ? <p className="mt-1 text-sm text-navy-700">{c.usage}.</p> : null}
+      {c.note ? (
+        <p className="mt-2 rounded-lg bg-risk-possible-bg/70 px-3 py-2 text-xs leading-5 text-navy-800" data-testid="dataset-credit-note">
+          <span className="font-semibold">Note:</span> {c.note}
+        </p>
+      ) : null}
       {c.reference ? <p className="mt-2 text-sm leading-6 text-navy-800">{c.reference}</p> : null}
       {c.url || c.referenceUrl ? (
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">

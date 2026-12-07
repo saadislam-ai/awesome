@@ -3,8 +3,9 @@
 By Dr. Saad Islam
 
 OpthaAI is a free website where anyone can upload a retinal fundus photograph or an
-OCT B-scan and get AI-estimated probabilities of eye diseases (diabetic retinopathy,
-glaucoma, AMD, cataract, myopia, DME, CNV, drusen and more). All AI inference runs in
+OCT B-scan and get AI estimates (a percentage and a Low, Possible or Likely band, not
+the chance of having the disease) for eye diseases (diabetic retinopathy, glaucoma,
+AMD, cataract, myopia, DME, CNV, drusen and more). All AI inference runs in
 the browser with onnxruntime-web inside a Web Worker: **images never leave the user's
 device**.
 

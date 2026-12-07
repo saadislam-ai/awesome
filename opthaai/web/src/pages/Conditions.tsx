@@ -8,7 +8,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { EmergencyNotice, MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import { conditionEntries, MODEL_KINDS, MODALITY_GROUP_LABEL, type ConditionEntry } from '../components/content/conditionList.ts'
-import { modelsHref } from '../components/content/modelCard.ts'
+import { modelsHref, severitySentence } from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { ButtonLink } from '../components/ui/Button.tsx'
@@ -139,7 +139,7 @@ export default function Conditions() {
           <div className="rounded-(--radius-card) border border-brand-100 bg-brand-50 p-6 sm:p-8">
             <h2 className="text-2xl font-bold tracking-tight">Have a retinal photo or OCT scan?</h2>
             <p className="mt-2 max-w-2xl text-navy-700">
-              OpthaAI can estimate the probability of these conditions privately in your browser. It is a learning
+              OpthaAI can give an AI estimate for these conditions privately in your browser. It is a learning
               aid, not a diagnosis: share any concern with an eye care professional.
             </p>
             <ButtonLink to="/analyze" className="mt-5" rightIcon={<IconArrowRight size={16} />}>
@@ -246,6 +246,12 @@ function ConditionSection({ entry }: { entry: ConditionEntry }) {
                   <span className="font-semibold text-navy-900">Limit: </span>
                   {c.imageLimit}
                 </span>
+              </p>
+            ) : null}
+            {entry.severity ? (
+              <p className="mt-2 text-sm leading-6 text-navy-700" data-testid="guide-severity">
+                <span className="font-semibold text-navy-900">Mild versus more advanced disease: </span>
+                {severitySentence(entry.severity)}
               </p>
             ) : null}
           </Field>

@@ -11,7 +11,12 @@
  * condition's heatmap (the buttons pick which heatmap is on the image: the
  * one whose heatmap is drawn is pressed, none while the viewer shows the
  * image without heatmap; the label never changes). The DR severity
- * distribution sits under diabetic retinopathy.
+ * distribution sits under diabetic retinopathy, and only when it is flagged:
+ * the grade head learned only from DR-graded photos, so next to a Low DR
+ * estimate (or on another disease) its "most likely grade" would mislead.
+ * A flagged condition repeats the guide's image limit in the row (for
+ * example that a photo can only raise suspicion of glaucoma); a Low row of a
+ * task with DR severity results (dr) says how often mild DR was missed.
  * By Dr. Saad Islam
  */
 import { useId, useState } from 'react'
@@ -20,15 +25,18 @@ import { Badge } from '../../components/ui/Badge.tsx'
 import { RiskBadge } from '../../components/ui/RiskBadge.tsx'
 import { IconCheckCircle, IconChevronDown, IconFlask } from '../../components/ui/icons.tsx'
 import type { GradeResult, ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
-import { conditionHref } from '../../content/conditions.ts'
+import { conditionContent, conditionHref } from '../../content/conditions.ts'
 import {
   experimentalReasonText,
   formatCount,
   formatPercentRange,
+  headlineSeveritySplit,
   modelsHref,
   reasonQuotesDatasetSensitivity,
   sensitivityCount,
+  severityCaveat,
   thresholdPercent,
+  type SeveritySplit,
 } from '../../components/content/modelCard.ts'
 import { formatCI, formatMetric, type ModelKind, type ModelSpec, type TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent } from '../../lib/math.ts'
@@ -70,19 +78,23 @@ export function ConditionList({ result, diseases, spec, heatmapKey, onShowHeatma
         </p>
       ) : null}
       <ul className="mt-3 divide-y divide-navy-100 rounded-xl border border-navy-100" data-testid="condition-list">
-        {rows.map((t) => (
+        {rows.map((t) => {
+          const taskSpec = spec?.tasks.find((s) => s.key === t.key)
+          return (
           <ConditionRow
             key={t.key}
             kind={result.kind}
             task={t}
-            spec={spec?.tasks.find((s) => s.key === t.key)}
+            spec={taskSpec}
+            severity={taskSpec ? headlineSeveritySplit(taskSpec, Array.isArray(spec?.datasets) ? spec.datasets : []) : null}
             grade={t.key === GRADE_TASK_KEY ? result.grade : null}
             qwk={spec?.grade?.metrics?.qwk ?? null}
             shown={heatmapKey === t.key}
             onShowHeatmap={heatmapAvailable ? () => onShowHeatmap(t.key) : undefined}
             heatmapHintId={heatmapHintId}
           />
-        ))}
+          )
+        })}
       </ul>
       {result.grade && !hasGradeRow ? (
         <GradeDistribution grade={result.grade} qwk={spec?.grade?.metrics?.qwk ?? null} className="mt-3" />
@@ -95,6 +107,8 @@ interface ConditionRowProps {
   kind: ModelKind
   task: TaskResult
   spec: TaskSpec | undefined
+  /** Sensitivity for mild and for moderate or worse DR on one test dataset (dr only), from the manifest. */
+  severity: SeveritySplit | null
   grade: GradeResult | null
   qwk: number | null
   /** This condition's heatmap is the one drawn on the image. */
@@ -104,7 +118,7 @@ interface ConditionRowProps {
   heatmapHintId: string
 }
 
-function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heatmapHintId }: ConditionRowProps) {
+function ConditionRow({ kind, task, spec, severity, grade, qwk, shown, onShowHeatmap, heatmapHintId }: ConditionRowProps) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const m = spec?.metrics ?? null
@@ -118,6 +132,9 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
   // The reason quotes the sensitivity on one dataset: say that this one is across all test images.
   const acrossAll = !!spec && task.experimental && reasonQuotesDatasetSensitivity(spec)
   const details = modelsHref(kind, task.key)
+  const flagged = task.band !== 'low'
+  // What one image cannot show (e.g. glaucoma needs pressure, visual field and OCT tests), in the row when flagged.
+  const limit = flagged ? conditionContent(kind, task.key)?.imageLimit : undefined
   return (
     <li className="print-avoid-break p-3 sm:p-4" data-testid="condition-row" data-key={task.key} data-band={task.band}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
@@ -146,6 +163,16 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
         </div>
       </div>
       <ProbabilityBar p={task.p} band={task.band} thresholds={task.thresholds} className="mt-2" />
+      {limit ? (
+        <p className="mt-1 text-xs leading-5 text-navy-700" data-testid="image-limit">
+          <span className="font-semibold text-navy-900">Keep in mind:</span> {limit}
+        </p>
+      ) : null}
+      {!flagged && severity ? (
+        <p className="mt-1 text-xs leading-5 text-navy-700" data-testid="severity-caveat">
+          {severityCaveat(severity)}
+        </p>
+      ) : null}
       <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-navy-600">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {/* Short: test AUC and sensitivity; everything else is on the Models page (link). */}
@@ -233,7 +260,12 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
           </Link>
         </p>
       </div>
-      {grade ? <GradeDistribution grade={grade} qwk={qwk} className="mt-3" /> : null}
+      {grade && flagged ? <GradeDistribution grade={grade} qwk={qwk} className="mt-3" /> : null}
+      {grade && !flagged ? (
+        <p className="mt-2 text-xs leading-5 text-navy-600" data-testid="dr-grade-hidden">
+          Severity grade not shown: it is only meaningful when diabetic retinopathy is flagged.
+        </p>
+      ) : null}
     </li>
   )
 }

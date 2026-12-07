@@ -29,31 +29,31 @@
    "modality_source": "gate",
    "tasks": {
     "dr": {
-     "p": 0.01321,
+     "p": 0.012044,
      "band": "low",
      "logit": -4.546186,
      "experimental": false
     },
     "glaucoma": {
-     "p": 0.105304,
+     "p": 0.097018,
      "band": "low",
      "logit": -2.192533,
      "experimental": true
     },
     "amd": {
-     "p": 0.004799,
+     "p": 0.005531,
      "band": "low",
      "logit": -5.295724,
      "experimental": false
     },
     "cataract": {
-     "p": 0.073546,
-     "band": "low",
+     "p": 0.091094,
+     "band": "possible",
      "logit": -2.734105,
      "experimental": false
     },
     "myopia": {
-     "p": 0.041704,
+     "p": 0.044482,
      "band": "low",
      "logit": -3.006546,
      "experimental": false
@@ -65,13 +65,13 @@
      "experimental": true
     },
     "rvo": {
-     "p": 0.001702,
+     "p": 0.001943,
      "band": "low",
      "logit": -6.020257,
      "experimental": true
     },
     "disc_edema": {
-     "p": 0.010278,
+     "p": 0.008793,
      "band": "low",
      "logit": -4.129824,
      "experimental": false
@@ -89,19 +89,19 @@
      "experimental": false
     },
     "cscr": {
-     "p": 0.008811,
+     "p": 0.010164,
      "band": "low",
      "logit": -3.635978,
      "experimental": true
     },
     "macular_scar": {
-     "p": 0.003437,
+     "p": 0.004175,
      "band": "low",
      "logit": -4.904046,
      "experimental": false
     },
     "abnormal": {
-     "p": 0.106174,
+     "p": 0.103142,
      "band": "low",
      "logit": -2.487202,
      "experimental": true
@@ -109,8 +109,8 @@
    },
    "summary": {
     "abnormal_band": "low",
-    "band": "low",
-    "raised_by_condition": false
+    "band": "possible",
+    "raised_by_condition": true
    },
    "dr_grade": {
     "labels": [
@@ -148,31 +148,31 @@
    "modality_source": "gate",
    "tasks": {
     "dr": {
-     "p": 0.980588,
+     "p": 0.976553,
      "band": "likely",
      "logit": 4.746109,
      "experimental": false
     },
     "glaucoma": {
-     "p": 0.236024,
+     "p": 0.212274,
      "band": "possible",
      "logit": -1.242791,
      "experimental": true
     },
     "amd": {
-     "p": 0.008686,
+     "p": 0.009857,
      "band": "low",
      "logit": -4.55725,
      "experimental": false
     },
     "cataract": {
-     "p": 0.012325,
+     "p": 0.01667,
      "band": "low",
      "logit": -4.459481,
      "experimental": false
     },
     "myopia": {
-     "p": 0.000518,
+     "p": 0.000595,
      "band": "low",
      "logit": -7.638809,
      "experimental": false
@@ -184,13 +184,13 @@
      "experimental": true
     },
     "rvo": {
-     "p": 0.002073,
+     "p": 0.002347,
      "band": "low",
      "logit": -5.782576,
      "experimental": true
     },
     "disc_edema": {
-     "p": 0.000316,
+     "p": 0.000324,
      "band": "low",
      "logit": -7.472269,
      "experimental": false
@@ -202,25 +202,25 @@
      "experimental": true
     },
     "retinitis_pigmentosa": {
-     "p": 3.7e-05,
+     "p": 3.6e-05,
      "band": "low",
      "logit": -8.002348,
      "experimental": false
     },
     "cscr": {
-     "p": 0.000318,
+     "p": 0.000541,
      "band": "low",
      "logit": -7.597651,
      "experimental": true
     },
     "macular_scar": {
-     "p": 0.002779,
+     "p": 0.003404,
      "band": "low",
      "logit": -5.089111,
      "experimental": false
     },
     "abnormal": {
-     "p": 0.99161,
+     "p": 0.990068,
      "band": "likely",
      "logit": 5.873671,
      "experimental": true
@@ -267,31 +267,31 @@
    "modality_source": "gate",
    "tasks": {
     "dr": {
-     "p": 0.695444,
+     "p": 0.661525,
      "band": "likely",
      "logit": 1.25228,
      "experimental": false
     },
     "glaucoma": {
-     "p": 0.020596,
+     "p": 0.020395,
      "band": "low",
      "logit": -3.88747,
      "experimental": true
     },
     "amd": {
-     "p": 0.002848,
+     "p": 0.003327,
      "band": "low",
      "logit": -5.943172,
      "experimental": false
     },
     "cataract": {
-     "p": 0.032758,
+     "p": 0.042353,
      "band": "low",
      "logit": -3.528446,
      "experimental": false
     },
     "myopia": {
-     "p": 0.001258,
+     "p": 0.001424,
      "band": "low",
      "logit": -6.711138,
      "experimental": false
@@ -303,13 +303,13 @@
      "experimental": true
     },
     "rvo": {
-     "p": 0.18859,
+     "p": 0.177218,
      "band": "possible",
      "logit": -0.109662,
      "experimental": true
     },
     "disc_edema": {
-     "p": 0.000488,
+     "p": 0.00049,
      "band": "low",
      "logit": -7.054833,
      "experimental": false
@@ -321,25 +321,25 @@
      "experimental": true
     },
     "retinitis_pigmentosa": {
-     "p": 0.002508,
+     "p": 0.002602,
      "band": "low",
      "logit": -4.38623,
      "experimental": false
     },
     "cscr": {
-     "p": 0.000508,
+     "p": 0.000817,
      "band": "low",
      "logit": -7.04202,
      "experimental": true
     },
     "macular_scar": {
-     "p": 0.000214,
+     "p": 0.000291,
      "band": "low",
      "logit": -7.313652,
      "experimental": false
     },
     "abnormal": {
-     "p": 0.994063,
+     "p": 0.99292,
      "band": "likely",
      "logit": 6.295596,
      "experimental": true
@@ -386,31 +386,31 @@
    "modality_source": "gate",
    "tasks": {
     "dr": {
-     "p": 0.004474,
+     "p": 0.00413,
      "band": "low",
      "logit": -5.777807,
      "experimental": false
     },
     "glaucoma": {
-     "p": 0.00962,
+     "p": 0.009875,
      "band": "low",
      "logit": -4.647596,
      "experimental": true
     },
     "amd": {
-     "p": 0.751965,
+     "p": 0.748396,
      "band": "likely",
      "logit": 2.672217,
      "experimental": false
     },
     "cataract": {
-     "p": 0.001105,
+     "p": 0.001652,
      "band": "low",
      "logit": -6.718702,
      "experimental": false
     },
     "myopia": {
-     "p": 0.001183,
+     "p": 0.00134,
      "band": "low",
      "logit": -6.775555,
      "experimental": false
@@ -422,13 +422,13 @@
      "experimental": true
     },
     "rvo": {
-     "p": 0.010586,
+     "p": 0.011177,
      "band": "low",
      "logit": -3.811407,
      "experimental": true
     },
     "disc_edema": {
-     "p": 0.000476,
+     "p": 0.000478,
      "band": "low",
      "logit": -7.079362,
      "experimental": false
@@ -440,25 +440,25 @@
      "experimental": true
     },
     "retinitis_pigmentosa": {
-     "p": 7.3e-05,
+     "p": 7.2e-05,
      "band": "low",
      "logit": -7.413496,
      "experimental": false
     },
     "cscr": {
-     "p": 0.000289,
+     "p": 0.000497,
      "band": "low",
      "logit": -7.711491,
      "experimental": true
     },
     "macular_scar": {
-     "p": 0.91165,
+     "p": 0.901743,
      "band": "likely",
      "logit": 2.039949,
      "experimental": false
     },
     "abnormal": {
-     "p": 0.985396,
+     "p": 0.98292,
      "band": "likely",
      "logit": 5.194717,
      "experimental": true
@@ -505,31 +505,31 @@
    "modality_source": "gate",
    "tasks": {
     "dr": {
-     "p": 0.056629,
+     "p": 0.050951,
      "band": "low",
      "logit": -2.853133,
      "experimental": false
     },
     "glaucoma": {
-     "p": 0.785943,
+     "p": 0.740253,
      "band": "likely",
      "logit": 1.193228,
      "experimental": true
     },
     "amd": {
-     "p": 0.005439,
+     "p": 0.006249,
      "band": "low",
      "logit": -5.140019,
      "experimental": false
     },
     "cataract": {
-     "p": 0.025413,
+     "p": 0.033262,
      "band": "low",
      "logit": -3.772229,
      "experimental": false
     },
     "myopia": {
-     "p": 0.004858,
+     "p": 0.005379,
      "band": "low",
      "logit": -5.294227,
      "experimental": false
@@ -541,52 +541,52 @@
      "experimental": true
     },
     "rvo": {
-     "p": 0.00108,
+     "p": 0.001258,
      "band": "low",
      "logit": -6.567182,
      "experimental": true
     },
     "disc_edema": {
-     "p": 3.3e-05,
+     "p": 3.8e-05,
      "band": "low",
      "logit": -9.62908,
      "experimental": false
     },
     "retinal_detachment": {
-     "p": 0.0,
+     "p": 1e-06,
      "band": "low",
      "logit": -4.963512,
      "experimental": true
     },
     "retinitis_pigmentosa": {
-     "p": 8e-06,
+     "p": 7e-06,
      "band": "low",
      "logit": -9.34121,
      "experimental": false
     },
     "cscr": {
-     "p": 0.000797,
+     "p": 0.001217,
      "band": "low",
      "logit": -6.50568,
      "experimental": true
     },
     "macular_scar": {
-     "p": 0.000604,
+     "p": 0.000786,
      "band": "low",
      "logit": -6.415377,
      "experimental": false
     },
     "abnormal": {
-     "p": 0.820932,
-     "band": "likely",
+     "p": 0.804915,
+     "band": "possible",
      "logit": 1.937589,
      "experimental": true
     }
    },
    "summary": {
-    "abnormal_band": "likely",
+    "abnormal_band": "possible",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": true
    },
    "dr_grade": {
     "labels": [
@@ -624,31 +624,31 @@
    "modality_source": "gate",
    "tasks": {
     "cnv": {
-     "p": 0.968813,
+     "p": 0.96934,
      "band": "likely",
      "logit": 4.599259,
      "experimental": false
     },
     "drusen": {
-     "p": 0.946626,
+     "p": 0.946366,
      "band": "likely",
      "logit": 2.318739,
      "experimental": false
     },
     "dme": {
-     "p": 0.000649,
+     "p": 0.000677,
      "band": "low",
      "logit": -7.760481,
      "experimental": true
     },
     "erm": {
-     "p": 0.014999,
+     "p": 0.016242,
      "band": "low",
      "logit": -6.594439,
      "experimental": true
     },
     "rvo": {
-     "p": 0.023043,
+     "p": 0.032106,
      "band": "low",
      "logit": -5.126278,
      "experimental": true
@@ -660,7 +660,7 @@
      "experimental": true
     },
     "abnormal": {
-     "p": 0.999555,
+     "p": 0.999594,
      "band": "likely",
      "logit": 6.811485,
      "experimental": false
@@ -690,31 +690,31 @@
    "modality_source": "gate",
    "tasks": {
     "cnv": {
-     "p": 0.00181,
+     "p": 0.001691,
      "band": "low",
      "logit": -8.607006,
      "experimental": false
     },
     "drusen": {
-     "p": 7.1e-05,
+     "p": 7.5e-05,
      "band": "low",
      "logit": -9.434005,
      "experimental": false
     },
     "dme": {
-     "p": 0.994949,
+     "p": 0.994856,
      "band": "likely",
      "logit": 5.481559,
      "experimental": true
     },
     "erm": {
-     "p": 0.004006,
+     "p": 0.004395,
      "band": "low",
      "logit": -9.564235,
      "experimental": true
     },
     "rvo": {
-     "p": 0.029861,
+     "p": 0.040674,
      "band": "low",
      "logit": -4.828784,
      "experimental": true
@@ -726,7 +726,7 @@
      "experimental": true
     },
     "abnormal": {
-     "p": 0.999942,
+     "p": 0.999948,
      "band": "likely",
      "logit": 8.769655,
      "experimental": false
@@ -756,31 +756,31 @@
    "modality_source": "gate",
    "tasks": {
     "cnv": {
-     "p": 0.036818,
+     "p": 0.035378,
      "band": "low",
      "logit": -4.477311,
      "experimental": false
     },
     "drusen": {
-     "p": 0.999942,
+     "p": 0.999939,
      "band": "likely",
      "logit": 8.822267,
      "experimental": false
     },
     "dme": {
-     "p": 3.1e-05,
+     "p": 3.3e-05,
      "band": "low",
      "logit": -10.939779,
      "experimental": true
     },
     "erm": {
-     "p": 0.017171,
+     "p": 0.018569,
      "band": "low",
      "logit": -6.287774,
      "experimental": true
     },
     "rvo": {
-     "p": 0.003873,
+     "p": 0.006253,
      "band": "low",
      "logit": -7.14093,
      "experimental": true
@@ -792,7 +792,7 @@
      "experimental": true
     },
     "abnormal": {
-     "p": 0.999978,
+     "p": 0.99998,
      "band": "likely",
      "logit": 9.678619,
      "experimental": false
@@ -822,31 +822,31 @@
    "modality_source": "gate",
    "tasks": {
     "cnv": {
-     "p": 0.001454,
+     "p": 0.001356,
      "band": "low",
      "logit": -8.90377,
      "experimental": false
     },
     "drusen": {
-     "p": 0.018034,
+     "p": 0.018501,
      "band": "low",
      "logit": -4.184135,
      "experimental": false
     },
     "dme": {
-     "p": 0.000943,
+     "p": 0.000982,
      "band": "low",
      "logit": -7.368127,
      "experimental": true
     },
     "erm": {
-     "p": 0.00151,
+     "p": 0.001672,
      "band": "low",
      "logit": -11.746192,
      "experimental": true
     },
     "rvo": {
-     "p": 0.000129,
+     "p": 0.000272,
      "band": "low",
      "logit": -10.947503,
      "experimental": true
@@ -858,7 +858,7 @@
      "experimental": true
     },
     "abnormal": {
-     "p": 0.019078,
+     "p": 0.01926,
      "band": "low",
      "logit": -4.377993,
      "experimental": false

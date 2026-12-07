@@ -50,7 +50,8 @@ export function GradeDistribution({ grade, qwk, className }: GradeDistributionPr
       </ol>
       <p className="mt-2.5 text-xs leading-5 text-navy-600">
         Estimated distribution over the five standard grades (they add up to 100%). It supports, but does not replace,
-        the diabetic retinopathy estimate above. Grading agreement with experts on test images (quadratic weighted kappa):{' '}
+        the diabetic retinopathy estimate above. The grade was learned only from photos graded for diabetic
+        retinopathy, so it is unreliable for other eye diseases. Grading agreement with experts on test images (quadratic weighted kappa):{' '}
         {formatMetric(qwk ?? null)}.
       </p>
     </div>

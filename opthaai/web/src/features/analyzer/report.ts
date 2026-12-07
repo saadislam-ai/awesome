@@ -7,7 +7,8 @@
  *
  * By Dr. Saad Islam
  */
-import type { Manifest } from '../../lib/manifest.ts'
+import { experimentalReasonText } from '../../components/content/modelCard.ts'
+import type { Manifest, TaskSpec } from '../../lib/manifest.ts'
 import { summarizeResult } from '../../lib/results.ts'
 import { DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
 import { round4, type AnalyzerItem } from './model.ts'
@@ -20,6 +21,8 @@ export interface ReportTask {
   probability: number
   band: string
   experimental: boolean
+  /** Why the condition is experimental (manifest `experimental_reason`), null when it is not. */
+  experimental_reason: string | null
   thresholds: { screen: number; high: number }
   /** AUC measured on the test images (manifest `metrics.auc`), null while pending. */
   test_auc: number | null
@@ -47,9 +50,22 @@ export interface ReportImage {
   } | null
   /** Overall band: the highest of the "abnormal" band and the bands of the flagged conditions. */
   overall_band: string
-  overall: { key: string; name: string; probability: number; band: string } | null
+  /** The "any abnormality" summary score; it can be experimental like any condition. */
+  overall: {
+    key: string
+    name: string
+    probability: number
+    band: string
+    experimental: boolean
+    experimental_reason: string | null
+  } | null
   conditions: ReportTask[]
-  dr_severity: { labels: string[]; probabilities: number[]; most_likely: string } | null
+  /**
+   * Supporting detail of diabetic retinopathy. Learned only from DR-graded
+   * photos: `shown_on_result` is false when diabetic retinopathy was not
+   * flagged, because the grade then means little (see `note`).
+   */
+  dr_severity: { labels: string[]; probabilities: number[]; most_likely: string; shown_on_result: boolean; note: string } | null
   quality_warnings: string[]
   timing_ms: { model_load: number; preprocess: number; inference: number; total: number }
   analyzed_at: string | null
@@ -68,6 +84,14 @@ export interface Report {
 }
 
 type Size = { width: number; height: number }
+
+const DR_SEVERITY_NOTE =
+  'Supporting detail of the diabetic retinopathy estimate. The grade was learned only from photos graded for diabetic retinopathy, so it is unreliable for other eye diseases, and the result shows it only when diabetic retinopathy is flagged.'
+
+/** The manifest's reason for an experimental task, in the site's words; null when not experimental or not given. */
+function reasonOf(spec: TaskSpec | undefined, experimental: boolean): string | null {
+  return experimental && spec ? experimentalReasonText(spec) : null
+}
 
 /**
  * Original and analysed size of an item. The card shows the file's own size
@@ -99,6 +123,7 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
     const r = item.result
     if (item.status !== 'done' || !r) continue
     const spec = manifest?.models[r.kind]
+    const specOf = (key: string) => (Array.isArray(spec?.tasks) ? spec.tasks.find((s) => s.key === key) : undefined)
     const summary = summarizeResult(r)
     const byP = [...summary.diseases].sort((a, b) => b.p - a.p)
     const gate = item.gate
@@ -123,6 +148,8 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
             name: summary.abnormal.name,
             probability: round4(summary.abnormal.p),
             band: summary.abnormal.band,
+            experimental: summary.abnormal.experimental,
+            experimental_reason: reasonOf(specOf(summary.abnormal.key), summary.abnormal.experimental),
           }
         : null,
       conditions: byP.map((t) => ({
@@ -131,14 +158,17 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
         probability: round4(t.p),
         band: t.band,
         experimental: t.experimental,
+        experimental_reason: reasonOf(specOf(t.key), t.experimental),
         thresholds: { screen: t.thresholds.screen, high: t.thresholds.high },
-        test_auc: spec?.tasks.find((s) => s.key === t.key)?.metrics?.auc ?? null,
+        test_auc: specOf(t.key)?.metrics?.auc ?? null,
       })),
       dr_severity: r.grade
         ? {
             labels: r.grade.labels,
             probabilities: r.grade.probs.map(round4),
             most_likely: r.grade.labels[r.grade.top] ?? '',
+            shown_on_result: summary.flagged.some((t) => t.key === 'dr'),
+            note: DR_SEVERITY_NOTE,
           }
         : null,
       quality_warnings: r.quality.warnings.map((w) => w.message),

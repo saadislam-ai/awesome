@@ -250,6 +250,30 @@ async function canvasStats(locator) {
   })
 }
 
+/**
+ * Keeps a copy of a canvas's pixels in the page under `name`, so two
+ * renderings can be compared without sending the pixels to Node.
+ */
+async function snapshotCanvas(locator, name) {
+  await locator.evaluate((el, key) => {
+    const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height)
+    window.__canvasSnapshots = { ...(window.__canvasSnapshots ?? {}), [key]: data }
+  }, name)
+}
+
+/** Mean absolute difference per color channel (0..255) between two snapshots; Infinity when they do not match in size. */
+async function snapshotDiff(page, a, b) {
+  return page.evaluate(([x, y]) => {
+    const s = window.__canvasSnapshots ?? {}
+    const p = s[x]
+    const q = s[y]
+    if (!p || !q || p.length !== q.length) return Infinity
+    let sum = 0
+    for (let i = 0; i < p.length; i += 4) sum += Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2])
+    return sum / ((3 * p.length) / 4)
+  }, [a, b])
+}
+
 // ---------------------------------------------------------------------------
 // Sample predictions against the Python reference
 // ---------------------------------------------------------------------------
@@ -445,6 +469,16 @@ async function checkSamplePredictions(page, manifest) {
         check(overall === shown, `${name}: the overall band equals the "Any abnormality" band (no condition raised it)`)
       }
     }
+    // The DR severity grade only next to a flagged DR estimate; an experimental summary score carries its badge and reason.
+    if (ui.dr !== undefined) {
+      const gradeShown = (await c.locator('[data-testid="dr-grade"]').count()) === 1
+      check(gradeShown === (ui.dr !== 'low'), `${name}: DR severity grade ${ui.dr === 'low' ? 'hidden next to a Low' : 'shown with a flagged'} diabetic retinopathy estimate`)
+    }
+    const abnSpec = spec.tasks.find((t) => t.key === 'abnormal')
+    if (abnSpec) {
+      const tagged = (await c.locator('[data-testid="abnormal-experimental"]').count()) === 1
+      check(tagged === !!abnSpec.experimental, `${name}: the summary score is ${abnSpec.experimental ? '' : 'not '}labeled experimental, as in the manifest`)
+    }
   }
 
   // Exact numbers: the JSON report carries probabilities to 4 decimals.
@@ -637,11 +671,22 @@ async function main() {
       await page.waitForTimeout(100)
       const after = await canvasStats(canvas)
       check(after.overlay === other, `heatmap selector switches the overlay (${before.overlay} -> ${other})`)
+      // Compare pixels with the "Image only" rendering: a color fundus photo is
+      // already colorful, so counting colorful pixels says nothing here.
+      await snapshotCanvas(canvas, 'overlay60')
       await fundusCard.getByLabel('Heatmap opacity').fill('0')
       await page.waitForTimeout(100)
-      const clear = await canvasStats(canvas)
-      check(clear.colourful < after.colourful, 'opacity slider at 0% hides the heatmap colours')
+      await snapshotCanvas(canvas, 'opacity0')
       await fundusCard.getByLabel('Heatmap opacity').fill('60')
+      await page.waitForTimeout(100)
+      await fundusCard.getByRole('radio', { name: 'Image only' }).click()
+      await page.waitForTimeout(100)
+      await snapshotCanvas(canvas, 'imageOnly')
+      const diff0 = await snapshotDiff(page, 'opacity0', 'imageOnly')
+      const diff60 = await snapshotDiff(page, 'overlay60', 'imageOnly')
+      check(diff0 < 1, `opacity slider at 0% shows the image without the heatmap (mean difference from "Image only" ${diff0.toFixed(2)})`)
+      check(diff60 > 3, `the heatmap at 60% opacity clearly changes the image (mean difference from "Image only" ${diff60.toFixed(1)})`)
+      await fundusCard.getByRole('radio', { name: 'Heatmap' }).click()
       await fundusCard.getByRole('radio', { name: 'Original' }).click()
       check(await fundusCard.locator('img[alt^="Original upload"]').isVisible(), 'view toggle shows the original upload')
       const pressedKeys = () =>
@@ -810,7 +855,16 @@ async function main() {
       const how = await ensureAnalyzedAs(m, sampleFile, 'fundus')
       check(how === 'gate' || how === 'prompt' || how === 'override', `sample analyzed as fundus (decided by ${how === 'gate' ? 'gate or sample type' : how})`)
       const mcard = card(m, sampleFile)
-      check((await mcard.locator('[data-testid="dr-grade"]').count()) === 1, 'mobile: DR severity block renders')
+      // The DR severity grade is shown only when diabetic retinopathy is flagged; otherwise a short note says why not.
+      const drBand = await mcard.locator('[data-testid="condition-row"][data-key="dr"]').getAttribute('data-band')
+      if (drBand === 'low') {
+        check(
+          (await mcard.locator('[data-testid="dr-grade"]').count()) === 0 && (await mcard.locator('[data-testid="dr-grade-hidden"]').count()) === 1,
+          'mobile: DR severity grade hidden, with a note, when diabetic retinopathy is Low',
+        )
+      } else {
+        check((await mcard.locator('[data-testid="dr-grade"]').count()) === 1, 'mobile: DR severity block renders')
+      }
       const mstats = await canvasStats(mcard.locator('[data-testid="heatmap-canvas"]'))
       check(mstats.overlay !== '', 'mobile: heatmap canvas renders')
       const overflow = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

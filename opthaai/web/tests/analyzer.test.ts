@@ -13,7 +13,7 @@ import { MAX_FILE_BYTES } from '../src/lib/decode.ts'
 import { band } from '../src/lib/math.ts'
 import { summarizeResult } from '../src/lib/results.ts'
 import { checkBrowserSupport } from '../src/lib/support.ts'
-import { NEXT_STEP, nextStepFor } from '../src/features/analyzer/advice.ts'
+import { lowerFirst, MILD_DR_NOTE, NEXT_STEP, nextStepFor } from '../src/features/analyzer/advice.ts'
 import { friendlyError } from '../src/features/analyzer/store.ts'
 
 function bytes(...parts: Array<number[] | string>): Uint8Array {
@@ -198,19 +198,53 @@ describe('buildReport', () => {
     expect(r.images).toHaveLength(1)
     const img = r.images[0]
     expect(img.modality).toBe('fundus')
-    expect(img.overall).toEqual({ key: 'abnormal', name: 'ABNORMAL', probability: 0.8, band: 'likely' })
+    expect(img.overall).toEqual({
+      key: 'abnormal',
+      name: 'ABNORMAL',
+      probability: 0.8,
+      band: 'likely',
+      experimental: false,
+      experimental_reason: null,
+    })
     expect(img.conditions.map((c) => c.key)).toEqual(['dr', 'glaucoma'])
     expect(img.conditions[1].probability).toBe(0.1235)
     expect(img.conditions[0].test_auc).toBe(0.95)
     expect(img.conditions[1].test_auc).toBeNull()
     expect(img.conditions[0]).not.toHaveProperty('validation_auc')
     expect(img.dr_severity?.most_likely).toBe('Moderate')
+    // DR (45%) is Possible here, so the grade is shown on the result.
+    expect(img.dr_severity?.shown_on_result).toBe(true)
+    expect(img.dr_severity?.note).toMatch(/unreliable for other eye diseases/)
     expect(img.image_type_check?.confident).toBe(true)
     expect(img.quality_warnings).toEqual(['Blurry'])
     expect(img.timing_ms).toEqual({ model_load: 10, preprocess: 21, inference: 30, total: 61 })
     const json = JSON.stringify(r)
     expect(json).not.toMatch(/blob:|data:image/)
     expect(json).not.toMatch(/[\u2013\u2014]/)
+  })
+  it('marks an experimental summary score and condition with the manifest reason', () => {
+    const expTasks = [task('dr', 0, 0.1), task('glaucoma', 1, 0.5, true), task('abnormal', 2, 0.2, true)]
+    const expItem = { ...item('done'), result: { ...result, tasks: expTasks, abnormal: expTasks[2] } }
+    const expManifest = {
+      version: '2026.12.0',
+      stub: false,
+      models: {
+        fundus: {
+          tasks: [
+            { key: 'dr', metrics: { auc: 0.95 } },
+            { key: 'glaucoma', experimental: true, experimental_reason: 'misses more cases on RFMiD images (sensitivity 63 percent)', metrics: null },
+            { key: 'abnormal', experimental: true, experimental_reason: 'misses more cases on ODIR-5K images (sensitivity 78 percent)', metrics: null },
+          ],
+        },
+        oct: { tasks: [] },
+      },
+    } as unknown as Parameters<typeof buildReport>[1]
+    const img = buildReport([expItem], expManifest).images[0]
+    expect(img.overall).toMatchObject({ experimental: true, experimental_reason: 'Misses more cases on ODIR-5K images (sensitivity 78 percent)' })
+    expect(img.conditions.find((c) => c.key === 'glaucoma')).toMatchObject({ experimental: true, experimental_reason: 'Misses more cases on RFMiD images (sensitivity 63 percent)' })
+    expect(img.conditions.find((c) => c.key === 'dr')).toMatchObject({ experimental: false, experimental_reason: null })
+    // DR is Low: the grade stays in the report, but it is not shown on the result.
+    expect(img.dr_severity?.shown_on_result).toBe(false)
   })
   it('names the file with the date and time', () => {
     expect(reportFileName(new Date(2026, 11, 7, 9, 5))).toBe('opthaai-results-2026-12-07-0905.json')
@@ -314,6 +348,39 @@ describe('next step advice', () => {
     // Nothing flagged, nothing added.
     const low = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.1), task('drusen', 0.1)] }))
     expect(low.body).toBe(NEXT_STEP.low.body)
+  })
+  it('asks for care within days when the DR grade points to severe or proliferative disease', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.75)] })
+    const grade = (top: number) => ({
+      labels: ['No DR', 'Mild NPDR', 'Moderate NPDR', 'Severe NPDR', 'Proliferative DR'],
+      probs: [0.01, 0.01, 0.06, 0.1, 0.82].map((p, i) => (i === top ? 0.82 : p === 0.82 ? 0.0 : p)),
+      top,
+    })
+    const pdr = nextStepFor('fundus', s, grade(4))
+    expect(pdr.condition?.key).toBe('dr')
+    expect(pdr.condition?.level).toBe('prompt')
+    expect(pdr.title).toBe('See an eye care professional within days')
+    expect(pdr.body).toMatch(/Proliferative DR \(82%\), which suggests advanced diabetic retinopathy/)
+    expect(pdr.body).toMatch(/no later than about two weeks/)
+    expect(nextStepFor('fundus', s, grade(3)).condition?.level).toBe('prompt')
+    // Moderate grade, or no grade: the Likely band advice stays.
+    expect(nextStepFor('fundus', s, grade(2)).condition).toBeNull()
+    expect(nextStepFor('fundus', s).condition).toBeNull()
+    // A Low DR estimate is never made more urgent by the grade.
+    const low = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.1)] }), grade(4))
+    expect(low.condition).toBeNull()
+  })
+  it('reminds people with diabetes that a Low fundus result can miss early diabetic retinopathy', () => {
+    const fundusLow = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.1)] }))
+    expect(fundusLow.body).toBe(`${NEXT_STEP.low.body} ${MILD_DR_NOTE}`)
+    expect(nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.1)] })).body).not.toContain(MILD_DR_NOTE)
+    expect(nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.1), task('dme', 0.1)] })).body).not.toContain(MILD_DR_NOTE)
+  })
+  it('lowers the first letter of an appended sentence, including a one-letter word, but keeps acronyms', () => {
+    expect(lowerFirst('A sudden loss of vision needs same-day eye care.')).toBe('a sudden loss of vision needs same-day eye care.')
+    expect(lowerFirst('If you notice distortion')).toBe('if you notice distortion')
+    expect(lowerFirst('AMD can progress')).toBe('AMD can progress')
+    expect(lowerFirst('OCT shows')).toBe('OCT shows')
   })
   it('shows the flagged probability on the band side of its threshold, like the condition row', () => {
     const step = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.6996)] }))

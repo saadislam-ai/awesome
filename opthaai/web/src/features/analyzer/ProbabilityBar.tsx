@@ -1,6 +1,6 @@
 /**
  * Horizontal probability bar with the band zones (Low / Possible / Likely)
- * tinted in the track and tick markers where Possible (S) and Likely (H)
+ * tinted in the track and tick markers where Possible (P) and Likely (L)
  * start (the task's cut-offs, written as on the Models page). Never relies on color alone: the value and band are given in
  * text next to it, and the bar has a full text alternative.
  * By Dr. Saad Islam
@@ -15,7 +15,7 @@ export interface ProbabilityBarProps {
   p: number
   band: Band
   thresholds: Thresholds
-  /** Show S and H labels under the markers. */
+  /** Show P (Possible) and L (Likely) labels under the markers. */
   showLabels?: boolean
   className?: string
 }
@@ -49,10 +49,10 @@ export function ProbabilityBar({ p, band, thresholds, showLabels = true, classNa
       {showLabels ? (
         <div aria-hidden="true" className="relative mt-0.5 h-3.5 text-[0.65rem] leading-none font-semibold text-navy-500">
           <span className="absolute -translate-x-1/2" style={{ left: pct(screen) }} title="Possible starts here">
-            S
+            P
           </span>
           <span className="absolute -translate-x-1/2" style={{ left: pct(high) }} title="Likely starts here">
-            H
+            L
           </span>
         </div>
       ) : null}

@@ -3,7 +3,8 @@
 By Dr. Saad Islam
 
 OpthaAI is a free website where anyone can upload a retinal fundus photograph
-or an OCT B-scan and get AI-estimated probabilities of common eye conditions:
+or an OCT B-scan and get AI estimates (a percentage and a Low, Possible or
+Likely band, not the chance of having the disease) for common eye conditions:
 diabetic retinopathy, glaucoma, age-related macular degeneration, cataract,
 pathologic myopia, diabetic macular edema, choroidal neovascularization,
 drusen and more. The neural networks run entirely in the browser

@@ -64,8 +64,8 @@ python make_sample_expectations.py ../web                                       
 * **DR by severity**: on DR-graded test sets the DR and any-abnormality
   results also give the sensitivity for mild DR and for moderate or worse
   DR (`sensitivity_mild`, `sensitivity_referable`). Mild DR is missed far
-  more often (on Messidor-2 about 3 in 10 mild cases were flagged, against
-  about 9 in 10 moderate or worse), and the website says so.
+  more often than moderate or worse DR (most clearly on the external
+  Messidor-2 set), and the website says so next to every DR result.
 * **Fair metrics**: calibration, thresholds and headline test metrics use only
   datasets that contain both images with and without the condition, so a
   model cannot score well by recognising which dataset (camera) an image came

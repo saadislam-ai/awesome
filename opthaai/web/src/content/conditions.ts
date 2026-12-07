@@ -96,12 +96,12 @@ const fundus: ConditionContent[] = [
       'Good control of blood sugar, blood pressure and cholesterol slows the disease at every stage. Advanced disease and macular edema are treated by eye specialists with injections of anti-VEGF medicines into the eye, laser treatment, steroid implants or, for bleeding or scar tissue, surgery (vitrectomy). Treatment works best before vision is lost.',
     urgency: {
       level: 'soon',
-      text: 'If the result suggests diabetic retinopathy, arrange a retinal examination with an eye care professional within a few weeks, or sooner if your vision has changed. Everyone with diabetes should have a retinal check at least as often as their care team recommends, usually every one to two years. Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.',
+      text: 'If the result suggests diabetic retinopathy, arrange a retinal examination with an eye care professional within a few weeks, or sooner if your vision has changed. If it suggests severe or proliferative (advanced) diabetic retinopathy, see an eye care professional within days, no later than about two weeks. Everyone with diabetes should have a retinal check at least as often as their care team recommends, usually every one to two years. Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.',
     },
     aiLooksFor:
       'Microaneurysms (tiny red dots), dot and blot hemorrhages, hard exudates (bright yellow deposits), cotton wool spots (pale fluffy patches), beaded veins and abnormal new vessels. The fundus model also estimates the severity grade on the five-step international scale: no DR, mild, moderate or severe non-proliferative, and proliferative.',
     imageLimit:
-      'A single photo of the central retina can miss changes in the periphery, and it cannot measure retinal swelling the way an OCT scan can.',
+      'A single photo of the central retina can miss changes in the periphery, and it cannot measure retinal swelling the way an OCT scan can. The AI also often misses mild (early) diabetic retinopathy, which shows only a few tiny changes, so a Low result does not rule it out: keep up your regular diabetic eye screening.',
   },
   {
     key: 'glaucoma',
