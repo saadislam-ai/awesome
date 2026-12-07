@@ -36,5 +36,49 @@
    "max_abs_logit_diff": 0.8261
   }
  },
- "failures": []
+ "failures": [
+  "fundus/dr/Messidor-2: sensitivity 0.718 vs evaluate.py 0.664",
+  "fundus/messidor2: mean |logit diff| 0.2824 > 0.25",
+  "fundus/airogs: mean |logit diff| 0.2754 > 0.25"
+ ],
+ "messidor2": {
+  "n": 1744,
+  "grade_counts": [
+   1017,
+   270,
+   347,
+   75,
+   35
+  ],
+  "gate_fundus_rate": 1.0,
+  "auc_any_dr": 0.8582,
+  "auc_referable_dr": 0.9566,
+  "qwk": 0.7761,
+  "rates_dr": {
+   "sensitivity": 0.718,
+   "sensitivity_evaluate": 0.6644,
+   "specificity": 0.881,
+   "specificity_evaluate": 0.9046
+  },
+  "logits": {
+   "n_matched": 1744,
+   "mean_abs_logit_diff": 0.2824,
+   "max_abs_logit_diff": 3.4915
+  }
+ },
+ "airogs_test": {
+  "n": 770,
+  "auc_glaucoma": 0.8752,
+  "rates_glaucoma": {
+   "sensitivity": 0.9429,
+   "sensitivity_evaluate": 0.9429,
+   "specificity": 0.5091,
+   "specificity_evaluate": 0.5091
+  },
+  "logits": {
+   "n_matched": 770,
+   "mean_abs_logit_diff": 0.2754,
+   "max_abs_logit_diff": 2.8318
+  }
+ }
 }

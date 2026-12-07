@@ -3,10 +3,14 @@
 Raw image -> canonical float preprocessing (no JPEG round trip) -> ONNX
 Runtime -> calibrated probabilities (calibration from CKPT_DIR/<model>_metrics.json,
 written by evaluate.py). For every test image it also compares the ONNX
-logits with the logits evaluate.py used (CKPT_DIR/<model>_preds.npz, computed
-from cached features of the stored canonical JPEGs), because AUC alone would
-not notice an offset that shifts every percentage. Writes
-training/verify_report.json and exits with an error if a check fails.
+logits with the logits evaluate.py used (CKPT_DIR/<model>_preds.npz, written
+by deployed_logits.py with this same pipeline), because AUC alone would not
+notice an offset that shifts every percentage: any difference beyond
+rounding means the model files or the preprocessing changed after
+evaluation. For information it also reports the difference to the logits of
+the training path (cached features of the stored JPEG copies,
+CKPT_DIR/<model>_preds_canon.npz). Writes training/verify_report.json and
+exits with an error if a check fails.
 
 Usage: python verify_onnx.py RAW_DIR ONNX_DIR CKPT_DIR [oct] [fundus]
        (no section names: run every section)
@@ -31,11 +35,14 @@ import preprocess as P
 from models import FUNDUS_TASKS, OCT_TASKS
 
 SECTIONS = {"oct", "fundus"}
-# Mean absolute logit difference allowed between the ONNX path on raw images
-# and the cached-feature path on canonical JPEGs (JPEG quality 95 round trip).
-MAX_MEAN_LOGIT_DIFF = 0.25
-# Sensitivity or specificity at the published thresholds may differ by this much.
-MAX_RATE_DIFF = 0.03
+# The reference logits come from the same raw-image ONNX path
+# (deployed_logits.py), so only thread scheduling and float rounding may
+# differ.
+MAX_MEAN_LOGIT_DIFF = 1e-3
+MAX_ABS_LOGIT_DIFF = 1e-2
+# Sensitivity or specificity at the published thresholds may differ by this
+# much (one image near a cut-off can flip on a rounding difference).
+MAX_RATE_DIFF = 0.005
 TASKS = {"fundus": FUNDUS_TASKS, "oct": OCT_TASKS}
 
 
@@ -54,12 +61,18 @@ def auc(y, s):
 class Checker:
     def __init__(self, ckpt: str, kinds: list[str]):
         self.met = {k: json.load(open(os.path.join(ckpt, f"{k}_metrics.json")))["tasks"] for k in kinds}
-        self.preds = {}
+        self.preds, self.canon = {}, {}
         for k in kinds:
-            d = np.load(os.path.join(ckpt, f"{k}_preds.npz"), allow_pickle=True)
-            self.preds[k] = {(s, i): z for s, i, z in zip(d["test_source"].astype(str), d["test_id"].astype(str),
-                                                          d["test_logits"])}
+            self.preds[k] = self._load(os.path.join(ckpt, f"{k}_preds.npz"))
+            cp = os.path.join(ckpt, f"{k}_preds_canon.npz")
+            self.canon[k] = self._load(cp) if os.path.exists(cp) else {}
         self.failures: list[str] = []
+
+    @staticmethod
+    def _load(path: str) -> dict:
+        d = np.load(path, allow_pickle=True)
+        return {(s, i): (z, y) for s, i, z, y in zip(d["test_source"].astype(str), d["test_id"].astype(str),
+                                                     d["test_logits"], d["test_labels"])}
 
     def prob(self, kind: str, logits: np.ndarray) -> dict:
         res = {}
@@ -69,20 +82,31 @@ class Checker:
         return res
 
     def compare_logits(self, kind: str, source: str, ids: list[str], logits: list[np.ndarray]) -> dict:
-        """Mean and max absolute logit difference to the evaluate.py logits (known labels only)."""
-        diffs = []
+        """Logit difference to the evaluate.py logits (all tasks) and, for
+        information, to the training-path logits (tasks with a known label)."""
+        diffs, jpeg = [], []
         for i, z in zip(ids, logits):
             ref = self.preds[kind].get((source, i))
             if ref is not None:
-                diffs.append(np.abs(np.asarray(z) - ref))
+                diffs.append(np.abs(np.asarray(z, dtype=np.float64) - ref[0]))
+            c = self.canon[kind].get((source, i))
+            if c is not None:
+                jpeg.append((np.asarray(z, dtype=np.float64) - c[0])[c[1] >= 0])
         if not diffs:
             self.failures.append(f"{kind}/{source}: no matching test ids in the predictions file")
             return {}
+        if len(diffs) != len(ids):
+            self.failures.append(f"{kind}/{source}: only {len(diffs)} of {len(ids)} images are in the predictions file")
         dd = np.stack(diffs)
-        r = {"n_matched": len(diffs), "mean_abs_logit_diff": round(float(dd.mean()), 4),
-             "max_abs_logit_diff": round(float(dd.max()), 4)}
-        if r["mean_abs_logit_diff"] > MAX_MEAN_LOGIT_DIFF:
-            self.failures.append(f"{kind}/{source}: mean |logit diff| {r['mean_abs_logit_diff']} > {MAX_MEAN_LOGIT_DIFF}")
+        r = {"n_matched": len(diffs), "mean_abs_logit_diff": float(f"{dd.mean():.3g}"),
+             "max_abs_logit_diff": float(f"{dd.max():.3g}")}
+        if not (dd.mean() <= MAX_MEAN_LOGIT_DIFF and dd.max() <= MAX_ABS_LOGIT_DIFF):
+            self.failures.append(f"{kind}/{source}: |logit diff| mean {dd.mean():.3g} max {dd.max():.3g} "
+                                 f"(limits {MAX_MEAN_LOGIT_DIFF}, {MAX_ABS_LOGIT_DIFF})")
+        if jpeg:
+            jj = np.concatenate(jpeg)
+            r["training_path"] = {"mean_abs_logit_diff": round(float(np.abs(jj).mean()), 4),
+                                  "mean_signed_logit_diff": round(float(jj.mean()), 4)}
         return r
 
     def compare_rates(self, kind: str, task: str, source_name: str, y, p) -> dict:

@@ -30,8 +30,10 @@ python cache_features.py oct $CANON feats_oct
 python train_tail.py fundus feats_fundus checkpoints 10
 python train_tail.py oct feats_oct checkpoints 8
 python train_gate.py $CANON checkpoints 4
-python evaluate.py fundus checkpoints && python evaluate.py oct checkpoints
 python export_onnx.py --out onnx --ckpt checkpoints
+python -I deployed_logits.py $RAW onnx checkpoints fundus   # val/test logits on the deployed path
+python -I deployed_logits.py $RAW onnx checkpoints oct
+python evaluate.py fundus checkpoints && python evaluate.py oct checkpoints
 python verify_onnx.py $RAW onnx checkpoints     # end-to-end check on raw test images
 python make_manifest.py checkpoints onnx ../web/public/models $CANON 2026.12.0   # hashed copies + manifest
 python make_parity_fixtures.py --models onnx ../web/tests/fixtures <real images> # JS parity fixtures
@@ -66,6 +68,14 @@ python make_sample_expectations.py ../web                                       
   level splits for ODIR and Kermany, and Messidor-2 as a fully external DR
   test set. OCTDL has no patient IDs in its public copy, so its split is per
   image and its results may be somewhat optimistic.
+* **Metrics of the deployed pipeline** (`deployed_logits.py`): training uses
+  cached features of JPEG copies of the preprocessed images, but the website
+  runs the ONNX model on the user's original image with no JPEG step, and the
+  two paths give slightly different scores (fundus: about 0.28 mean absolute
+  logit difference). So every validation and test image is run again through
+  the exact browser pipeline (raw image, `preprocess.py`, ONNX Runtime), and
+  calibration, cut-offs and all published metrics come from those scores.
+  The shift between the two paths is saved in `<model>_path_shift.json`.
 * **End-to-end check** (`verify_onnx.py`): the exported ONNX models are run on
   raw test images and compared image by image with the logits used for
   evaluation, so preprocessing or export drift cannot go unnoticed.
