@@ -199,6 +199,9 @@ describe('About page dataset credits', () => {
     for (const p of recorded.pretrained) expect(html).toContain(escapeHtml(p.license!))
     // The AIROGS paper citation is kept next to the manifest entry.
     expect(html).toMatch(/AIROGS: Artificial Intelligence for RObust Glaucoma Screening challenge/)
+    // The glaucoma components are listed once: by the manifest name, not again by the reference.
+    expect(html.split('PAPILA').length - 1).toBe(1)
+    expect((await render(null)).split('PAPILA').length - 1).toBe(1)
   })
 
   it('renders a full-schema manifest with a license for every dataset', async () => {

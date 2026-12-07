@@ -67,9 +67,13 @@ describe('model card readers', () => {
     ])
   })
 
-  it('formats thresholds as percentages', () => {
+  it('formats thresholds as percentages, the way the analyzer shows them', () => {
     expect(thresholdPercent(0.3)).toBe('30%')
+    expect(thresholdPercent(0.58)).toBe('58%')
     expect(thresholdPercent(0.072)).toBe('7.2%')
+    // Rounded up onto the 0.1-point grid like formatPercent(t, thresholds), never down to "17%".
+    expect(thresholdPercent(0.1739)).toBe('17.4%')
+    expect(thresholdPercent(0.6)).toBe('60%')
     expect(thresholdPercent(null)).toBe('pending')
   })
 })
@@ -96,6 +100,23 @@ describe('no em or en dashes anywhere', () => {
     const files = [...textFiles('.'), 'public/models/manifest.json']
     expect(files.length).toBeGreaterThan(50)
     const hits = files.filter((f) => DASHES.test(readFileSync(f, 'utf8')))
+    expect(hits).toEqual([])
+  })
+})
+
+describe('site-wide claims', () => {
+  function srcFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = join(dir, e.name)
+      return e.isDirectory() ? srcFiles(p) : ['.ts', '.tsx'].includes(extname(e.name)) ? [p] : []
+    })
+  }
+  /** Source text with JSX line breaks and indentation folded to single spaces. */
+  const sources = srcFiles('src').map((f) => ({ f, text: readFileSync(f, 'utf8').replace(/\s+/g, ' ') }))
+
+  it('never says the models were trained only on adults (they were not validated for children)', () => {
+    expect(sources.length).toBeGreaterThan(50)
+    const hits = sources.filter(({ text }) => /trained (only )?on (images of )?adults/i.test(text)).map(({ f }) => f)
     expect(hits).toEqual([])
   })
 })

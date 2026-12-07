@@ -332,14 +332,32 @@ async function main() {
     await fundusCard.getByLabel('Heatmap opacity').fill('60')
     await fundusCard.getByRole('radio', { name: 'Original' }).click()
     check(await fundusCard.locator('img[alt^="Original upload"]').isVisible(), 'view toggle shows the original upload')
+    const pressedKeys = () =>
+      fundusCard
+        .locator('[data-testid="condition-row"]:has([data-testid="show-heatmap"][aria-pressed="true"])')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('data-key')))
+    check((await pressedKeys()).length === 0, 'no "Show heatmap" button is pressed in the original view')
+    await fundusCard.getByRole('radio', { name: 'Image only' }).click()
+    check((await pressedKeys()).length === 0, 'no "Show heatmap" button is pressed in the image only view')
     await fundusCard.getByRole('radio', { name: 'Heatmap' }).click()
     check(await canvas.isVisible(), 'view toggle returns to the heatmap')
+    const drawn = (await canvasStats(canvas)).overlay
+    const pressedNow = await pressedKeys()
+    check(pressedNow.length <= 1 && pressedNow.every((k) => k === drawn), `only the drawn heatmap's button is pressed (${pressedNow.join(', ')})`)
     const current = (await canvasStats(canvas)).overlay
     const row2 = fundusCard.locator(`[data-testid="condition-row"]:not([data-key="${current}"])`).first()
     const key2 = await row2.getAttribute('data-key')
     await row2.getByRole('button', { name: /^Show heatmap/ }).click()
     await page.waitForTimeout(100)
     check((await canvasStats(canvas)).overlay === key2, '"Show heatmap" on a condition row selects its heatmap')
+    check(JSON.stringify(await pressedKeys()) === JSON.stringify([key2]), '"Show heatmap" leaves only that row pressed')
+    await fundusCard.getByRole('radio', { name: 'Image only' }).click()
+    await row2.getByRole('button', { name: /^Show heatmap/ }).click()
+    await page.waitForTimeout(100)
+    check(
+      (await canvasStats(canvas)).overlay === key2 && JSON.stringify(await pressedKeys()) === JSON.stringify([key2]),
+      '"Show heatmap" in the image only view brings the heatmap back and presses its button',
+    )
 
     step('Modality override (Auto / Fundus photo / OCT scan)')
     await octCard.getByRole('radio', { name: 'Fundus photo' }).click()

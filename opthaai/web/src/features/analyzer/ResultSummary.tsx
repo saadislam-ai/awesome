@@ -44,7 +44,7 @@ export function ResultSummary({ summary }: { summary: Summary }) {
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-navy-800">
             <span className="font-semibold text-navy-900">{abnormal.name} score:</span>
             <span className="text-xl leading-none font-bold text-navy-950 tabular-nums" data-testid="abnormal-p">
-              {formatPercent(abnormal.p)}
+              {formatPercent(abnormal.p, abnormal.thresholds)}
             </span>
             <span>
               ({BAND_LABEL[abnormal.band]}
@@ -62,7 +62,7 @@ export function ResultSummary({ summary }: { summary: Summary }) {
       ) : null}
       {headline ? (
         <p className="mt-3 text-sm text-navy-800">
-          <span className="font-semibold">Most notable finding:</span> {headline.name}, {formatPercent(headline.p)} (
+          <span className="font-semibold">Most notable finding:</span> {headline.name}, {formatPercent(headline.p, headline.thresholds)} (
           {BAND_LABEL[headline.band]}){headline.experimental ? ', experimental' : ''}.
         </p>
       ) : (

@@ -70,6 +70,23 @@ export interface NextStep extends Message {
   condition: { key: string; name: string; level: UrgencyLevel; href: string } | null
 }
 
+/** Same-day wording of the guide's urgency texts. */
+const SAME_DAY = /same-day|same day|emergency|today|immediately/i
+
+/**
+ * The sentence of a guide urgency text that sends a sudden change in central
+ * vision (a dark, missing or distorted spot) to same-day care, if any.
+ */
+export function centralVisionWarning(text: string): string | null {
+  const sentences = text.split(/(?<=[.!?])\s+/)
+  return sentences.find((s) => /central vision/i.test(s) && /dark|distort|missing|loss/i.test(s) && SAME_DAY.test(s)) ?? null
+}
+
+/** First letter in lower case, unless the sentence starts with an acronym ("AMD"). */
+function lowerFirst(s: string): string {
+  return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
+}
+
 /**
  * Recommended next step for a result. Starts from the overall band and is
  * replaced by the guide's urgency advice when a flagged condition needs care
@@ -79,6 +96,12 @@ export interface NextStep extends Message {
  * softer than the urgency of the headline finding. Flagged non-experimental
  * conditions count; experimental ones count when Likely or when they are the
  * headline finding.
+ *
+ * When a counted condition has central vision warning signs (for example
+ * AMD, drusen or an epiretinal membrane) and the advice does not name them
+ * yet, the guide's same-day sentence for them is added, so a result that
+ * keeps the routine band advice still says that a sudden dark or distorted
+ * spot in central vision needs same-day care.
  */
 export function nextStepFor(
   kind: ModelKind,
@@ -86,9 +109,9 @@ export function nextStepFor(
 ): NextStep {
   const band = summary.overallBand
   const bandRank = URGENCY_RANK[BAND_URGENCY[band]]
+  const counted = summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
   let best: { task: TaskResult; level: Exclude<UrgencyLevel, 'routine'>; text: string } | null = null
-  for (const task of summary.flagged) {
-    if (task.experimental && task.band !== 'likely' && task.key !== summary.headline?.key) continue
+  for (const task of counted) {
     const urgency = conditionContent(kind, task.key)?.urgency
     if (!urgency || urgency.level === 'routine') continue
     const rank = URGENCY_RANK[urgency.level]
@@ -103,14 +126,22 @@ export function nextStepFor(
       best = { task, level: urgency.level, text: urgency.text }
     }
   }
-  if (!best) return { ...NEXT_STEP[band], band, condition: null }
-  const { task, level, text } = best
-  return {
-    band,
-    title: CONDITION_TITLE[level],
-    body: `Flagged: ${task.name}, ${formatPercent(task.p)} (${BAND_LABEL[task.band]}${task.experimental ? ', experimental estimate' : ''}). ${text} Bring this report with you, and do not start, stop or change any treatment based on this result.`,
-    condition: { key: task.key, name: task.name, level, href: conditionHref(kind, task.key) },
+  const step: NextStep = best
+    ? {
+        band,
+        title: CONDITION_TITLE[best.level],
+        body: `Flagged: ${best.task.name}, ${formatPercent(best.task.p, best.task.thresholds)} (${BAND_LABEL[best.task.band]}${best.task.experimental ? ', experimental estimate' : ''}). ${best.text} Bring this report with you, and do not start, stop or change any treatment based on this result.`,
+        condition: { key: best.task.key, name: best.task.name, level: best.level, href: conditionHref(kind, best.task.key) },
+      }
+    : { ...NEXT_STEP[band], band, condition: null }
+  if (centralVisionWarning(step.body)) return step
+  // Counted conditions come in order of concern (summarizeResult).
+  for (const task of counted) {
+    const urgency = conditionContent(kind, task.key)?.urgency
+    const warning = urgency ? centralVisionWarning(urgency.text) : null
+    if (warning) return { ...step, body: `${step.body} ${task.name} was flagged, so watch for its warning signs: ${lowerFirst(warning)}` }
   }
+  return step
 }
 
 /** One-line meaning of each band for a single condition. */

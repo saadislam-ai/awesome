@@ -2,10 +2,39 @@
  "kermany_test": {
   "n": 1000,
   "gate_oct_rate": 1.0,
-  "auc_cnv": 0.9985919999999999,
-  "auc_dme": 0.99976,
-  "auc_drusen": 0.999592,
-  "auc_abnormal": 0.9997599999999999,
-  "acc_4class": 0.971
- }
+  "auc_cnv": 0.9972,
+  "rates_cnv": {
+   "sensitivity": 0.996,
+   "sensitivity_evaluate": 0.996,
+   "specificity": 0.86,
+   "specificity_evaluate": 0.86
+  },
+  "auc_dme": 0.9995,
+  "rates_dme": {
+   "sensitivity": 1.0,
+   "sensitivity_evaluate": 0.996,
+   "specificity": 0.972,
+   "specificity_evaluate": 0.9693
+  },
+  "auc_drusen": 0.9998,
+  "rates_drusen": {
+   "sensitivity": 1.0,
+   "sensitivity_evaluate": 1.0,
+   "specificity": 0.88,
+   "specificity_evaluate": 0.87
+  },
+  "auc_abnormal": 0.9999,
+  "rates_abnormal": {
+   "sensitivity": 1.0,
+   "sensitivity_evaluate": 1.0,
+   "specificity": 0.932,
+   "specificity_evaluate": 0.916
+  },
+  "logits": {
+   "n_matched": 1000,
+   "mean_abs_logit_diff": 0.1493,
+   "max_abs_logit_diff": 0.8261
+  }
+ },
+ "failures": []
 }

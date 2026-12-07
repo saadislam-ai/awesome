@@ -6,7 +6,7 @@
  * version. Null metrics show as "pending". Ends with the limitations.
  * By Dr. Saad Islam
  */
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink } from '../components/content/ExternalLink.tsx'
 import {
@@ -28,6 +28,7 @@ import { Disclosure } from '../components/ui/Disclosure.tsx'
 import { IconAlertTriangle, IconArrowRight, IconEye, IconFlask, IconImage, IconRefresh, IconShield } from '../components/ui/icons.tsx'
 import { Spinner } from '../components/ui/Spinner.tsx'
 import { conditionHref } from '../content/conditions.ts'
+import { MANIFEST_ERROR_TEXT, manifestErrorDetail, manifestErrorKind } from '../features/analyzer/loadError.ts'
 import {
   ABNORMAL_KEY,
   formatBytes,
@@ -46,6 +47,12 @@ import { usePageMeta } from '../lib/usePageMeta.ts'
 
 const MODEL_TITLE: Record<ModelKind, string> = {
   fundus: 'Fundus photo model',
+  oct: 'OCT scan model',
+}
+
+/** The model names inside a sentence (acronyms kept). */
+const MODEL_NOUN: Record<ModelKind, string> = {
+  fundus: 'fundus photo model',
   oct: 'OCT scan model',
 }
 
@@ -90,17 +97,7 @@ export default function Models() {
       {error ? (
         <Section>
           <Container>
-            <Callout
-              tone="danger"
-              title="Could not load model information"
-              action={
-                <Button size="sm" variant="outline" leftIcon={<IconRefresh size={16} />} onClick={reload}>
-                  Try again
-                </Button>
-              }
-            >
-              {error.message}
-            </Callout>
+            <ManifestLoadError error={error} onRetry={reload} />
           </Container>
         </Section>
       ) : null}
@@ -109,6 +106,39 @@ export default function Models() {
 
       <Limitations />
     </>
+  )
+}
+
+/**
+ * The model information could not be loaded: the same plain-language reason
+ * as the analyzer (features/analyzer/loadError.ts) and Try again; the raw
+ * browser or validation message only in a collapsed "Technical details".
+ */
+function ManifestLoadError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  useEffect(() => {
+    console.error('OpthaAI: the model manifest could not be loaded.', error)
+  }, [error])
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false
+  const kind = manifestErrorKind(error, online)
+  return (
+    <Callout
+      tone="danger"
+      title="Could not load model information"
+      role="alert"
+      action={
+        <Button size="sm" variant="outline" leftIcon={<IconRefresh size={16} />} onClick={onRetry}>
+          Try again
+        </Button>
+      }
+    >
+      <div data-testid="manifest-error" data-kind={kind}>
+        <p>{MANIFEST_ERROR_TEXT[kind]}</p>
+        <details className="mt-2 text-xs text-navy-700">
+          <summary className="cursor-pointer font-medium text-navy-800 select-none">Technical details</summary>
+          <p className="mt-1 font-mono break-words">{manifestErrorDetail(error)}</p>
+        </details>
+      </div>
+    </Callout>
   )
 }
 
@@ -552,7 +582,7 @@ function DatasetTable({ kind, datasets }: { kind: ModelKind; datasets: DatasetSp
         >
           <table className="w-full min-w-[44rem] text-left text-sm">
             <caption id={captionId} className="sr-only">
-              Datasets used for the {MODEL_TITLE[kind].toLowerCase()}
+              Datasets used for the {MODEL_NOUN[kind]}
             </caption>
             <thead>
               <tr className="border-b border-navy-100 bg-navy-50 text-xs font-semibold tracking-wide text-navy-700 uppercase">
@@ -604,7 +634,7 @@ const LIMITATIONS: [string, string][] = [
   ],
   [
     'Not for children',
-    'The models were trained on images of adults and must not be used for children.',
+    'The training images come mostly from adult screening and eye clinic populations, and the models were not validated for children, so results for children (including babies born prematurely) are not reliable.',
   ],
   [
     'Not for anterior-segment photos',

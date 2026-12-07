@@ -1,17 +1,12 @@
 /**
  * Unit tests for the analyzer UI helpers: heatmap display aspect and image
- * label, the "Show heatmap" view request channel, compact sample captions and
+ * label, the pressed state of the "Show heatmap" buttons, compact sample captions and
  * credits, and the manifest error messages.
  * By Dr. Saad Islam
  */
 import { describe, expect, it } from 'vitest'
 import { CAM_ASPECT_LIMITS, camDisplayAspect } from '../src/lib/cam.ts'
-import {
-  heatmapImageLabel,
-  modalityInSentence,
-  onHeatmapViewRequest,
-  requestHeatmapView,
-} from '../src/features/analyzer/heatmapView.ts'
+import { heatmapImageLabel, heatmapShownFor, modalityInSentence } from '../src/features/analyzer/heatmapView.ts'
 import {
   MANIFEST_ERROR_TEXT,
   manifestErrorDetail,
@@ -62,22 +57,12 @@ describe('heatmap image label', () => {
   })
 })
 
-describe('heatmap view requests', () => {
-  it('reach only the viewer of the same result, until unsubscribed', () => {
-    const a = {}
-    const b = {}
-    let hitsA = 0
-    let hitsB = 0
-    const offA = onHeatmapViewRequest(a, () => hitsA++)
-    const offB = onHeatmapViewRequest(b, () => hitsB++)
-    requestHeatmapView(a)
-    expect([hitsA, hitsB]).toEqual([1, 0])
-    offA()
-    requestHeatmapView(a)
-    requestHeatmapView(b)
-    expect([hitsA, hitsB]).toEqual([1, 1])
-    offB()
-    requestHeatmapView({})
+describe('"Show heatmap" pressed state', () => {
+  it('follows the heatmap drawn on the image, none in the image only and original views', () => {
+    expect(heatmapShownFor('dr', 'heatmap')).toBe('dr')
+    expect(heatmapShownFor('dr', 'image')).toBeNull()
+    expect(heatmapShownFor('dr', 'original')).toBeNull()
+    expect(heatmapShownFor(null, 'heatmap')).toBeNull()
   })
 })
 

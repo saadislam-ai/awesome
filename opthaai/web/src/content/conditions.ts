@@ -9,7 +9,7 @@
  * someone to wait for the warning signs that need same-day care: sudden loss
  * of vision, a curtain or shadow over vision, a shower of new floaters or
  * flashes, or a new or sudden dark, missing or distorted spot in central
- * vision (tests/content.test.ts checks this).
+ * vision (tests/urgency.test.ts checks this).
  * The manifest stays the source of truth for which tasks exist: a task with
  * no entry here falls back to its manifest name and description.
  *

@@ -75,7 +75,7 @@ export default function Disclaimer() {
             <p>
               <strong>
                 If you have sudden vision loss, flashes of light, new floaters, a curtain or shadow over your vision,
-                or eye pain, seek emergency care immediately.
+                a sudden dark or distorted spot in your central vision, or eye pain, seek emergency care immediately.
               </strong>{' '}
               Do not use OpthaAI in an emergency.
             </p>

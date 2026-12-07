@@ -34,8 +34,9 @@ export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
           </p>
           <p className="mt-3">
             Only a qualified eye care professional who examines you can make a diagnosis. Whatever the result, keep
-            your regular eye checks. If you have sudden vision loss, flashes, new floaters, a curtain over your
-            vision or eye pain, seek emergency care immediately.
+            your regular eye checks. If you have sudden vision loss, flashes, new floaters, a curtain or shadow over
+            your vision, a sudden dark or distorted spot in your central vision, or eye pain, seek emergency care
+            immediately.
           </p>
         </>
       ),

@@ -18,11 +18,21 @@ const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as 
  */
 export function scrollWhenReady(
   find: () => HTMLElement | null,
-  { holdMs = 2500, intervalMs = 100 }: { holdMs?: number; intervalMs?: number } = {},
+  {
+    holdMs = 2500,
+    intervalMs = 100,
+    onFound,
+  }: {
+    holdMs?: number
+    intervalMs?: number
+    /** Called once, when the element is first found (before it is scrolled to). */
+    onFound?: (el: HTMLElement) => void
+  } = {},
 ): () => void {
   let cancelled = false
   let timer = 0
   let lastY: number | null = null
+  let found = false
   const start = performance.now()
 
   const stop = () => {
@@ -38,6 +48,10 @@ export function scrollWhenReady(
     if (el) {
       // The reader (or the browser's own fragment scroll) moved the page since our last scroll: leave it.
       if (lastY !== null && Math.abs(window.scrollY - lastY) > 4) return stop()
+      if (!found) {
+        found = true
+        onFound?.(el)
+      }
       el.scrollIntoView({ behavior: 'instant', block: 'start' })
       lastY = window.scrollY
     }
@@ -47,4 +61,22 @@ export function scrollWhenReady(
   // Two frames: let React commit and the browser lay the page out first.
   requestAnimationFrame(() => requestAnimationFrame(tick))
   return stop
+}
+
+/** Elements that take keyboard focus without a tabindex. */
+const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, [contenteditable=""], [contenteditable="true"]'
+
+/**
+ * Moves keyboard focus to the target of an in-page link (#fragment) without
+ * scrolling, so the next Tab continues from there instead of from the top of
+ * the page. A target that cannot take focus gets `tabindex="-1"` (focusable
+ * from script only, not added to the Tab order) and `data-focus-target`,
+ * which hides the focus ring of such a non-interactive target (index.css).
+ */
+export function focusFragmentTarget(el: HTMLElement): void {
+  if (!el.matches(FOCUSABLE) && !el.hasAttribute('tabindex')) {
+    el.setAttribute('tabindex', '-1')
+    el.setAttribute('data-focus-target', '')
+  }
+  el.focus({ preventScroll: true })
 }

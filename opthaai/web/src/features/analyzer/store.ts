@@ -433,9 +433,9 @@ export class AnalyzerStore {
       })
       const summary = summarizeResult(result)
       const parts = [`overall result ${BAND_LABEL[summary.overallBand]}`]
-      if (summary.abnormal) parts.push(`any abnormality ${formatPercent(summary.abnormal.p)}`)
+      if (summary.abnormal) parts.push(`any abnormality ${formatPercent(summary.abnormal.p, summary.abnormal.thresholds)}`)
       if (summary.headline) {
-        parts.push(`most notable finding ${summary.headline.name}, ${formatPercent(summary.headline.p)} (${BAND_LABEL[summary.headline.band]})`)
+        parts.push(`most notable finding ${summary.headline.name}, ${formatPercent(summary.headline.p, summary.headline.thresholds)} (${BAND_LABEL[summary.headline.band]})`)
       }
       this.announce(`Analysis complete for "${item.name}": ${parts.join('; ')}.`)
     } catch (e) {

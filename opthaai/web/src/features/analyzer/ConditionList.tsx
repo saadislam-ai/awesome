@@ -6,7 +6,8 @@
  * validation AUC from the manifest ("pending" when null), an expandable
  * description with a link to the conditions guide, and a button to show the
  * condition's heatmap (the buttons pick which heatmap is on the image: the
- * selected one is pressed, the label never changes). The DR severity
+ * one whose heatmap is drawn is pressed, none while the viewer shows the
+ * image without heatmap; the label never changes). The DR severity
  * distribution sits under diabetic retinopathy.
  * By Dr. Saad Islam
  */
@@ -23,7 +24,6 @@ import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
 import { PROBABILITY_NOTE } from './advice.ts'
 import { GradeDistribution } from './GradeDistribution.tsx'
-import { requestHeatmapView } from './heatmapView.ts'
 import { IconLayers } from './icons.tsx'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
 
@@ -35,12 +35,14 @@ export interface ConditionListProps {
   /** Disease tasks (no `abnormal`), in display order (band, then probability). */
   diseases: TaskResult[]
   spec: ModelSpec | undefined
-  camKey: string | null
+  /** Condition whose heatmap is on the image now (`heatmapShownFor`); null in the image only and original views. */
+  heatmapKey: string | null
+  /** Selects a condition's heatmap and switches the viewer to the heatmap view. */
   onShowHeatmap: (key: string) => void
   heatmapAvailable: boolean
 }
 
-export function ConditionList({ result, diseases, spec, camKey, onShowHeatmap, heatmapAvailable }: ConditionListProps) {
+export function ConditionList({ result, diseases, spec, heatmapKey, onShowHeatmap, heatmapAvailable }: ConditionListProps) {
   const headingId = useId()
   const heatmapHintId = useId()
   const rows = diseases
@@ -65,15 +67,8 @@ export function ConditionList({ result, diseases, spec, camKey, onShowHeatmap, h
             spec={spec?.tasks.find((s) => s.key === t.key)}
             grade={t.key === GRADE_TASK_KEY ? result.grade : null}
             qwk={spec?.grade?.metrics?.qwk ?? null}
-            selected={camKey === t.key}
-            onShowHeatmap={
-              heatmapAvailable
-                ? () => {
-                    requestHeatmapView(result)
-                    onShowHeatmap(t.key)
-                  }
-                : undefined
-            }
+            shown={heatmapKey === t.key}
+            onShowHeatmap={heatmapAvailable ? () => onShowHeatmap(t.key) : undefined}
             heatmapHintId={heatmapHintId}
           />
         ))}
@@ -91,14 +86,14 @@ interface ConditionRowProps {
   spec: TaskSpec | undefined
   grade: GradeResult | null
   qwk: number | null
-  /** This condition's heatmap is the one on the image. */
-  selected: boolean
+  /** This condition's heatmap is the one drawn on the image. */
+  shown: boolean
   onShowHeatmap?: () => void
   /** Id of the hidden description of the heatmap buttons. */
   heatmapHintId: string
 }
 
-function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap, heatmapHintId }: ConditionRowProps) {
+function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heatmapHintId }: ConditionRowProps) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const m = spec?.metrics ?? null
@@ -145,25 +140,26 @@ function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap, h
           </button>
         </div>
         {onShowHeatmap ? (
-          // One of a set: the condition whose heatmap is on the image is pressed.
-          // The label stays the same in both states (the pressed state carries
-          // the meaning). Pressing any of them, the selected one included,
-          // switches the viewer back to the heatmap view and brings it into
-          // view; the selected one stays pressed (one heatmap is always chosen).
+          // One of a set: the condition whose heatmap is drawn on the image is
+          // pressed; in the "Image only" and "Original" views none is. The label
+          // stays the same in both states (the pressed state carries the
+          // meaning). Pressing any of them selects that heatmap, switches the
+          // viewer back to the heatmap view and brings it into view, so a
+          // pressed button stays pressed (one heatmap is always chosen).
           <button
             type="button"
             onClick={onShowHeatmap}
-            aria-pressed={selected}
+            aria-pressed={shown}
             aria-describedby={heatmapHintId}
             data-testid="show-heatmap"
             className={cn(
               'no-print inline-flex min-h-8 items-center gap-1 rounded-lg px-2 font-semibold transition-colors',
-              selected
+              shown
                 ? 'bg-brand-700 text-white shadow-sm hover:bg-brand-800'
                 : 'text-brand-700 ring-1 ring-brand-200 ring-inset hover:bg-brand-50',
             )}
           >
-            {selected ? <IconCheckCircle size={14} /> : <IconLayers size={14} />}
+            {shown ? <IconCheckCircle size={14} /> : <IconLayers size={14} />}
             Show heatmap
             <span className="sr-only"> for {task.name}</span>
           </button>

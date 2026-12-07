@@ -111,11 +111,14 @@ export const DATA_CITATIONS: Citation[] = [
     license: 'Messidor-2 research licence (ADCIS); used only for external testing',
   },
   {
-    name: 'Pooled glaucoma collection (EyePACS-AIROGS-light and others)',
+    // The name lists the component datasets the way training/make_manifest.py
+    // names this dataset, so the reference does not repeat them (the About
+    // page shows the manifest name and this reference together).
+    name: 'Glaucoma collection: training images pooled from EyePACS-Glaucoma, ODIR, G1020, ORIGA, BEH, PAPILA, HRF, REFUGE, FIVES and others; validation and test images from EyePACS-AIROGS-light',
     group: 'fundus',
     role: 'Color fundus photos labeled for referable glaucoma',
     reference:
-      'Glaucoma dataset published on Hugging Face (Nj-1111/Glaucoma_Dataset). Its training images are pooled from EyePACS-Glaucoma, ODIR, G1020, ORIGA, BEH, PAPILA, HRF, REFUGE, FIVES and other public sets. Its validation and test images are the standardized EyePACS-AIROGS-light subset of the AIROGS challenge data: de Vente C, Vermeer KA, Jaccard N, et al. AIROGS: Artificial Intelligence for RObust Glaucoma Screening challenge. IEEE Transactions on Medical Imaging, 2024. Each component dataset carries its own terms.',
+      'Glaucoma dataset published on Hugging Face (Nj-1111/Glaucoma_Dataset). EyePACS-AIROGS-light is a standardized subset of the AIROGS challenge data: de Vente C, Vermeer KA, Jaccard N, et al. AIROGS: Artificial Intelligence for RObust Glaucoma Screening challenge. IEEE Transactions on Medical Imaging, 2024. Each component dataset carries its own terms.',
     url: 'https://huggingface.co/datasets/Nj-1111/Glaucoma_Dataset',
     license: 'CC BY 4.0 as published on the Hugging Face mirror (component datasets carry their own terms)',
   },

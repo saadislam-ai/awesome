@@ -19,7 +19,7 @@ import type { ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
 import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
 import { HEATMAP_EXPLANATION } from './advice.ts'
-import { heatmapImageLabel, onHeatmapViewRequest, type HeatmapView } from './heatmapView.ts'
+import { heatmapImageLabel, type HeatmapView } from './heatmapView.ts'
 
 export type { HeatmapView }
 
@@ -29,6 +29,9 @@ export interface HeatmapViewerProps {
   tasks: TaskResult[]
   camKey: string | null
   onCamKeyChange: (key: string) => void
+  /** Heatmap, image only or original upload (state of the result card, shared with the condition list). */
+  view: HeatmapView
+  onViewChange: (view: HeatmapView) => void
   previewUrl: string
   fileName: string
   className?: string
@@ -55,9 +58,18 @@ const TURBO_GRADIENT = `linear-gradient(to right, ${[0, 0.2, 0.4, 0.6, 0.8, 1]
   })
   .join(', ')})`
 
-export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUrl, fileName, className }: HeatmapViewerProps) {
+export function HeatmapViewer({
+  result,
+  tasks,
+  camKey,
+  onCamKeyChange,
+  view,
+  onViewChange,
+  previewUrl,
+  fileName,
+  className,
+}: HeatmapViewerProps) {
   const [opacity, setOpacity] = useState(0.6)
-  const [view, setView] = useState<HeatmapView>('heatmap')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const selectId = useId()
   const sliderId = useId()
@@ -66,9 +78,6 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
   const { canvas, cam } = result
   const task = tasks.find((t) => t.key === camKey) ?? null
   const aspect = camDisplayAspect(result.kind, result.original)
-
-  // The "Show heatmap" buttons of the condition list bring the heatmap view back.
-  useEffect(() => onHeatmapViewRequest(result, () => setView('heatmap')), [result])
 
   const base = useMemo(() => makeCanvas(canvas.data, canvas.width, canvas.height), [canvas])
 
@@ -110,7 +119,7 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
           label="Image view"
           size="sm"
           value={view}
-          onChange={setView}
+          onChange={onViewChange}
           options={[
             { value: 'heatmap', label: 'Heatmap', description: 'Model input with the heatmap overlaid' },
             { value: 'image', label: 'Image only', description: 'The image exactly as the model saw it' },

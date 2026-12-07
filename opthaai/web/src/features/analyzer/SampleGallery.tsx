@@ -4,7 +4,9 @@
  *
  * Layouts: "grid" (thumbnails with caption and credit) and "compact" (small
  * tiles that wrap onto as many rows as needed, so every sample stays visible
- * and reachable; the credits are listed once under the tiles).
+ * and reachable; the credits are listed once under the tiles). Both show the
+ * caption without the modality (it is on the image badge) or the source in
+ * brackets (the credit names it), so the diagnosis fits on narrow tiles.
  * By Dr. Saad Islam
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -112,13 +114,15 @@ export function SampleGallery({
               {compact ? (
                 <span className="block px-2 py-1.5">
                   {/* Padding on the wrapper: on the clamped element it would show part of a third line. */}
-                  <span className="line-clamp-2 text-[0.7rem] leading-snug font-medium break-words hyphens-auto text-navy-900">
+                  <span className="line-clamp-3 text-[0.7rem] leading-snug font-medium break-words hyphens-auto text-navy-900">
                     {compactCaption(s.caption, s.modality)}
                   </span>
                 </span>
               ) : (
                 <span className="flex flex-1 flex-col gap-1 p-2.5">
-                  <span className="line-clamp-3 text-xs leading-snug font-medium text-navy-900">{s.caption}</span>
+                  <span className="line-clamp-3 text-xs leading-snug font-medium break-words hyphens-auto text-navy-900">
+                    {compactCaption(s.caption, s.modality)}
+                  </span>
                   <span className="mt-auto text-[0.7rem] leading-snug text-navy-500">Credit: {s.credit}</span>
                 </span>
               )}

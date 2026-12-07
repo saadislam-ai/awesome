@@ -20,6 +20,7 @@ import { cn } from '../../lib/cn.ts'
 import { shortName } from './files.ts'
 import { ConditionList } from './ConditionList.tsx'
 import { HeatmapViewer } from './HeatmapViewer.tsx'
+import { heatmapShownFor, type HeatmapView } from './heatmapView.ts'
 import {
   BUSY_STATUSES,
   CHOICE_LABEL,
@@ -87,14 +88,17 @@ function retryAndKeepFocus(id: string): void {
   requestAnimationFrame(() => document.getElementById(`item-${id}`)?.focus({ preventScroll: true }))
 }
 
+// Gate probabilities are formatted against the auto-select confidence
+// (gate.minConfidence), like condition probabilities against their band
+// thresholds: a value just below it never reads as the threshold itself.
 function gateSummary(gate: GateResult): string {
-  return gate.labels.map((l, i) => `${l === 'oct' ? 'OCT' : l} ${formatPercent(gate.probs[i])}`).join(', ')
+  return gate.labels.map((l, i) => `${l === 'oct' ? 'OCT' : l} ${formatPercent(gate.probs[i], [gate.minConfidence])}`).join(', ')
 }
 
 function sourceText(source: ModalitySource | null, gate: GateResult | null): string {
   switch (source) {
     case 'auto':
-      return gate ? `detected automatically, ${formatPercent(gate.top.p)} confidence` : 'detected automatically'
+      return gate ? `detected automatically, ${formatPercent(gate.top.p, [gate.minConfidence])} confidence` : 'detected automatically'
     case 'user':
       return 'chosen by you'
     case 'sample':
@@ -236,7 +240,7 @@ function CardHeader({
         {gate && !done ? (
           gate.suggested ? (
             <Badge tone="brand" title={gateSummary(gate)}>
-              Detected: {modalityLabel(gate.suggested)} ({formatPercent(gate.top.p)})
+              Detected: {modalityLabel(gate.suggested)} ({formatPercent(gate.top.p, [gate.minConfidence])})
             </Badge>
           ) : (
             <Badge tone="warning" icon={<IconAlertTriangle size={12} />} title={gateSummary(gate)}>
@@ -341,7 +345,7 @@ function NeedsModality({ item }: { item: AnalyzerItem }) {
       <Callout tone="warning" title="This does not look like a retinal photo or OCT scan">
         <p>
           The image type check was not confident
-          {gate ? ` (most likely: ${gate.top.label === 'oct' ? 'OCT' : gate.top.label}, ${formatPercent(gate.top.p)})` : ''}. OpthaAI only
+          {gate ? ` (most likely: ${gate.top.label === 'oct' ? 'OCT' : gate.top.label}, ${formatPercent(gate.top.p, [gate.minConfidence])})` : ''}. OpthaAI only
           works with color photographs of the back of the eye (fundus photos) and OCT B-scans of the retina. Photos of
           the outside of the eye, faces or other images give meaningless results.
         </p>
@@ -388,6 +392,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
   const summary = useMemo(() => summarizeResult(result), [result])
   const step = useMemo(() => nextStepFor(result.kind, summary), [result.kind, summary])
   const [camKey, setCamKey] = useState<string | null>(summary.defaultCamKey)
+  const [view, setView] = useState<HeatmapView>('heatmap')
   const heatmapRef = useRef<HTMLDivElement>(null)
   const reduced = usePrefersReducedMotion()
   const spec = manifest?.models[result.kind]
@@ -405,6 +410,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
 
   function showHeatmap(key: string) {
     setCamKey(key)
+    setView('heatmap')
     const el = heatmapRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -440,7 +446,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
       {userContradicts && gate?.suggested ? (
         <Callout tone="warning" icon={<IconAlertTriangle />}>
           You chose {MODALITY_PHRASE[result.kind]}, but the image type check suggested {MODALITY_PHRASE[gate.suggested]} (
-          {formatPercent(gate.top.p)}). Check that the image type is right.
+          {formatPercent(gate.top.p, [gate.minConfidence])}). Check that the image type is right.
         </Callout>
       ) : null}
       {sampleUnsure ? (
@@ -459,6 +465,8 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
             tasks={camTasks}
             camKey={camKey}
             onCamKeyChange={setCamKey}
+            view={view}
+            onViewChange={setView}
             previewUrl={item.previewUrl}
             fileName={item.name}
           />
@@ -468,7 +476,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
             result={result}
             diseases={summary.diseases}
             spec={spec}
-            camKey={camKey}
+            heatmapKey={heatmapShownFor(camKey, view)}
             onShowHeatmap={showHeatmap}
             heatmapAvailable={!!result.cam}
           />

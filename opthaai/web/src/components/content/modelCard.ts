@@ -6,6 +6,7 @@
  * By Dr. Saad Islam
  */
 import type { DatasetSpec, Manifest, ModelSpec, TaskSpec } from '../../lib/manifest.ts'
+import { formatPercent } from '../../lib/math.ts'
 
 function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -133,11 +134,15 @@ export function gradeMetrics(spec: ModelSpec): { qwk: number | null; n: number |
   return { qwk: num(m?.qwk), n: num(m?.n), testSets: sets }
 }
 
-/** A threshold (0..1) as a whole percentage, e.g. "30%". */
+/**
+ * A threshold (0..1) as a percentage, the way the analyzer shows it
+ * (`formatPercent(t, thresholds)`): rounded up onto the 0.1-point grid, so a
+ * probability shown below it is always in the lower band, with a whole
+ * number written without ".0": "30%", "17.4%", "7.2%".
+ */
 export function thresholdPercent(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return 'pending'
-  const pct = v * 100
-  return `${pct < 10 ? pct.toFixed(1).replace(/\.0$/, '') : Math.round(pct)}%`
+  return formatPercent(v, [v]).replace(/\.0+%$/, '%')
 }
 
 /** True when any task of the model has at least one measured metric. */

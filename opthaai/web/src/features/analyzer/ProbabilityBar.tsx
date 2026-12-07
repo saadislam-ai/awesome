@@ -23,7 +23,7 @@ const pct = (x: number) => `${Math.max(0, Math.min(1, x)) * 100}%`
 
 export function ProbabilityBar({ p, band, thresholds, showLabels = true, className }: ProbabilityBarProps) {
   const { screen, high } = thresholds
-  const label = `Estimated probability ${formatPercent(p)}. Screening threshold ${formatPercent(screen)}, high threshold ${formatPercent(high)}.`
+  const label = `Estimated probability ${formatPercent(p, thresholds)}. Screening threshold ${formatPercent(screen, thresholds)}, high threshold ${formatPercent(high, thresholds)}.`
   return (
     <div className={cn('print-exact', className)}>
       <div role="img" aria-label={label} className="relative h-3 w-full overflow-hidden rounded-full ring-1 ring-navy-200 ring-inset">

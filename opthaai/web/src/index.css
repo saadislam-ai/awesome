@@ -102,6 +102,11 @@
     outline-offset: 2px;
     border-radius: 4px;
   }
+  /* Non-interactive #fragment targets focused by script (lib/scroll.ts focusFragmentTarget),
+     like the main region: focus moves there for the Tab order, without a ring around a whole section. */
+  [data-focus-target]:focus {
+    outline: none;
+  }
   ::selection {
     background: var(--color-brand-100);
     color: var(--color-navy-950);

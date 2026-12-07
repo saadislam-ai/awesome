@@ -8,21 +8,10 @@ import { Link } from 'react-router-dom'
 import { Callout } from '../ui/Callout.tsx'
 import { IconLock, IconPhone } from '../ui/icons.tsx'
 import { cn } from '../../lib/cn.ts'
+import { DISCLAIMER_SHORT, EMERGENCY_SYMPTOMS, EMERGENCY_TEXT } from '../../content/safety.ts'
 
-/** The red-flag symptoms that need emergency care (single source of truth). */
-export const EMERGENCY_SYMPTOMS = [
-  'sudden loss or dimming of vision',
-  'new flashes of light',
-  'a sudden shower of new floaters',
-  'a curtain or shadow over part of your vision',
-  'eye pain, especially with redness, headache or nausea',
-]
-
-export const EMERGENCY_TEXT =
-  'If you have sudden vision loss, flashes of light, new floaters, a curtain or shadow over your vision, or eye pain, seek emergency care immediately. Do not wait for an online result.'
-
-export const DISCLAIMER_SHORT =
-  'OpthaAI is an educational screening aid, not a medical device and not a diagnosis. Results can be wrong. Always consult a qualified eye care professional.'
+// Plain-text wording lives in content/safety.ts (also used by the analyzer report).
+export { DISCLAIMER_SHORT, EMERGENCY_SYMPTOMS, EMERGENCY_TEXT }
 
 /** Emergency warning (red). */
 export function EmergencyNotice({ compact = false, className }: { compact?: boolean; className?: string }) {

@@ -1,13 +1,15 @@
 /**
  * App shell: skip link, stub banner, header, page outlet and footer.
- * Scrolls to the top and moves focus to the main region on navigation, and
- * scrolls to the target of a #fragment link once it has rendered (on a fresh
- * load the browser's own fragment scroll runs before React renders it).
+ * Scrolls to the top and moves focus to the main region on navigation. An
+ * in-site link with a #fragment scrolls to its target once it has rendered
+ * (on a fresh load the browser's own fragment scroll runs before React
+ * renders it) and moves focus there, so keyboard users continue from the
+ * target and not from the top of the page.
  * By Dr. Saad Islam
  */
 import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { scrollWhenReady } from '../../lib/scroll.ts'
+import { focusFragmentTarget, scrollWhenReady } from '../../lib/scroll.ts'
 import { RouteMeta } from '../seo/RouteMeta.tsx'
 import { Footer } from './Footer.tsx'
 import { Header } from './Header.tsx'
@@ -29,10 +31,14 @@ export function Layout() {
     if (id) {
       const el = document.getElementById(id)
       if (el) {
+        focusFragmentTarget(el)
         el.scrollIntoView({ block: 'start' })
         return
       }
-      return scrollWhenReady(() => document.getElementById(id))
+      // Not rendered yet (lazy page chunk, manifest data): focus the main
+      // region now, and the target as soon as it exists.
+      mainRef.current?.focus({ preventScroll: true })
+      return scrollWhenReady(() => document.getElementById(id), { onFound: focusFragmentTarget })
     }
     window.scrollTo(0, 0)
     mainRef.current?.focus({ preventScroll: true })

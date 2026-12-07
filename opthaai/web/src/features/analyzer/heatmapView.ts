@@ -1,9 +1,9 @@
 /**
  * Pure helpers of the heatmap viewer (no React, no DOM): the accessible name
- * of the image, and a tiny per-result channel through which the "Show
- * heatmap" buttons of the condition list ask the viewer of the same result
- * to switch back to the heatmap view (the buttons and the viewer are
- * siblings, and the view toggle is the viewer's own state).
+ * of the image, and which condition's heatmap is on the image (drives the
+ * pressed state of the "Show heatmap" buttons of the condition list). The
+ * view and the selected condition are state of the result card
+ * (ImageCard.tsx), shared by the viewer and the condition list.
  *
  * By Dr. Saad Islam
  */
@@ -38,24 +38,10 @@ export function heatmapImageLabel(opts: {
     : `${seen}, with the heatmap for ${opts.heatmapFor} overlaid`
 }
 
-const listeners = new WeakMap<object, Set<() => void>>()
-
-/** Asks the heatmap viewer showing `result` to switch to the heatmap view. */
-export function requestHeatmapView(result: object): void {
-  const set = listeners.get(result)
-  if (set) for (const fn of [...set]) fn()
-}
-
-/** Subscribes to `requestHeatmapView(result)`; returns the unsubscribe function. */
-export function onHeatmapViewRequest(result: object, fn: () => void): () => void {
-  let set = listeners.get(result)
-  if (!set) {
-    set = new Set()
-    listeners.set(result, set)
-  }
-  set.add(fn)
-  const own = set
-  return () => {
-    own.delete(fn)
-  }
+/**
+ * Key of the condition whose heatmap is on the image: the selected one in
+ * the heatmap view, none in the "Image only" and "Original" views.
+ */
+export function heatmapShownFor(camKey: string | null, view: HeatmapView): string | null {
+  return view === 'heatmap' ? camKey : null
 }
