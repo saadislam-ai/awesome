@@ -64,6 +64,16 @@ export function modelsHref(kind: ModelKind, key: string): string {
 // Number formatting
 // ---------------------------------------------------------------------------
 
+/**
+ * A condition name marked experimental, the same way on the result cards and
+ * the Models page: "Glaucoma (suspect, experimental)", "Retinal detachment
+ * (experimental)".
+ */
+export function nameWithExperimental(name: string, experimental: boolean): string {
+  if (!experimental) return name
+  return name.endsWith(')') ? `${name.slice(0, -1)}, experimental)` : `${name} (experimental)`
+}
+
 /** "A", "A and B", "A, B and C". */
 export function joinList(items: readonly string[]): string {
   if (items.length <= 1) return items.join('')

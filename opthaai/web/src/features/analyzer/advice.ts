@@ -8,8 +8,17 @@
  *
  * By Dr. Saad Islam
  */
-import { compareBorderline, countOf, formatCount, frequencyWords, joinList, sharedScale, type OverallOutcomes } from '../../components/content/modelCard.ts'
-import { conditionContent, conditionHref, type UrgencyLevel } from '../../content/conditions.ts'
+import {
+  compareBorderline,
+  countOf,
+  formatCount,
+  frequencyWords,
+  joinList,
+  nameWithExperimental,
+  sharedScale,
+  type OverallOutcomes,
+} from '../../components/content/modelCard.ts'
+import { conditionContent, conditionHref, type ConditionContent, type UrgencyLevel } from '../../content/conditions.ts'
 import type { GradeResult, TaskResult } from '../../lib/inference-protocol.ts'
 import type { ModelKind } from '../../lib/manifest.ts'
 import { BAND_LABEL, BAND_RANK, formatPercent, type Band } from '../../lib/math.ts'
@@ -61,25 +70,79 @@ const URGENCY_RANK: Record<UrgencyLevel, number> = { routine: 0, soon: 1, prompt
  */
 const BAND_URGENCY: Record<Band, UrgencyLevel> = { low: 'routine', possible: 'routine', likely: 'soon' }
 
-/** Next-step title when a condition's urgency replaces the generic band advice. */
-const CONDITION_TITLE: Record<Exclude<UrgencyLevel, 'routine'>, string> = {
+/**
+ * Next-step title when a condition's urgency replaces the generic band advice
+ * (a guide entry can give its own: `urgency.title`).
+ */
+export const CONDITION_TITLE: Record<Exclude<UrgencyLevel, 'routine'>, string> = {
   emergency: 'Seek emergency eye care today',
   urgent: 'See a doctor today or tomorrow',
   prompt: 'See an eye care professional within days',
   soon: 'Get checked within a few weeks',
 }
 
+/**
+ * Time frame of each urgency level, in words that follow "checked" ("have it
+ * checked by a doctor today or tomorrow"). The same words as the titles
+ * above and the guide's urgency texts; a guide entry whose time frame or
+ * professional differ gives its own (`urgency.when`: central serous
+ * chorioretinopathy and macular hole "within one to two weeks", hypertensive
+ * retinopathy a blood pressure check by a doctor).
+ */
+export const CHECK_WHEN: Record<UrgencyLevel, string> = {
+  emergency: 'as an emergency today',
+  urgent: 'by a doctor today or tomorrow',
+  prompt: 'by an eye care professional within days',
+  soon: 'by an eye care professional within a few weeks',
+  routine: 'at your next routine eye exam',
+}
+
+/**
+ * The time frame and next-step title of a guide entry's urgency: its own
+ * `when` and `title` when it has them, otherwise those of its level (no title
+ * for routine, which keeps the band advice).
+ */
+export function urgencyWords(urgency: ConditionContent['urgency']): { when: string; title: string | null } {
+  return {
+    when: urgency.when ?? CHECK_WHEN[urgency.level],
+    title: urgency.title ?? (urgency.level === 'routine' ? null : CONDITION_TITLE[urgency.level]),
+  }
+}
+
+/** Time frame of the generic band advice (NEXT_STEP), in the same words. */
+const BAND_WHEN: Record<Band, string> = {
+  low: CHECK_WHEN.routine,
+  possible: 'at an eye examination',
+  likely: 'by an eye care professional in the coming days to weeks',
+}
+
 /** Symptoms of a flagged condition that need same-day or emergency care (from the conditions guide). */
 export interface WarningSign {
   key: string
   name: string
+  /** Experimental estimate: the name carries the label, as everywhere else on the card. */
+  experimental: boolean
   text: string
 }
 
 export interface NextStep extends Message {
   band: Band
+  /**
+   * How soon the advice asks for an eye examination, on the conditions
+   * guide's scale: the flagged condition's level when it replaced the band
+   * advice, otherwise that of the band advice (Low and Possible: routine,
+   * Likely: soon).
+   */
+  level: UrgencyLevel
+  /**
+   * The time frame of the advice, in words that follow "checked" ("by a
+   * doctor today or tomorrow", "at your next routine eye exam"). The top of
+   * the result and its borderline note use it, so they never read softer than
+   * the next step.
+   */
+  when: string
   /** Set when a flagged condition's urgency replaced the generic band advice. */
-  condition: { key: string; name: string; level: UrgencyLevel; href: string } | null
+  condition: { key: string; name: string; experimental: boolean; level: UrgencyLevel; href: string } | null
   /**
    * Warning signs of every condition at Possible or above, whatever the
    * overall band, except those the body already gives.
@@ -135,27 +198,30 @@ const ADVANCED_DR_GRADE = /^(severe|proliferative)\b/i
  * non-proliferative or proliferative DR needs care within days (no later than
  * about two weeks), not the guide's usual few weeks.
  */
-function urgencyOf(kind: ModelKind, task: TaskResult, grade: GradeResult | null | undefined): { level: UrgencyLevel; text: string } | undefined {
+function urgencyOf(
+  kind: ModelKind,
+  task: TaskResult,
+  grade: GradeResult | null | undefined,
+): { level: UrgencyLevel; text: string; when: string; title: string | null } | undefined {
   const urgency = conditionContent(kind, task.key)?.urgency
   const label = grade ? grade.labels[grade.top] : undefined
   if (kind === 'fundus' && task.key === DR_KEY && grade && label && ADVANCED_DR_GRADE.test(label)) {
     return {
       level: 'prompt',
       text: `The most likely severity grade is ${label} (${formatPercent(grade.probs[grade.top] ?? 0)}), which suggests advanced diabetic retinopathy: see an eye care professional within days, and no later than about two weeks. Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.`,
+      when: `${CHECK_WHEN.prompt}, and no later than about two weeks`,
+      title: CONDITION_TITLE.prompt,
     }
   }
-  return urgency
+  return urgency ? { level: urgency.level, text: urgency.text, ...urgencyWords(urgency) } : undefined
 }
 
 /** Added to the Low advice for fundus photos: early diabetic retinopathy is often missed. */
 export const MILD_DR_NOTE =
   'A Low result does not rule out early (mild) diabetic retinopathy, which a single photo often misses: if you have diabetes, keep up your regular diabetic eye screening.'
 
-/** A condition name marked experimental: "Glaucoma (suspect, experimental)", "Retinal detachment (experimental)". */
-export function nameWithExperimental(name: string, experimental: boolean): string {
-  if (!experimental) return name
-  return name.endsWith(')') ? `${name.slice(0, -1)}, experimental)` : `${name} (experimental)`
-}
+/** A condition name marked experimental: "Glaucoma (suspect, experimental)" (shared with the Models page). */
+export { nameWithExperimental }
 
 /** Condition names for a sentence: "A", "A and B", experimental ones marked. */
 export function conditionNames(tasks: readonly Pick<TaskResult, 'name' | 'experimental'>[]): string {
@@ -191,6 +257,11 @@ export function conditionNames(tasks: readonly Pick<TaskResult, 'name' | 'experi
  * severity grade is severe or proliferative, the advice asks for care within
  * days. A Low fundus result adds that early diabetic retinopathy is often
  * missed (MILD_DR_NOTE).
+ *
+ * `level` and `when` give the urgency and time frame of the advice (a guide
+ * entry's own `when` and `title` when it has them, `urgencyWords`), for the
+ * top of the result (overallMessageFor), the borderline note and the JSON
+ * report, which must never read softer than this advice.
  */
 export function nextStepFor(
   kind: ModelKind,
@@ -200,7 +271,7 @@ export function nextStepFor(
   const band = summary.overallBand
   const bandRank = URGENCY_RANK[BAND_URGENCY[band]]
   const counted = summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
-  let best: { task: TaskResult; level: Exclude<UrgencyLevel, 'routine'>; text: string } | null = null
+  let best: { task: TaskResult; level: Exclude<UrgencyLevel, 'routine'>; text: string; when: string; title: string } | null = null
   for (const task of counted) {
     const urgency = urgencyOf(kind, task, grade)
     if (!urgency || urgency.level === 'routine') continue
@@ -213,21 +284,29 @@ export function nextStepFor(
       rank > bestRank ||
       (rank === bestRank && (BAND_RANK[task.band] - BAND_RANK[best.task.band] || task.p - best.task.p) > 0)
     ) {
-      best = { task, level: urgency.level, text: urgency.text }
+      best = { task, level: urgency.level, text: urgency.text, when: urgency.when, title: urgency.title ?? CONDITION_TITLE[urgency.level] }
     }
   }
   const low = band === 'low'
   const step: NextStep = best
     ? {
         band,
-        title: CONDITION_TITLE[best.level],
+        title: best.title,
         body: `${low ? 'Borderline finding' : 'Flagged'}: ${best.task.name}, ${formatPercent(best.task.p, best.task.thresholds)} (${BAND_LABEL[best.task.band]}${best.task.experimental ? ', experimental estimate' : ''}).${
           low ? ' The overall result is Low, but this condition reached its own Possible cut-off, so its own advice applies.' : ''
         } ${best.text} Bring this report with you, and do not start, stop or change any treatment based on this result.`,
-        condition: { key: best.task.key, name: best.task.name, level: best.level, href: conditionHref(kind, best.task.key) },
+        level: best.level,
+        when: best.when,
+        condition: {
+          key: best.task.key,
+          name: best.task.name,
+          experimental: best.task.experimental,
+          level: best.level,
+          href: conditionHref(kind, best.task.key),
+        },
         warnings: [],
       }
-    : { ...NEXT_STEP[band], band, condition: null, warnings: [] }
+    : { ...NEXT_STEP[band], band, level: BAND_URGENCY[band], when: BAND_WHEN[band], condition: null, warnings: [] }
   const others = low ? summary.borderline.filter((task) => task.key !== best?.task.key) : []
   if (others.length > 0) {
     const one = others.length === 1
@@ -236,7 +315,8 @@ export function nextStepFor(
     } else {
       // Only borderline findings that do not count (experimental, not the headline) can have a guide urgency above routine here.
       const routine = others.every((task) => (urgencyOf(kind, task, grade)?.level ?? 'routine') === 'routine')
-      step.body = `${step.body} Mention the borderline finding${one ? '' : 's'} (${conditionNames(others)}) at your next ${routine ? 'routine ' : ''}eye exam.`
+      step.when = routine ? CHECK_WHEN.routine : 'at your next eye exam'
+      step.body = `${step.body} Mention the borderline finding${one ? '' : 's'} (${conditionNames(others)}) ${step.when}.`
     }
   }
   if (kind === 'fundus' && band === 'low') step.body = `${step.body} ${MILD_DR_NOTE}`
@@ -251,9 +331,123 @@ export function nextStepFor(
       .filter((s) => !seen.has(s))
     if (fresh.length === 0) continue
     for (const s of fresh) seen.add(s)
-    step.warnings.push({ key: task.key, name: task.name, text: fresh.join(' ') })
+    step.warnings.push({ key: task.key, name: task.name, experimental: task.experimental, text: fresh.join(' ') })
   }
   return step
+}
+
+// ---------------------------------------------------------------------------
+// The message at the top of a result
+// ---------------------------------------------------------------------------
+
+/**
+ * Title at the top of a result whose next step is more urgent than the advice
+ * of its overall band because of one finding (`step.condition` of
+ * nextStepFor). On a Low or Possible result that finding is always a
+ * borderline one (a Likely condition makes the overall result Likely). A
+ * Likely result keeps its own title, which is not reassuring.
+ */
+export const ATTENTION_TITLE: Record<Band, string> = {
+  low: 'Overall result Low, but one borderline finding needs attention',
+  possible: 'Uncertain overall result, but one borderline finding needs attention',
+  likely: OVERALL_MESSAGE.likely.title,
+}
+
+/** ATTENTION_TITLE of a Low result. */
+export const LOW_ATTENTION_TITLE = ATTENTION_TITLE.low
+
+/** What a borderline finding is, said wherever one is named as needing attention. */
+export const BORDERLINE_UNCERTAIN = 'Borderline means uncertain: the AI cannot tell whether this condition is there.'
+
+/** The finding whose own next step is more urgent than the advice of the overall band, as the top of the result names it. */
+export interface Attention {
+  key: string
+  /**
+   * "Optic disc edema, 5.6% (Possible, borderline finding)", "Optic disc
+   * edema, 98% (Likely)"; experimental conditions are marked.
+   */
+  finding: string
+  /** True when the finding is in its Possible band (a borderline finding). */
+  borderline: boolean
+  /** The next step's title, from nextStepFor: "See a doctor today or tomorrow". */
+  nextStep: string
+  /** The next step's time frame, from nextStepFor: "by a doctor today or tomorrow". */
+  when: string
+  level: UrgencyLevel
+}
+
+export interface OverallMessage extends Message {
+  /** Set when the next step is more urgent than the advice of the overall band because of one finding. */
+  attention: Attention | null
+}
+
+/** The body of OVERALL_MESSAGE with a finding that needs attention, per band; `checked` is "have it checked {when}". */
+const ATTENTION_BODY: Record<Band, (checked: string, borderline: boolean) => string> = {
+  low: (checked) =>
+    `The overall result is Low, but this borderline finding reached its own Possible cut-off, and the advice for it applies whatever the overall result: ${checked}. ${BORDERLINE_UNCERTAIN} A Low overall result does not rule out eye disease, and the AI can be wrong.`,
+  possible: (checked) =>
+    `The overall result is Possible, the uncertain zone between Low and Likely: healthy eyes and eyes with a condition both get this result, and an eye examination is the way to find out. This borderline finding reached its own Possible cut-off, and the advice for it applies whatever the overall result: ${checked}. ${BORDERLINE_UNCERTAIN}`,
+  likely: (checked, borderline) =>
+    `The overall result is Likely: the AI found features that are often seen with eye disease. This is not a diagnosis, but the advice for this finding is more urgent than for the overall result: ${checked}.${borderline ? ` ${BORDERLINE_UNCERTAIN}` : ''}`,
+}
+
+/**
+ * The message at the top of a result, under the overall band. It is the
+ * band's OVERALL_MESSAGE, except when the next step is more urgent than the
+ * advice of the band because of one finding (`step.condition` of
+ * nextStepFor: on a Low result a borderline finding above routine, on a
+ * Possible result one that needs a check within weeks or sooner, on a Likely
+ * result one that needs care within days or sooner). Then "No strong signs",
+ * "An eye examination is the way to find out" or "checked ... soon" would read
+ * softer than the advice further down: the title says that one finding needs
+ * attention (ATTENTION_TITLE; a Likely result keeps its title), and the
+ * message names the finding (experimental ones marked), says that a
+ * borderline finding is uncertain, and gives the next step's title and time
+ * frame, taken from `step` so the top and the next step cannot differ. The
+ * overall band does not change (the rule of lib/results.ts). The card, its
+ * printout, the JSON report and the screen reader announcement
+ * (`resultAnnouncement`) all use it.
+ */
+export function overallMessageFor(summary: Pick<ResultSummary, 'overallBand' | 'flagged'>, step: NextStep): OverallMessage {
+  const band = summary.overallBand
+  const c = step.condition
+  if (!c) return { ...OVERALL_MESSAGE[band], attention: null }
+  const task = summary.flagged.find((t) => t.key === c.key)
+  const borderline = task ? task.band === 'possible' : band !== 'likely'
+  const name = nameWithExperimental(c.name, c.experimental)
+  const finding = task
+    ? `${name}, ${formatPercent(task.p, task.thresholds)} (${BAND_LABEL[task.band]}${borderline ? ', borderline finding' : ''})`
+    : `${name}${borderline ? ' (borderline finding)' : ''}`
+  return {
+    title: ATTENTION_TITLE[band],
+    body: `${ATTENTION_BODY[band](`have it checked ${step.when}`, borderline)} The next step below gives the details and the warning signs.`,
+    attention: { key: c.key, finding, borderline, nextStep: step.title, when: step.when, level: c.level },
+  }
+}
+
+/**
+ * What the screen reader announces when a result is ready: the overall
+ * result, with the same message as the top of the card when a finding needs
+ * attention (overallMessageFor: the finding, the next step and its time
+ * frame), the any-abnormality score and the most notable finding.
+ */
+export function resultAnnouncement(fileName: string, summary: ResultSummary, step: NextStep): string {
+  const attention = overallMessageFor(summary, step).attention
+  const overall = `overall result ${BAND_LABEL[summary.overallBand]}`
+  const parts = attention
+    ? [
+        `${overall}, ${summary.overallBand === 'likely' ? 'and' : 'but'} one ${attention.borderline ? 'borderline ' : ''}finding needs attention: ${attention.finding}`,
+        `next step: ${attention.nextStep}, have it checked ${attention.when}`,
+      ]
+    : [overall]
+  if (summary.abnormal) parts.push(`any abnormality ${formatPercent(summary.abnormal.p, summary.abnormal.thresholds)}`)
+  const h = summary.headline
+  if (h && h.key !== attention?.key) {
+    // The same labels as the card (ResultSummary): borderline and experimental.
+    const tags = [BAND_LABEL[h.band], ...(h.band === 'possible' ? ['borderline'] : []), ...(h.experimental ? ['experimental'] : [])]
+    parts.push(`most notable finding ${h.name}, ${formatPercent(h.p, h.thresholds)} (${tags.join(', ')})`)
+  }
+  return `Analysis complete for "${fileName}": ${parts.join('; ')}.`
 }
 
 // ---------------------------------------------------------------------------
@@ -334,15 +528,18 @@ function wordsAndCount(k: number, n: number, per: 10 | 100): string {
  * showing this condition and in those graded as showing no condition. When
  * it was more common with the condition (`compareBorderline`; optic disc
  * edema: about 8 in 100 against about 1 in 100), it says so and that it
- * should be checked; when about as common (glaucoma: 113 of 720 against 416
- * of 2,724), that it cannot tell the two apart; otherwise that it also came
- * up with the condition and does not rule it out. Null without numbers for
- * this condition.
+ * should be checked, with the time frame of the next step when `when` is
+ * given (NextStep.when: "by a doctor today or tomorrow", "at your next
+ * routine eye exam"), so the two never disagree; when about as common
+ * (glaucoma: 113 of 720 against 416 of 2,724), that it cannot tell the two
+ * apart; otherwise that it also came up with the condition and does not rule
+ * it out. Null without numbers for this condition.
  */
 export function borderlineConditionText(
   kind: ModelKind,
   task: Pick<TaskResult, 'key' | 'name' | 'experimental'>,
   outcomes: OverallOutcomes | null | undefined,
+  when?: string | null,
 ): string | null {
   const b = outcomes?.byCondition[task.key]
   if (!b) return null
@@ -357,7 +554,7 @@ export function borderlineConditionText(
   const per = sharedScale([k1, n1], [k0, n0])
   const how = compareBorderline(b)
   if (how === 'more') {
-    return `${name}: ${where}, a Low result with this borderline finding was more common in ${img} graded as showing this condition (${wordsAndCount(k1, n1, per)}) than in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}), so it should be checked.`
+    return `${name}: ${where}, a Low result with this borderline finding was more common in ${img} graded as showing this condition (${wordsAndCount(k1, n1, per)}) than in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}), so it should be checked${when ? ` ${when}` : ''}.`
   }
   if (how === 'similar') {
     return `${name}: ${where}, a Low result with this borderline finding came up about as often in ${img} graded as showing this condition (${wordsAndCount(k1, n1, per)}) as in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}), so it cannot tell the two apart and does not rule the condition out.`
@@ -382,33 +579,69 @@ export interface BorderlineNote {
 
 /**
  * The borderline findings of a result (conditions in their Possible band,
- * which do not raise the overall band) with what they mean. On a Low result:
- * that the overall result stays Low, what a Low result with each of these
- * borderline findings meant on the test images (that condition's own
- * manifest numbers, `borderlineConditionText`; a general sentence for those
- * without numbers), and that the next step says when to have them checked
- * (a borderline finding keeps its condition's urgency, `nextStepFor`).
+ * which do not raise the overall band) with what they mean, and when to have
+ * them checked: `step` is the next step of the result (nextStepFor; a
+ * borderline finding keeps its condition's urgency), so this note never reads
+ * softer than the next step. Without `step` it only points to the next step.
+ *
+ * On a Low result: that the overall result stays Low, what a Low result with
+ * each of these borderline findings meant on the test images (that
+ * condition's own manifest numbers, `borderlineConditionText`; a general
+ * sentence for those without numbers), and the time frame of the next step
+ * (`step.when`).
+ *
+ * On a Possible or Likely result: that a borderline finding does not change
+ * the overall result; when one of them set the next step (`step.condition`),
+ * that it keeps its own advice, with the next step's time frame, and that the
+ * others are mentioned at that visit; when another finding set it, that they
+ * are mentioned at that visit; otherwise at the eye exam the band advice
+ * asks for.
  * Null when there are none.
  */
 export function borderlineNote(
   kind: ModelKind,
   summary: Pick<ResultSummary, 'borderline' | 'overallBand'>,
   outcomes: OverallOutcomes | null | undefined,
+  step?: Pick<NextStep, 'when' | 'condition'> | null,
 ): BorderlineNote | null {
   const b = summary.borderline
   if (b.length === 0) return null
   const one = b.length === 1
+  const it = one ? 'it' : 'them'
+  const when = step?.when ?? null
   const reached = one
     ? 'It reached its own Possible cut-off but not its Likely cut-off'
     : 'They reached their own Possible cut-offs but not their Likely cut-offs'
   let body: string
   if (summary.overallBand === 'low') {
-    const known = b.map((task) => borderlineConditionText(kind, task, outcomes))
+    const known = b.map((task) => borderlineConditionText(kind, task, outcomes, when))
     const parts = known.filter((t): t is string => t !== null)
     if (known.some((t) => t === null)) parts.push(BORDERLINE_GENERIC)
-    body = `${reached}, so the overall result stays Low. ${parts.join(' ')} The next step below says when to have ${one ? 'it' : 'them'} checked.`
+    // Every condition sentence already says when it should be checked: no need to repeat it.
+    const allSay = !!when && known.every((t) => t !== null && t.includes(`should be checked ${when}.`))
+    const next = !when
+      ? `The next step below says when to have ${it} checked.`
+      : allSay
+        ? 'The next step below has the details.'
+        : `Have ${it} checked ${when}: the next step below has the details.`
+    body = `${reached}, so the overall result stays Low. ${parts.join(' ')} ${next}`
   } else {
-    body = `${reached}. On ${one ? 'its' : 'their'} own, a borderline finding does not change the overall result. Mention ${one ? 'it' : 'them'} at your eye exam.`
+    const alone = `${reached}. On ${one ? 'its' : 'their'} own, a borderline finding does not change the overall result`
+    const own = step?.condition ? b.find((task) => task.key === step.condition?.key) : undefined
+    if (own && when) {
+      // This borderline finding set the next step: its time frame, never "at your eye exam".
+      const others = b.filter((task) => task.key !== own.key)
+      const who = one ? 'it' : nameWithExperimental(own.name, own.experimental)
+      const rest =
+        others.length > 0 ? ` Mention the other borderline finding${others.length === 1 ? '' : 's'} (${conditionNames(others)}) at that visit.` : ''
+      body = `${alone}, but ${who} keeps its own advice. Have it checked ${when}: the next step below has the details.${rest}`
+    } else if (step?.condition) {
+      body = `${alone}. Mention ${it} at the visit the next step below asks for.`
+    } else if (!step) {
+      body = `${alone}. The next step below says when to have ${it} checked.`
+    } else {
+      body = `${alone}. Mention ${it} at your eye exam.`
+    }
   }
   return { heading: one ? 'Borderline finding' : 'Borderline findings', names: conditionNames(b), body }
 }

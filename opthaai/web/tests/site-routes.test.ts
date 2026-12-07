@@ -58,13 +58,27 @@ describe('route meta data', () => {
     expect(app.match(/<Route\s+(index|path=)/g)?.length).toBe(rendered.length + 2)
   })
 
+  it('matches paths case sensitively, like the host, so /Analyze is the 404 page', async () => {
+    const app = read('src/App.tsx')
+    // Every route with a path except the catch-all is case sensitive.
+    const withPath = [...app.matchAll(/<Route\s+path="([^"]*)"([^>]*)>/g)].filter((m) => m[1] !== '*')
+    expect(withPath.length).toBeGreaterThanOrEqual(8)
+    for (const m of withPath) expect(m[2], m[1]).toMatch(/\bcaseSensitive\b/)
+    // React Router itself: a case sensitive route does not match another letter case.
+    const { matchRoutes } = await import('react-router-dom')
+    const table = [{ path: '/', children: [{ path: 'analyze', caseSensitive: true }, { path: '*' }] }]
+    expect(matchRoutes(table, '/analyze')?.at(-1)?.route.path).toBe('analyze')
+    expect(matchRoutes(table, '/Analyze')?.at(-1)?.route.path).toBe('*')
+  })
+
   it('gives a page its canonical URL and an unknown address none', () => {
     expect(canonicalFor('/')).toBe('https://opthaai.com/')
     expect(canonicalFor('/analyze')).toBe('https://opthaai.com/analyze')
     expect(canonicalFor('/analyze/')).toBe('https://opthaai.com/analyze')
-    // The router ignores case: /Analyze shows the Analyze page, indexed only as /analyze.
-    expect(canonicalFor('/Analyze')).toBe('https://opthaai.com/analyze')
-    expect(canonicalFor('/HOW-IT-WORKS')).toBe('https://opthaai.com/how-it-works')
+    // Routes are case sensitive like the host (Vercel answers /Analyze with 404.html): no canonical URL there.
+    expect(canonicalFor('/Analyze')).toBeNull()
+    expect(canonicalFor('/HOW-IT-WORKS')).toBeNull()
+    expect(canonicalFor('/constructor')).toBeNull()
     expect(canonicalFor('/this-does-not-exist')).toBeNull()
     expect(canonicalFor('/analyze/extra')).toBeNull()
     expect(read('src/components/seo/RouteMeta.tsx')).toMatch(/canonicalFor\(pathname\)[\s\S]*\.remove\(\)/)
@@ -254,5 +268,34 @@ describe('print, children and privacy wording', () => {
     expect(page).toContain('A contact address is not yet available')
     expect(page).toMatch(/ask an eye care professional/)
     expect(read('src/content/site.ts')).toMatch(/CONTACT_EMAIL: string \| null = null/)
+  })
+
+  it('reminds the owner at build time while no contact address is set, without failing the build', async () => {
+    const { launchWarnings, checkLaunch } = (await import(/* @vite-ignore */ '../scripts/launch-check.mjs' as string)) as {
+      launchWarnings: (site: Record<string, unknown>) => string[]
+      checkLaunch: () => Promise<string[]>
+    }
+    const [warning, ...rest] = launchWarnings({ CONTACT_EMAIL: null })
+    expect(rest).toEqual([])
+    expect(warning).toMatch(/CONTACT_EMAIL is not set in src\/content\/site\.ts/)
+    expect(warning).toMatch(/Privacy page and the Disclaimer contact section/)
+    expect(launchWarnings({ CONTACT_EMAIL: '  ' })).toHaveLength(1)
+    expect(launchWarnings({ CONTACT_EMAIL: 'hello@example.org' })).toEqual([])
+    // The real site.ts (null today) gives the warning.
+    expect(await checkLaunch()).toEqual(launchWarnings({ CONTACT_EMAIL: null }))
+    // Run by `npm run build` after the route files, as a warning only.
+    const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    expect(pkg.scripts.build).toMatch(/&& node scripts\/launch-check\.mjs$/)
+    const script = read('scripts/launch-check.mjs')
+    expect(script).toContain('console.warn')
+    expect(script).not.toMatch(/process\.exit|exitCode/)
+    // The owner checklist is in both READMEs.
+    for (const f of ['../README.md', 'README.md']) {
+      const readme = read(f)
+      expect(readme, f).toMatch(/Before launch \(owner\)/)
+      for (const item of ['CONTACT_EMAIL', 'APTOS 2019', 'EyePACS', 'INFINITY', 'Messidor-2', 'Safari', 'Firefox', 'Skew Protection', 'EU MDR', 'MHRA', 'FDA']) {
+        expect(readme, `${f}: ${item}`).toContain(item)
+      }
+    }
   })
 })

@@ -1,6 +1,8 @@
 /**
  * Downloadable results (JSON). Contains probabilities, bands, thresholds,
- * the overall result with its rule and borderline findings, the image type
+ * the overall result with its rule, its message and borderline findings, the
+ * recommended next step (with its urgency level, so the report never reads
+ * softer than the card), the image type
  * check, DR grade distribution, quality hints, timings and the limits of the
  * models (not for children), but never the image itself.
  *
@@ -12,6 +14,8 @@ import { experimentalReasonText } from '../../components/content/modelCard.ts'
 import type { TaskResult } from '../../lib/inference-protocol.ts'
 import type { Manifest, TaskSpec } from '../../lib/manifest.ts'
 import { overallRuleOf, summarizeResult } from '../../lib/results.ts'
+import type { UrgencyLevel } from '../../content/conditions.ts'
+import { nextStepFor, overallMessageFor } from './advice.ts'
 import { CHILDREN_LINE, DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
 import { round4, type AnalyzerItem } from './model.ts'
 
@@ -55,8 +59,28 @@ export interface ReportOverall {
    * first, highest probability first. They do not raise the overall band.
    */
   borderline: ReportFinding[]
+  /**
+   * The title at the top of the card (advice.ts overallMessageFor): the
+   * band's, such as "No strong signs of eye disease were found", or one that
+   * says one finding needs attention ("Overall result Low, but one borderline
+   * finding needs attention") when that finding makes the next step more
+   * urgent than the advice of the overall band.
+   */
+  message: string
   /** The models are not for children's eyes. */
   children: string
+}
+
+/** The recommended next step, as on the card (advice.ts nextStepFor). */
+export interface ReportNextStep {
+  /** "Keep up regular eye exams", "See a doctor today or tomorrow", ... */
+  title: string
+  /** How soon, on the conditions guide's scale: routine, soon, prompt, urgent or emergency. */
+  level: UrgencyLevel
+  /** Time frame in words: "at your next routine eye exam", "by a doctor today or tomorrow", ... */
+  when: string
+  /** Key of the condition whose own urgency set the next step (on a Low or Possible result: a borderline finding), or null for the advice of the overall band. */
+  condition: string | null
 }
 
 export interface ReportImage {
@@ -87,6 +111,8 @@ export interface ReportImage {
   overall_band: string
   /** The overall result: its band, the rule, what raised it, the borderline findings and the children limit. */
   overall_result: ReportOverall
+  /** The recommended next step: never softer than the card, whatever the overall band. */
+  next_step: ReportNextStep
   /** The "any abnormality" summary score; it can be experimental like any condition. */
   overall: {
     key: string
@@ -168,6 +194,7 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
     const spec = manifest?.models[r.kind]
     const specOf = (key: string) => (Array.isArray(spec?.tasks) ? spec.tasks.find((s) => s.key === key) : undefined)
     const summary = summarizeResult(r)
+    const step = nextStepFor(r.kind, summary, r.grade)
     const byP = [...summary.diseases].sort((a, b) => b.p - a.p)
     const gate = item.gate
     images.push({
@@ -191,8 +218,10 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
         any_abnormality_band: summary.abnormal?.band ?? null,
         raised_by: summary.raisedByCondition ? summary.likely.map(finding) : [],
         borderline: summary.borderline.map(finding),
+        message: overallMessageFor(summary, step).title,
         children: CHILDREN_LINE,
       },
+      next_step: { title: step.title, level: step.level, when: step.when, condition: step.condition?.key ?? null },
       overall: summary.abnormal
         ? {
             key: summary.abnormal.key,

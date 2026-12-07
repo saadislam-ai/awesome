@@ -13,7 +13,7 @@
     "predev": "npm run prepare-ort",
     "dev": "vite",
     "prebuild": "npm run prepare-ort",
-    "build": "tsc -b && vite build && node scripts/prerender-routes.mjs",
+    "build": "tsc -b && vite build && node scripts/prerender-routes.mjs && node scripts/launch-check.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",

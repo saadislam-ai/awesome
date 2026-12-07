@@ -2,12 +2,19 @@
  * Summary at the top of a result: the overall band (lib/results.ts: the band
  * of the "any abnormality" score, raised to Likely when any single condition
  * is Likely; a condition in its Possible band is a borderline finding and
- * does not raise it) with its plain-language message and, when the manifest
- * has them, how often that result came up on test images of eyes without and
- * with a condition. Then the borderline findings (on a Low result: what a Low
- * result with each of them meant on the test images, from that condition's
- * own manifest numbers, and that the next step says when to have them
- * checked), the
+ * does not raise it) with its plain-language message (overallMessageFor).
+ * When one finding makes the next step more urgent than the advice of the
+ * overall band (any band), the top never reads softer than that advice: it
+ * says that one finding needs attention, names it (a borderline one as
+ * uncertain), and gives the next step's title and time frame (the same
+ * NextStep the card shows further down). On a Low result it then has no
+ * green style, no green check and no "No strong signs" title; a Possible or
+ * Likely result keeps its own colours. When the manifest has them, how often
+ * that result came up on test images of eyes without and with a condition.
+ * Then the borderline findings (on a Low result: what a Low result with each
+ * of them meant on the test images, from that condition's own manifest
+ * numbers; on every band: when to have them checked, the next step's time
+ * frame), the
  * "abnormal" (any abnormality) score on its own clearly labelled row (with
  * the Likely condition that raised the overall band, if any), the most
  * notable flagged condition (non-experimental first), a one-line reminder
@@ -27,12 +34,14 @@ import type { ModelKind, TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent, BAND_LABEL } from '../../lib/math.ts'
 import type { ResultSummary as Summary } from '../../lib/results.ts'
 import { cn } from '../../lib/cn.ts'
-import { borderlineNote, overallFrequencyText, OVERALL_MESSAGE, raisedByText } from './advice.ts'
+import { borderlineNote, overallFrequencyText, overallMessageFor, raisedByText, type NextStep } from './advice.ts'
 import { CHILDREN_LINE } from './copy.ts'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
 
 export interface ResultSummaryProps {
   summary: Summary
+  /** The next step of this result (nextStepFor, with the DR grade): the top and the borderline note follow its urgency on every band. */
+  step: NextStep
   /** Manifest entry of the summary ("abnormal") task, for its experimental reason. */
   abnormalSpec?: TaskSpec
   /** Model of the result (wording of the test images: photos or scans; Models page link). */
@@ -41,36 +50,71 @@ export interface ResultSummaryProps {
   overall?: OverallOutcomes | null
 }
 
-export function ResultSummary({ summary, abnormalSpec, kind = 'fundus', overall = null }: ResultSummaryProps) {
+/** Left edge and ring of the "Needs attention" panel, in the colours of the box around it (literal class names for Tailwind). */
+const ATTENTION_STYLE = {
+  low: 'border-risk-possible ring-risk-possible-border',
+  possible: 'border-risk-possible ring-risk-possible-border',
+  likely: 'border-risk-likely ring-risk-likely-border',
+} as const
+
+export function ResultSummary({ summary, step, abnormalSpec, kind = 'fundus', overall = null }: ResultSummaryProps) {
   const band = summary.overallBand
-  const s = BAND_STYLES[band]
-  const msg = OVERALL_MESSAGE[band]
+  const msg = overallMessageFor(summary, step)
+  const attention = msg.attention
+  // A Low result with a borderline finding that needs attention: the borderline (amber) style, never the green one.
+  // Possible and Likely keep their own (amber, red) style.
+  const lowAttention = !!attention && band === 'low'
+  const look = lowAttention ? 'possible' : band
+  const s = BAND_STYLES[look]
   const abnormal = summary.abnormal
   const headline = summary.headline
   const reason = abnormal?.experimental && abnormalSpec ? experimentalReasonText(abnormalSpec) : null
   const howOften = overallFrequencyText(kind, band, overall)
-  const border = borderlineNote(kind, summary, overall)
+  const border = borderlineNote(kind, summary, overall, step)
   const raised = raisedByText(summary)
   return (
     <section
       aria-label="Overall result"
       data-testid="result-summary"
       data-band={band}
+      data-attention={attention?.level ?? ''}
       className={cn('print-exact print-avoid-break rounded-xl border p-4 sm:p-5', s.bg, s.border)}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className={cn('shrink-0', s.text)}>
-            <BandIcon band={band} size={26} />
+            <BandIcon band={look} size={26} />
           </span>
           <p className="text-sm font-semibold tracking-wide text-navy-700 uppercase">Overall result</p>
         </div>
         <span data-testid="overall-band">
-          <RiskBadge band={band} size="lg" />
+          <RiskBadge band={band} size="lg" neutral={lowAttention} />
         </span>
       </div>
-      <h4 className="mt-2 text-lg leading-snug font-semibold sm:text-xl">{msg.title}</h4>
-      <p className="mt-2 text-[0.95rem] leading-7 text-navy-800">{msg.body}</p>
+      <h4 className="mt-2 text-lg leading-snug font-semibold sm:text-xl" data-testid="overall-title">
+        {msg.title}
+      </h4>
+      {attention ? (
+        <div
+          className={cn('mt-3 rounded-lg border-l-4 bg-white p-3 ring-1', ATTENTION_STYLE[look])}
+          data-testid="overall-attention"
+          data-key={attention.key}
+          data-level={attention.level}
+        >
+          <p className="text-[0.95rem] leading-6 text-navy-900">
+            <span className="font-semibold">Needs attention:</span> <span data-testid="attention-finding">{attention.finding}</span>
+          </p>
+          <p className="mt-1 text-[0.95rem] leading-6 text-navy-900">
+            <span className="font-semibold">Next step:</span>{' '}
+            <span className="font-semibold text-navy-950" data-testid="attention-next-step">
+              {attention.nextStep}
+            </span>
+          </p>
+        </div>
+      ) : null}
+      <p className="mt-2 text-[0.95rem] leading-7 text-navy-800" data-testid="overall-message">
+        {msg.body}
+      </p>
       {howOften ? (
         <p className="mt-2 text-sm leading-6 text-navy-800" data-testid="overall-how-often">
           {howOften}{' '}

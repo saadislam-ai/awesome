@@ -44,6 +44,7 @@ import {
   modelsAnchor,
   modelDatasetNotes,
   modelsHref,
+  nameWithExperimental,
   notesFor,
   oneClassNote,
   limitedGrading,
@@ -858,11 +859,21 @@ function OverallStack({ label, g }: { label: string; g: OverallGroup }) {
   )
 }
 
+/** The last column of BorderlineConditionTable, per compareBorderline result. */
+const BORDERLINE_COMPARED: Record<ReturnType<typeof compareBorderline>, string> = {
+  more: 'More common with the condition',
+  similar: 'About as common',
+  less: 'Less common with the condition',
+  none: 'Did not come up',
+}
+
 /**
  * Per condition (manifest `overall.borderline_by_condition`): how often a
  * Low overall result listed that condition as a borderline finding, in test
  * images graded as showing that condition and in those graded as showing no
- * condition. The result card quotes these numbers for the condition it names.
+ * condition. The result card quotes these numbers for the condition it names,
+ * under the same name (experimental conditions marked the same way), and the
+ * last column says in words how the two compared (compareBorderline).
  */
 function BorderlineConditionTable({ kind, tasks, outcomes }: { kind: ModelKind; tasks: TaskSpec[]; outcomes: OverallOutcomes }) {
   return (
@@ -881,7 +892,7 @@ function BorderlineConditionTable({ kind, tasks, outcomes }: { kind: ModelKind; 
         tabIndex={0}
         data-testid="borderline-condition-table"
       >
-        <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+        <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-navy-100 bg-navy-50 text-xs font-semibold tracking-wide text-navy-700 uppercase">
               <th scope="col" className="sticky left-0 z-10 bg-navy-50 py-2.5 pr-3 pl-3">
@@ -890,27 +901,49 @@ function BorderlineConditionTable({ kind, tasks, outcomes }: { kind: ModelKind; 
               <th scope="col" className="px-3 py-2.5">
                 Images with this condition
               </th>
-              <th scope="col" className="py-2.5 pr-3 pl-3">
+              <th scope="col" className="px-3 py-2.5">
                 Images without any condition
+              </th>
+              <th scope="col" className="py-2.5 pr-3 pl-3">
+                Compared
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-navy-100 bg-white">
             {tasks.map((t) => {
               const b = outcomes.byCondition[t.key]
-              const more = compareBorderline(b) === 'more'
+              const how = compareBorderline(b)
+              const more = how === 'more'
               return (
                 <tr key={t.key} data-testid="borderline-condition-row" data-key={t.key} data-more-common-with-condition={more}>
                   <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
-                    <span className="block min-w-[10rem] max-w-[16rem]">{t.experimental ? `${t.name} (experimental)` : t.name}</span>
+                    <span className="block min-w-[10rem] max-w-[16rem]">{nameWithExperimental(t.name, t.experimental)}</span>
+                    {more ? (
+                      // Phones: the Compared column is off screen until the table is scrolled, so the cue also
+                      // sits under the name (hidden from screen readers, which read the column).
+                      <span aria-hidden="true" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-risk-possible sm:hidden">
+                        <IconAlertTriangle size={12} className="shrink-0" />
+                        {BORDERLINE_COMPARED.more}
+                      </span>
+                    ) : null}
                   </th>
                   <td className={cn('px-3 py-2.5 align-top whitespace-nowrap tabular-nums', more && 'font-semibold text-navy-950')}>
                     {sharePercentCount(b.condition.lowWithBorderline, b.condition.n)}
                     <span className="block text-xs font-normal text-navy-600">of {formatCount(b.condition.n)}</span>
                   </td>
-                  <td className="py-2.5 pr-3 pl-3 align-top whitespace-nowrap tabular-nums">
+                  <td className="px-3 py-2.5 align-top whitespace-nowrap tabular-nums">
                     {sharePercentCount(b.noCondition.lowWithBorderline, b.noCondition.n)}
                     <span className="block text-xs font-normal text-navy-600">of {formatCount(b.noCondition.n)}</span>
+                  </td>
+                  <td className="py-2.5 pr-3 pl-3 align-top" data-testid="borderline-compared">
+                    {more ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-risk-possible-bg px-1.5 py-0.5 text-xs font-semibold text-risk-possible ring-1 ring-risk-possible-border ring-inset">
+                        <IconAlertTriangle size={12} className="shrink-0" />
+                        {BORDERLINE_COMPARED.more}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-navy-700">{BORDERLINE_COMPARED[how]}</span>
+                    )}
                   </td>
                 </tr>
               )
@@ -920,8 +953,9 @@ function BorderlineConditionTable({ kind, tasks, outcomes }: { kind: ModelKind; 
       </div>
       <p className="mt-2 mb-3 max-w-3xl text-xs leading-5 text-navy-600">
         Share of the images in each column that got a Low overall result with this condition as a borderline finding,
-        with the number of images in brackets; pooled over the same test datasets as above. Bold: clearly more common in
-        images with the condition.
+        with the number of images in brackets; pooled over the same test datasets as above. The last column says how the
+        two compared; &quot;{BORDERLINE_COMPARED.more}&quot; (also in bold) marks the conditions for which a borderline
+        finding points towards the condition.
       </p>
     </>
   )

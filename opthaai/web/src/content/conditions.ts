@@ -39,7 +39,15 @@ export interface ConditionContent {
   riskFactors: string[]
   diagnosis: string
   treatment: string
-  urgency: { level: UrgencyLevel; text: string }
+  /**
+   * How soon, with the guide's advice. `when` and `title` are needed only
+   * when the time frame or the professional differ from those of the level
+   * (analyzer advice.ts CHECK_WHEN and the next-step titles): `when` is the
+   * time frame in words that follow "checked" ("by an eye care professional
+   * within one to two weeks"), `title` the next-step title. Both must state
+   * the same time frame as `text` (tests/analyzer.test.ts checks this).
+   */
+  urgency: { level: UrgencyLevel; text: string; when?: string; title?: string }
   /** Image features typical of the condition that the model has learned to respond to. */
   aiLooksFor: string
   /**
@@ -245,7 +253,7 @@ const fundus: ConditionContent[] = [
       'Early on, updated glasses and brighter lighting can help. When a cataract affects daily life, surgery replaces the cloudy lens with a clear artificial lens. It is one of the most common and successful operations in medicine.',
     urgency: {
       level: 'routine',
-      text: 'Usually not urgent: arrange a routine eye examination. Sudden clouding or loss of vision is different: seek emergency eye care the same day.',
+      text: 'Usually not urgent: arrange a routine eye examination. Sudden clouding or loss of vision needs emergency eye care the same day.',
     },
     aiLooksFor:
       'Overall haziness of the photo, low contrast and blurred detail of the retinal blood vessels and optic disc.',
@@ -325,6 +333,8 @@ const fundus: ConditionContent[] = [
       'Treatment is control of blood pressure by a doctor through lifestyle changes and medicines. Retinal changes often improve as blood pressure is controlled.',
     urgency: {
       level: 'soon',
+      when: 'by a doctor soon, with a blood pressure check',
+      title: 'Have your blood pressure checked by a doctor soon',
       text: 'Have your blood pressure checked by a doctor soon. Very high blood pressure with headache, vision changes, chest pain, shortness of breath, confusion or weakness is a medical emergency.',
     },
     aiLooksFor:
@@ -527,6 +537,8 @@ const fundus: ConditionContent[] = [
       'Often observation, because many cases resolve without treatment. If steroids may be the trigger, the prescribing doctor can advise whether they can safely be reduced; do not stop them on your own. Persistent cases may be treated with photodynamic therapy or laser.',
     urgency: {
       level: 'soon',
+      when: 'by an eye care professional within one to two weeks',
+      title: 'See an eye care professional within one to two weeks',
       text: 'See an eye care professional within one to two weeks to confirm the cause. If your central vision has suddenly become blurred or distorted, or you notice a new dark patch in it, seek same-day eye care instead, to rule out conditions such as wet AMD that need treatment straight away.',
     },
     aiLooksFor:
@@ -790,6 +802,8 @@ const oct: ConditionContent[] = [
       'Traction sometimes releases on its own and is monitored. Macular holes are usually treated with vitrectomy surgery and a gas bubble, which closes most holes, with better results when done early.',
     urgency: {
       level: 'soon',
+      when: 'by an eye care professional within one to two weeks',
+      title: 'See an eye care professional within one to two weeks',
       text: 'See an eye care professional within one to two weeks to confirm the finding. If you notice a new or sudden dark, missing or distorted spot in your central vision, seek same-day eye care instead: only an examination can tell a macular hole apart from conditions such as wet AMD or a retinal detachment that need treatment straight away.',
     },
     aiLooksFor:

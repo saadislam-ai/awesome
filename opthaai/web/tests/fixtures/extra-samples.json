@@ -1,5 +1,5 @@
 {
- "note": "Test-only images for the browser e2e test (tests/e2e.mjs), not shown on the site: RFMiD test photos whose overall result is Low with a borderline finding, which no gallery sample has. training/make_sample_expectations.py writes their expected results into sample-expectations.json (extra_samples). next_step_urgency is the urgency the next step must keep (src/features/analyzer/advice.ts nextStepFor: a borderline finding keeps its own conditions guide urgency), or null for the routine Low advice. By Dr. Saad Islam",
+ "note": "Test-only images for the browser e2e test (tests/e2e.mjs), not shown on the site: RFMiD test photos with a borderline finding or a finding that needs care sooner than the advice of the overall result, which no gallery sample has (on a Low result: one whose finding needs a check within weeks, one that needs a doctor the same or the next day, one that can wait for the next routine exam; on a Possible and on a Likely result: one whose optic disc edema needs a doctor the same or the next day). training/make_sample_expectations.py writes their expected results into sample-expectations.json (extra_samples). next_step_urgency is the urgency the next step must keep (src/features/analyzer/advice.ts nextStepFor: a flagged condition, borderline ones included, keeps its own conditions guide urgency when it is more urgent than the advice of the overall result), or null for the advice of the overall result. By Dr. Saad Islam",
  "samples": [
   {
    "file": "tests/fixtures/images/fundus_rfmid_test0569.jpg",
@@ -9,10 +9,31 @@
    "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
   },
   {
+   "file": "tests/fixtures/images/fundus_rfmid_test0382.jpg",
+   "modality": "fundus",
+   "description": "RFMiD test photo 0382 (graders: parafoveal telangiectasia, no optic disc edema). Low overall result with Optic disc edema as the only borderline finding: its guide urgency (a doctor the same or the next day) sets the next step, so the top of the card must say that one borderline finding needs attention, with that next step. No RFMiD test photo with an urgent borderline finding has every probability at least 0.02 from its cut-offs: here the closest is central serous chorioretinopathy, 0.012 below its Possible cut-off, and optic disc edema is 0.036 above its own.",
+   "next_step_urgency": "urgent",
+   "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
+  },
+  {
    "file": "tests/fixtures/images/fundus_rfmid_test0587.jpg",
    "modality": "fundus",
    "description": "RFMiD test photo 0587 (graders: no condition). Low overall result with Pathologic myopia as the only borderline finding; its guide urgency is routine, so the routine Low advice stays.",
    "next_step_urgency": null,
+   "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
+  },
+  {
+   "file": "tests/fixtures/images/fundus_rfmid_test0087.jpg",
+   "modality": "fundus",
+   "description": "RFMiD test photo 0087 (graders: optic disc edema). Possible overall result (any abnormality 64%) with Optic disc edema (36%) as the only borderline finding: its guide urgency (a doctor the same or the next day) sets the next step, so the top of the card must say that one borderline finding needs attention, with that next step, instead of only \"an eye examination is the way to find out\". Every probability is at least 0.02 from its cut-offs (the closest: retinal vein occlusion, 0.022 below its Possible cut-off).",
+   "next_step_urgency": "urgent",
+   "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
+  },
+  {
+   "file": "tests/fixtures/images/fundus_rfmid_test0341.jpg",
+   "modality": "fundus",
+   "description": "RFMiD test photo 0341 (graders: optic disc edema). Likely overall result with Optic disc edema Likely (98%): its guide urgency (a doctor the same or the next day) is more urgent than the Likely advice (within days to weeks), so the top of the card must name it with that next step and time frame instead of \"soon\". Retinal vein occlusion (experimental, not the headline) is a borderline finding. Every probability is at least 0.03 from its cut-offs.",
+   "next_step_urgency": "urgent",
    "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
   }
  ]

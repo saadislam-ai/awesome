@@ -123,7 +123,18 @@ experimental one that is the headline): on a Low result a borderline optic
 disc swelling still asks for a doctor the same or the next day, a
 borderline diabetic retinopathy for a check within a few weeks. Only
 borderline findings whose guide urgency is routine are left to the next
-routine eye exam. The reason is in the test data: for some conditions (optic
+routine eye exam. Whenever one finding makes the next step more urgent
+than the advice of the overall band (on any band), the top of the result
+never reads softer than that next step (`overallMessageFor` in
+`web/src/features/analyzer/advice.ts`): instead of "No strong signs of eye
+disease were found" (Low), "An eye examination is the way to find out"
+(Possible) or "checked ... soon" (Likely) it says that one finding needs
+attention, names it (a borderline finding as uncertain) and gives the next
+step's title and time frame. A Low result is then not shown in green; the
+overall band does not change. The borderline note, the screen reader
+announcement, the printed card and the JSON report (`next_step`: title,
+level, time frame, condition key) say the same. The reason is in the test
+data: for some conditions (optic
 disc edema: 14 of 170 test photos with it, against 33 of 2,724 without any
 condition) a Low result with that borderline finding is far more common in
 eyes that have the condition, so it is not reassuring. The result card

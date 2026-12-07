@@ -11,6 +11,7 @@ import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
+  compareBorderline,
   accuracyStatus,
   bandOutcomeSentence,
   calibrationSentence,
@@ -44,6 +45,7 @@ import type { ModelResult, TaskResult } from '../src/lib/inference-protocol.ts'
 import { formatMetric, validateManifest, type Manifest, type TaskSpec } from '../src/lib/manifest.ts'
 import { band } from '../src/lib/math.ts'
 import { summarizeResult, type ResultSummary } from '../src/lib/results.ts'
+import { nextStepFor, type NextStep } from '../src/features/analyzer/advice.ts'
 
 const stub = validateManifest(JSON.parse(readFileSync('tests/fixtures/manifest-stub.json', 'utf8')))
 const full = validateManifest(JSON.parse(readFileSync('tests/fixtures/manifest-new-schema.json', 'utf8')))
@@ -439,8 +441,8 @@ describe('result card', () => {
   })
 
   it('says what the percentage means in the summary', async () => {
-    const Summary = await load<FunctionComponent<{ summary: ResultSummary }>>('../src/features/analyzer/ResultSummary.tsx', 'ResultSummary')
-    const t = text(renderToStaticMarkup(createElement(Summary, { summary })))
+    const Summary = await load<FunctionComponent<{ summary: ResultSummary; step: NextStep }>>('../src/features/analyzer/ResultSummary.tsx', 'ResultSummary')
+    const t = text(renderToStaticMarkup(createElement(Summary, { summary, step: nextStepFor('fundus', summary) })))
     expect(t).toContain('They are not your chance of having a condition.')
   })
 })
@@ -580,12 +582,13 @@ describe('the installed (real) manifest', () => {
     const th = abnSpec.thresholds
     const abnormal: TaskResult = { key: 'abnormal', index: 12, name: abnSpec.name, experimental: true, logit: 0, p: 0.11, band: band(0.11, th), thresholds: th }
     const s = summarizeResult({ tasks: [abnormal] })
-    const t = text(renderToStaticMarkup(createElement(Summary, { summary: s, abnormalSpec: abnSpec })))
+    const t = text(renderToStaticMarkup(createElement(Summary, { summary: s, step: nextStepFor('fundus', s), abnormalSpec: abnSpec })))
     expect(t).toContain('Any abnormality score: 11% (Low) Experimental')
     expect(t).toContain(`Experimental summary score: treat it with extra caution. Why: ${experimentalReasonText(abnSpec)}. A Low score does not rule out eye disease.`)
     expect(t).toContain('P marks where Possible starts and L where Likely starts')
     // Not experimental: no badge, no reason.
-    const plain = text(renderToStaticMarkup(createElement(Summary, { summary: summarizeResult({ tasks: [{ ...abnormal, experimental: false }] }) })))
+    const plainSummary = summarizeResult({ tasks: [{ ...abnormal, experimental: false }] })
+    const plain = text(renderToStaticMarkup(createElement(Summary, { summary: plainSummary, step: nextStepFor('fundus', plainSummary) })))
     expect(plain).not.toContain('Experimental')
   })
 
@@ -672,11 +675,33 @@ describe('the overall result rule on the Models page, How it works and the FAQ',
     // Each condition as a borderline finding, with the condition's own numbers.
     expect(f).toContain('Each condition as a borderline finding')
     const fb = fo!.borderline_by_condition
-    expect(f).toContain(`Optic disc edema ${cell(fb.disc_edema.condition.low_with_borderline, fb.disc_edema.condition.n)}`)
+    expect(f).toContain(`Optic disc edema More common with the condition ${cell(fb.disc_edema.condition.low_with_borderline, fb.disc_edema.condition.n)}`)
     expect(html).toMatch(/data-key="disc_edema" data-more-common-with-condition="true"/)
     expect(html).toMatch(/data-key="cataract" data-more-common-with-condition="false"/)
     // Glaucoma: 15.7 against 15.3 percent is not "more common with the condition".
     expect(html).toMatch(/data-key="glaucoma" data-more-common-with-condition="false"/)
+    // Conditions are named as on the result cards, experimental ones marked the same way.
+    const rowHtml = Object.fromEntries(
+      [...html.matchAll(/<tr[^>]*data-testid="borderline-condition-row" data-key="([^"]+)"[\s\S]*?<\/tr>/g)].map((m) => [m[1], m[0]]),
+    )
+    // The text a screen reader gets (the phone-only cue under the name is aria-hidden: the Compared column says it).
+    const phoneCue = /<span aria-hidden="true"[^>]*>[\s\S]*?More common with the condition<\/span>/
+    const rows = Object.fromEntries(Object.entries(rowHtml).map(([k, h]) => [k, text(h.replace(phoneCue, ''))]))
+    expect(phoneCue.test(rowHtml.disc_edema)).toBe(true)
+    expect(phoneCue.test(rowHtml.cataract)).toBe(false)
+    expect(rows.glaucoma).toMatch(/^Glaucoma \(suspect, experimental\) /)
+    expect(rows.glaucoma).not.toContain('(suspect) (experimental)')
+    expect(rows.hypertensive).toMatch(/^Hypertensive retinopathy \(experimental\) /)
+    expect(rows.disc_edema).toMatch(/^Optic disc edema \d/)
+    // Rows clearly more common with the condition say so in words, not only in bold; the others say how they compared.
+    for (const [k, b] of Object.entries(fb as Record<string, any>)) {
+      if (!rows[k]) continue
+      const more = compareBorderline({ noCondition: { n: b.no_condition.n, lowWithBorderline: b.no_condition.low_with_borderline }, condition: { n: b.condition.n, lowWithBorderline: b.condition.low_with_borderline } }) === 'more'
+      expect(rows[k].endsWith('More common with the condition'), k).toBe(more)
+      expect(rows[k], k).toMatch(/(More common with the condition|About as common|Less common with the condition|Did not come up)$/)
+    }
+    expect(rows.disc_edema.endsWith('More common with the condition')).toBe(true)
+    expect(f).toContain('Compared')
     // "About 13 in 100", never "about 1 in 10", for 655 of 4,984; the three shares of the summary on one scale.
     expect(f).toContain('about 13 in 100 were Low (655 of 4,984)')
     expect(f).toContain('about 80 in 100 were Low (2,171 of 2,724)')

@@ -59,6 +59,6 @@ describe('route table', () => {
     expect(footer).toMatch(/Dr\. Saad Islam/)
   })
   it('sends /index.html to the home page instead of "Page not found"', () => {
-    expect(app).toMatch(/<Route path="index\.html" element={<IndexHtmlRedirect \/>} \/>/)
+    expect(app).toMatch(/<Route path="index\.html" (caseSensitive )?element={<IndexHtmlRedirect \/>} \/>/)
   })
 })

@@ -259,7 +259,10 @@ export default function HowItWorks() {
           condition: for some, a Low result with that borderline finding was more common in test images with the
           condition than in those without any condition. So a borderline finding keeps its
           own advice from the conditions guide: a borderline optic disc swelling still needs a doctor the same or the
-          next day, and only borderline findings that need no quicker check are left to the next routine eye exam. Its
+          next day, and only borderline findings that need no quicker check are left to the next routine eye exam. When
+          a finding needs a check sooner than the advice of the overall result, whatever that result, the top of the
+          result says so: it names the finding (a borderline one as uncertain) with its next step and time frame, and a
+          Low result is then not shown as reassuring. Its
           warning signs, listed with the next steps, still apply: symptoms such as a sudden loss of vision need
           same-day or emergency care whatever the result says.
           <OverallNumbers manifest={manifest} />

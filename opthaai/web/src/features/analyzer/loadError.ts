@@ -154,9 +154,28 @@ export const DOWNLOAD_CANCELLED_TEXT =
 export const SITE_UPDATED_TEXT =
   'OpthaAI was updated since this page was opened, so the files this analysis needs have changed. Nothing was uploaded: your images stay on your device. Save or print any results you want to keep (a reload clears them), then reload the page and add the image again.'
 
-/** True for the message that only a reload can fix (the card then offers a Reload page button). */
+/** Start of missingFileText. */
+const MISSING_FILE_START = 'The AI model could not be found on the site'
+
+/**
+ * Message for a model file the site answered with "not found" (HTTP 404 or
+ * 410) when it could not tell whether the site was updated: with
+ * content-hashed file names this is almost always a page opened before an
+ * update, so it asks to save or print results and reload (Try again stays,
+ * in case it was a passing fault).
+ */
+export function missingFileText(status: string | number | undefined): string {
+  return `${MISSING_FILE_START}${status ? ` (HTTP ${status})` : ''}. The site may have been updated since this page was opened: save or print any results you want to keep (a reload clears them), then reload the page.`
+}
+
+/**
+ * True for the messages that ask the reader to reload the page: the site was
+ * updated (SITE_UPDATED_TEXT, only a reload helps) or a model file was not
+ * found (missingFileText). The card then offers a Reload page button, next
+ * to Try again when trying again may still help.
+ */
 export function needsReload(message: string | null | undefined): boolean {
-  return message === SITE_UPDATED_TEXT
+  return message === SITE_UPDATED_TEXT || (!!message && message.startsWith(MISSING_FILE_START))
 }
 
 /** A download the site answered with "not found" (HTTP 404 or 410): with content-hashed file names, usually an older page version. */

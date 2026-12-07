@@ -82,7 +82,7 @@ regeneration cannot pass unnoticed (`npm run test:models -- --allow-stale` and
 |---|---|
 | `npm run smoke-ort` | every model named by the manifest loads, has the input and output names and shapes the manifest promises and gives finite outputs |
 | `npm run test:models` | for every fixture in `tests/fixtures/expected.json` that has Python model outputs, runs `src/lib/preprocess.ts` and onnxruntime-web (Node WebAssembly build, the browser's engine) for each model and compares every output value (gate logits, fundus logits and DR grade logits, OCT logits; not the heatmaps) within `output_tolerance` (2e-3, absolute). Prints the largest difference per model and in calibrated probability. Fails on any value that is not a finite number, and when `expected.json` has no outputs (unless `--allow-stale`) |
-| `npm run e2e` | the whole site in Chromium; with trained models and a `tests/fixtures/sample-expectations.json` for the same manifest `version`, also loads every manifest sample with the sample buttons on `/analyze` and checks the detected image type, the band of every condition, the overall band and the "Any abnormality" band against Python, and the JSON report's probabilities within 0.01. A probability within 0.01 of a threshold may show either neighbouring band. With trained models a missing file, or one for another manifest `version` or other model files, fails (unless `E2E_ALLOW_STALE=1`) |
+| `npm run e2e` | the whole site in Chromium; with trained models and a `tests/fixtures/sample-expectations.json` for the same manifest `version`, also loads every manifest sample with the sample buttons on `/analyze` and checks the detected image type, the band of every condition, the overall band and the "Any abnormality" band against Python, and the JSON report's probabilities within 0.01; the test-only photos of `tests/fixtures/extra-samples.json` are uploaded and checked the same way, plus the urgency of their next step and the top of the card (a finding more urgent than the band advice is named there with that next step, on a Low, a Possible and a Likely card). A probability within 0.01 of a threshold may show either neighbouring band. With trained models a missing file, or one for another manifest `version` or other model files, fails (unless `E2E_ALLOW_STALE=1`) |
 
 After installing new models with `training/make_manifest.py`, regenerate both
 fixture files from the same ONNX export, then run the checks:
@@ -145,6 +145,22 @@ src/
 
 ## Deploy (Vercel)
 
+### Before launch (owner)
+
+- Set `CONTACT_EMAIL` in `src/content/site.ts`: the Privacy page and the Disclaimer
+  contact section depend on it. While it is `null`, `npm run build` prints a warning
+  (`scripts/launch-check.mjs`; it never fails the build).
+- Confirm that the dataset terms allow publishing models trained or tested on APTOS 2019
+  and EyePACS (Kaggle competition data), the INFINITY collection (license not stated) and
+  Messidor-2 (research license), or retrain without them.
+- Check the analyzer by hand on iPhone/iPad Safari and Firefox: the model download (about
+  50 MB), the analysis, printing while scrolled down, and the layout.
+- Consider Vercel Skew Protection (see the caching notes below).
+- Consider whether local medical device rules apply (EU MDR, UK MHRA, US FDA), given
+  per-person estimates with a referral urgency.
+
+### Steps
+
 1. Import the Git repository in Vercel.
 2. Set **Root Directory** to `opthaai/web`. Framework preset: Vite. Build command
    `npm run build`, output directory `dist` (both also set in `vercel.json`).
@@ -160,9 +176,9 @@ redirect to `/analyze` (308), and an unknown path gets `404.html` with status 40
 in `src/App.tsx` therefore needs an entry in `src/components/seo/routeMeta.ts`;
 the build fails if the two lists differ, and `tests/site-routes.test.ts` fails when a
 `<Route path>` is missing from `ROUTES`. File names are matched case
-sensitively, so `/Analyze` gets the 404 file (the router ignores case and still
-shows the Analyze page there, with the canonical URL of `/analyze`; unknown
-addresses get no canonical URL). The headers:
+sensitively, so `/Analyze` gets the 404 file with status 404; the routes in
+`src/App.tsx` are case sensitive too (`caseSensitive`), so the app shows its "Page
+not found" page there, without a canonical URL, like any unknown address. The headers:
 COOP `same-origin` and COEP `require-corp` (needed for multithreaded WASM), a
 Content-Security-Policy (`'self'`, `blob:`/`data:` images, `'wasm-unsafe-eval'`,
 `worker-src 'self' blob:`), `nosniff`, `Referrer-Policy`, `Permissions-Policy`

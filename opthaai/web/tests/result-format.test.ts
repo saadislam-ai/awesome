@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import type { ModelResult, TaskResult } from '../src/lib/inference-protocol.ts'
 import { band } from '../src/lib/math.ts'
 import { summarizeResult, type ResultSummary } from '../src/lib/results.ts'
+import { nextStepFor, type NextStep } from '../src/features/analyzer/advice.ts'
 
 const TH = { screen: 0.3, high: 0.7 }
 
@@ -53,11 +54,11 @@ describe('probabilities near a band threshold', () => {
   it('shows the same number in the summary, the condition row and the bar label', async () => {
     expect(summary.abnormal?.band).toBe('low')
     expect(summary.headline?.key).toBe('dr')
-    const Summary = await load<FunctionComponent<{ summary: ResultSummary }>>('../src/features/analyzer/ResultSummary.tsx', 'ResultSummary')
+    const Summary = await load<FunctionComponent<{ summary: ResultSummary; step: NextStep }>>('../src/features/analyzer/ResultSummary.tsx', 'ResultSummary')
     const List = await load<FunctionComponent<Record<string, unknown>>>('../src/features/analyzer/ConditionList.tsx', 'ConditionList')
     const { MemoryRouter } = await import('react-router-dom')
     // React separates adjacent text nodes with empty comments; drop them to read the text.
-    const summaryHtml = renderToStaticMarkup(createElement(Summary, { summary })).replace(/<!-- -->/g, '')
+    const summaryHtml = renderToStaticMarkup(createElement(Summary, { summary, step: nextStepFor('fundus', summary) })).replace(/<!-- -->/g, '')
     const listHtml = renderToStaticMarkup(
       createElement(
         MemoryRouter,

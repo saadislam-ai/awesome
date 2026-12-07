@@ -20,18 +20,28 @@ import { summarizeResult } from '../src/lib/results.ts'
 import { checkBrowserSupport } from '../src/lib/support.ts'
 import {
   borderlineConditionText,
+  ATTENTION_TITLE,
+  BORDERLINE_UNCERTAIN,
   borderlineNote,
+  CHECK_WHEN,
+  CONDITION_TITLE,
   imageLimitFor,
   lowerFirst,
+  nameWithExperimental,
+  LOW_ATTENTION_TITLE,
   MILD_DR_NOTE,
   NEXT_STEP,
   nextStepFor,
+  OVERALL_MESSAGE,
+  overallMessageFor,
+  resultAnnouncement,
   overallFrequencyText,
+  urgencyWords,
   raisedByText,
   warningSigns,
 } from '../src/features/analyzer/advice.ts'
 import { CHILDREN_LINE } from '../src/features/analyzer/copy.ts'
-import { conditionContent } from '../src/content/conditions.ts'
+import { ALL_CONDITIONS, conditionContent } from '../src/content/conditions.ts'
 import { friendlyError } from '../src/features/analyzer/store.ts'
 
 function bytes(...parts: Array<number[] | string>): Uint8Array {
@@ -244,7 +254,15 @@ describe('buildReport', () => {
       any_abnormality_band: 'likely',
       raised_by: [],
       borderline: [{ key: 'dr', name: 'DR', probability: 0.45, band: 'possible', experimental: false }],
+      message: 'Features suggesting an eye condition were found',
       children: CHILDREN_LINE,
+    })
+    // The next step of the card: the Likely advice (DR needs a check within weeks, which it already asks for).
+    expect(img.next_step).toEqual({
+      title: NEXT_STEP.likely.title,
+      level: 'soon',
+      when: 'by an eye care professional in the coming days to weeks',
+      condition: null,
     })
     expect(r.children).toBe(CHILDREN_LINE)
     expect(CHILDREN_LINE).toMatch(/not for children/i)
@@ -285,6 +303,32 @@ describe('buildReport', () => {
     expect(raised.overall_band).toBe('likely')
     expect(raised.overall_result).toMatchObject({ band: 'likely', any_abnormality_band: 'low' })
     expect(raised.overall_result.raised_by.map((b) => b.key)).toEqual(['dr'])
+  })
+  it('carries the next step of the card, so the report never reads softer than the card', () => {
+    const withTasks = (ts: TaskResult[], grade: ModelResult['grade'] = null) => {
+      const abnormal = ts.find((t) => t.key === 'abnormal') ?? null
+      return buildReport([{ ...item('done'), result: { ...result, tasks: ts, abnormal, grade } }], manifest).images[0]
+    }
+    // Low with a borderline optic disc swelling: the overall band stays Low, the next step is urgent and names it.
+    const disc = withTasks([task('abnormal', 2, 0.1), task('disc_edema', 0, 0.4), task('dr', 1, 0.05)])
+    expect(disc.overall_band).toBe('low')
+    expect(disc.next_step).toEqual({ title: 'See a doctor today or tomorrow', level: 'urgent', when: 'by a doctor today or tomorrow', condition: 'disc_edema' })
+    expect(disc.overall_result.message).toBe(LOW_ATTENTION_TITLE)
+    expect(disc.overall_result.message).not.toBe(OVERALL_MESSAGE.low.title)
+    // The same as the card (advice.ts nextStepFor) for this result.
+    const card = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 2, 0.1), task('disc_edema', 0, 0.4), task('dr', 1, 0.05)] }))
+    expect(disc.next_step.title).toBe(card.title)
+    expect(disc.next_step.level).toBe(card.level)
+    // Low with a borderline finding that needs no quicker check: the routine advice, no condition.
+    const cataract = withTasks([task('abnormal', 2, 0.1), task('cataract', 0, 0.4)])
+    expect(cataract.next_step).toEqual({ title: NEXT_STEP.low.title, level: 'routine', when: 'at your next routine eye exam', condition: null })
+    expect(cataract.overall_result.message).toBe(OVERALL_MESSAGE.low.title)
+    // A flagged DR whose most likely grade is severe: within days (the DR grade of the result is used, as on the card).
+    const severe = { labels: ['No DR', 'Mild', 'Moderate', 'Severe', 'PDR'], probs: [0.05, 0.05, 0.1, 0.7, 0.1], top: 3 }
+    const dr = withTasks([task('abnormal', 2, 0.8), task('dr', 0, 0.8)], severe)
+    expect(dr.next_step).toMatchObject({ level: 'prompt', condition: 'dr', title: 'See an eye care professional within days' })
+    expect(dr.next_step.when).toMatch(/within days, and no later than about two weeks$/)
+    for (const img of [disc, cataract, dr]) expect(['routine', 'soon', 'prompt', 'urgent', 'emergency']).toContain(img.next_step.level)
   })
   it('names the file with the date and time', () => {
     expect(reportFileName(new Date(2026, 11, 7, 9, 5))).toBe('opthaai-results-2026-12-07-0905.json')
@@ -459,7 +503,7 @@ describe('next step advice', () => {
     expect(drusen.condition).toBeNull()
     expect(drusen.title).toBe(NEXT_STEP.possible.title)
     expect(drusen.body).toBe(NEXT_STEP.possible.body)
-    expect(drusen.warnings).toEqual([{ key: 'drusen', name: 'drusen', text: guideSigns('oct', 'drusen') }])
+    expect(drusen.warnings).toEqual([{ key: 'drusen', name: 'drusen', experimental: false, text: guideSigns('oct', 'drusen') }])
     expect(drusen.warnings[0].text).toMatch(/central vision[^.]*same-day/)
     const amd = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.9), task('amd', 0.9)] }))
     expect(amd.condition).toBeNull()
@@ -511,6 +555,66 @@ describe('next step advice', () => {
     expect(lowerFirst('If you notice distortion')).toBe('if you notice distortion')
     expect(lowerFirst('AMD can progress')).toBe('AMD can progress')
     expect(lowerFirst('OCT shows')).toBe('OCT shows')
+  })
+  it('gives each condition its own time frame and professional, the same in the title, the time frame and the guide text', () => {
+    // Central serous chorioretinopathy: "within one to two weeks", never the softer "within a few weeks".
+    const cscr = summarizeResult({ tasks: [task('abnormal', 0.1), task('cscr', 0.4, true)] })
+    const cStep = nextStepFor('fundus', cscr)
+    expect(cStep.condition?.key).toBe('cscr')
+    expect(cStep.title).toBe('See an eye care professional within one to two weeks')
+    expect(cStep.when).toBe('by an eye care professional within one to two weeks')
+    expect(cStep.body).toContain('within one to two weeks')
+    expect(overallMessageFor(cscr, cStep).body).toContain('have it checked by an eye care professional within one to two weeks.')
+    expect(`${cStep.title} ${cStep.when}`).not.toMatch(/few weeks/)
+    // OCT macular hole: the same.
+    const vid = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.1), task('vid', 0.4)] }))
+    expect(vid.title).toBe('See an eye care professional within one to two weeks')
+    // Hypertensive retinopathy: a blood pressure check by a doctor, not an eye care professional.
+    const ht = summarizeResult({ tasks: [task('abnormal', 0.1), task('hypertensive', 0.4, true)] })
+    const hStep = nextStepFor('fundus', ht)
+    expect(hStep.title).toBe('Have your blood pressure checked by a doctor soon')
+    expect(hStep.when).toBe('by a doctor soon, with a blood pressure check')
+    expect(hStep.body).toContain('Have your blood pressure checked by a doctor soon.')
+    expect(overallMessageFor(ht, hStep).body).toContain('have it checked by a doctor soon, with a blood pressure check.')
+    expect(`${hStep.title} ${hStep.when}`).not.toMatch(/eye care professional/)
+    // Every guide condition above routine: title, time frame and guide text say the same.
+    const TIME: Array<[RegExp, RegExp]> = [
+      [/within a few weeks/, /within a few weeks/],
+      [/within one to two weeks/, /within one to two weeks/],
+      [/within days/, /within days/],
+      [/today or tomorrow/, /the same day or the next day/],
+      [/emergency today/, /emergency[^.]*today/],
+      [/\bsoon\b/, /\bsoon\b/],
+    ]
+    for (const c of ALL_CONDITIONS.filter((x) => x.urgency.level !== 'routine')) {
+      const id = `${c.modality}.${c.key}`
+      const w = urgencyWords(c.urgency)
+      expect(w.title, id).not.toBeNull()
+      const first = c.urgency.text.split(/(?<=[.!?])\s+/)[0] ?? ''
+      const frames = TIME.filter(([inWhen]) => inWhen.test(w.when))
+      expect(frames.length, `${id}: one time frame in "${w.when}"`).toBe(1)
+      const [, inText] = frames[0]
+      expect(first, `${id}: guide text says the time frame of "${w.when}"`).toMatch(inText)
+      // The title states the same time frame (the emergency and urgent titles say "today").
+      const inTitle = /today/.test(w.when) ? /today/ : frames[0][0]
+      expect(w.title ?? '', `${id}: title "${w.title}" says the time frame of "${w.when}"`).toMatch(inTitle)
+      // The same professional: a doctor when the guide says so.
+      expect(/doctor/.test(w.when), `${id}: "${w.when}" names a doctor exactly when the guide does`).toBe(/doctor/.test(first))
+      // Level defaults come from the shared tables.
+      if (!c.urgency.when) expect(w.when).toBe(CHECK_WHEN[c.urgency.level])
+      if (!c.urgency.title) expect(w.title).toBe(CONDITION_TITLE[c.urgency.level as Exclude<typeof c.urgency.level, 'routine'>])
+    }
+  })
+  it('labels the warning signs of an experimental condition, as everywhere else on the card', async () => {
+    const step = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.9), task('glaucoma', 0.5, true)] }))
+    expect(step.warnings.find((w) => w.key === 'glaucoma')).toMatchObject({ name: 'glaucoma', experimental: true })
+    const { NextSteps } = await import(/* @vite-ignore */ '../src/features/analyzer/NextSteps.tsx' as string)
+    const { MemoryRouter } = await import('react-router-dom')
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(NextSteps as FunctionComponent<{ step: typeof step }>, { step }))).replace(/<!-- -->/g, '')
+    expect(html).toMatch(/<li data-key="glaucoma"><span[^>]*>glaucoma \(experimental\):<\/span>/)
+    // A warning sign reads on its own, without a comparison left dangling.
+    const cataract = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('cataract', 0.4)] }))
+    expect(cataract.warnings.find((w) => w.key === 'cataract')?.text).toBe('Sudden clouding or loss of vision needs emergency eye care the same day.')
   })
   it('shows the flagged probability on the band side of its threshold, like the condition row', () => {
     const step = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.6996)] }))
@@ -680,13 +784,18 @@ describe('overall result wording', () => {
     const plain = borderlineNote('fundus', s, null)
     expect(plain?.body).not.toMatch(/\d/)
     expect(plain?.body).toMatch(/come up in eyes without any condition, but also in eyes that have the condition/)
-    // One finding; on a Possible result it does not say "stays Low".
+    // One finding; on a Possible result it does not say "stays Low". Without the next step: only a pointer to it.
     const one = summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.4)] })
     expect(borderlineNote('fundus', one, outcomes)).toEqual({
       heading: 'Borderline finding',
       names: 'dr',
-      body: 'It reached its own Possible cut-off but not its Likely cut-off. On its own, a borderline finding does not change the overall result. Mention it at your eye exam.',
+      body: 'It reached its own Possible cut-off but not its Likely cut-off. On its own, a borderline finding does not change the overall result. The next step below says when to have it checked.',
     })
+    // A borderline finding whose guide urgency is routine on a Possible result: the eye exam of the band advice.
+    const routine = summarizeResult({ tasks: [task('abnormal', 0.5), task('cataract', 0.4)] })
+    expect(borderlineNote('fundus', routine, outcomes, nextStepFor('fundus', routine))?.body).toBe(
+      'It reached its own Possible cut-off but not its Likely cut-off. On its own, a borderline finding does not change the overall result. Mention it at your eye exam.',
+    )
     expect(borderlineNote('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.1)] }), outcomes)).toBeNull()
   })
 
@@ -722,7 +831,7 @@ describe('overall result wording', () => {
     const { MemoryRouter } = await import('react-router-dom')
     const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('disc_edema', 0.4, false, 'Optic disc edema'), task('dr', 0.05)] })
     const render = (props: Record<string, unknown>) =>
-      renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Summary, { summary: s, kind: 'fundus', ...props })))
+      renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Summary, { summary: s, step: nextStepFor('fundus', s), kind: 'fundus', ...props })))
         .replace(/<!-- -->/g, '')
         .replace(/&#x27;/g, "'")
     const html = render({ overall: outcomes })
@@ -740,5 +849,251 @@ describe('overall result wording', () => {
     expect(bare).toContain('data-testid="borderline-findings"')
     expect(bare).toContain(CHILDREN_LINE)
     expect(html).not.toMatch(/[\u2013\u2014]|\bNaN\b|\bundefined\b/)
+  })
+
+  it('never reads softer at the top of a Low result than its next step: names the finding, the next step and its time frame', () => {
+    // Low, with a borderline optic disc swelling (urgent): the top says it needs attention.
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('disc_edema', 0.4, false, 'Optic disc edema'), task('cataract', 0.35, false, 'Cataract')] })
+    expect(s.overallBand).toBe('low')
+    const step = nextStepFor('fundus', s)
+    const msg = overallMessageFor(s, step)
+    expect(msg.title).toBe(LOW_ATTENTION_TITLE)
+    expect(msg.title).not.toBe(OVERALL_MESSAGE.low.title)
+    expect(msg.attention).toEqual({
+      key: 'disc_edema',
+      finding: 'Optic disc edema, 40% (Possible, borderline finding)',
+      borderline: true,
+      nextStep: 'See a doctor today or tomorrow',
+      when: 'by a doctor today or tomorrow',
+      level: 'urgent',
+    })
+    // Title and time frame come from the next step itself, so they cannot differ.
+    expect(msg.attention?.nextStep).toBe(step.title)
+    expect(msg.attention?.when).toBe(step.when)
+    expect(msg.body).toContain(`have it checked ${step.when}.`)
+    expect(msg.body).toContain('A Low overall result does not rule out eye disease')
+    // A borderline finding is uncertain, and the top says so.
+    expect(msg.title).toBe('Overall result Low, but one borderline finding needs attention')
+    expect(msg.body).toContain(BORDERLINE_UNCERTAIN)
+    expect(msg.body).not.toMatch(/No strong signs/)
+    // Every level above routine: the top carries the next step's title and time frame.
+    const cases: Array<[TaskResult, string, string]> = [
+      [task('retinal_detachment', 0.6, true, 'Retinal detachment'), 'Seek emergency eye care today', 'as an emergency today'],
+      [task('rvo', 0.4, true, 'Retinal vein occlusion'), 'See an eye care professional within days', 'by an eye care professional within days'],
+      [task('glaucoma', 0.4, true, 'Glaucoma (suspect)'), 'Get checked within a few weeks', 'by an eye care professional within a few weeks'],
+    ]
+    for (const [t, title, when] of cases) {
+      const one = summarizeResult({ tasks: [task('abnormal', 0.1), t] })
+      const st = nextStepFor('fundus', one)
+      const m = overallMessageFor(one, st)
+      expect(st.title).toBe(title)
+      expect(m.attention).toMatchObject({ nextStep: title, when, level: st.level })
+      // Experimental conditions keep their label, as on the cards.
+      expect(m.attention?.finding).toContain(`${nameWithExperimental(t.name, true)}, `)
+    }
+    expect(overallMessageFor(summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.4, true, 'Glaucoma (suspect)')] }), nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.4, true, 'Glaucoma (suspect)')] }))).attention?.finding).toBe(
+      'Glaucoma (suspect, experimental), 40% (Possible, borderline finding)',
+    )
+    // A borderline finding that needs no quicker check, or none: the Low message stays (the next step is routine).
+    for (const tasks of [[task('abnormal', 0.1), task('cataract', 0.4)], [task('abnormal', 0.1), task('dr', 0.1)]]) {
+      const low = summarizeResult({ tasks })
+      const st = nextStepFor('fundus', low)
+      expect(st.level).toBe('routine')
+      expect(overallMessageFor(low, st)).toEqual({ ...OVERALL_MESSAGE.low, attention: null })
+    }
+    // Possible and Likely without a finding that needs more than the band advice keep their own messages.
+    for (const [abn, b] of [[0.5, 'possible'], [0.9, 'likely']] as const) {
+      const other = summarizeResult({ tasks: [task('abnormal', abn), task('cataract', 0.4)] })
+      expect(overallMessageFor(other, nextStepFor('fundus', other))).toEqual({ ...OVERALL_MESSAGE[b], attention: null })
+    }
+    const likelyDr = summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.9)] })
+    expect(overallMessageFor(likelyDr, nextStepFor('fundus', likelyDr))).toEqual({ ...OVERALL_MESSAGE.likely, attention: null })
+  })
+
+  it('never reads softer at the top of a Possible or Likely result than its next step', () => {
+    // Possible, with a borderline optic disc swelling (urgent): never just "an eye examination is the way to find out".
+    const possible = summarizeResult({ tasks: [task('abnormal', 0.5), task('disc_edema', 0.4, false, 'Optic disc edema')] })
+    expect(possible.overallBand).toBe('possible')
+    const pStep = nextStepFor('fundus', possible)
+    const p = overallMessageFor(possible, pStep)
+    expect(p.title).toBe(ATTENTION_TITLE.possible)
+    expect(p.title).not.toBe(OVERALL_MESSAGE.possible.title)
+    expect(p.attention).toEqual({
+      key: 'disc_edema',
+      finding: 'Optic disc edema, 40% (Possible, borderline finding)',
+      borderline: true,
+      nextStep: 'See a doctor today or tomorrow',
+      when: 'by a doctor today or tomorrow',
+      level: 'urgent',
+    })
+    expect(p.body).toContain('have it checked by a doctor today or tomorrow.')
+    expect(p.body).toContain(BORDERLINE_UNCERTAIN)
+    expect(p.body).toMatch(/^The overall result is Possible, the uncertain zone between Low and Likely/)
+    // Likely, with a Likely optic disc swelling: never "checked ... soon" above "today or tomorrow".
+    const likely = summarizeResult({ tasks: [task('abnormal', 0.9), task('disc_edema', 0.9, false, 'Optic disc edema')] })
+    const lStep = nextStepFor('fundus', likely)
+    const l = overallMessageFor(likely, lStep)
+    expect(l.title).toBe(OVERALL_MESSAGE.likely.title)
+    expect(l.attention).toMatchObject({ finding: 'Optic disc edema, 90% (Likely)', borderline: false, nextStep: lStep.title, when: lStep.when, level: 'urgent' })
+    expect(l.body).toContain('have it checked by a doctor today or tomorrow.')
+    expect(l.body).not.toMatch(/\bsoon\b/)
+    expect(l.body).not.toContain(BORDERLINE_UNCERTAIN)
+    // Likely, with a borderline optic disc swelling next to another Likely condition: the borderline one is named as such.
+    const mixed = summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.9, false, 'Diabetic retinopathy'), task('disc_edema', 0.4, false, 'Optic disc edema')] })
+    const m = overallMessageFor(mixed, nextStepFor('fundus', mixed))
+    expect(m.attention).toMatchObject({ key: 'disc_edema', finding: 'Optic disc edema, 40% (Possible, borderline finding)', borderline: true, level: 'urgent' })
+    expect(m.body).toContain(BORDERLINE_UNCERTAIN)
+    // An emergency on a Likely result: the same words as the next step.
+    const rd = summarizeResult({ tasks: [task('abnormal', 0.9), task('retinal_detachment', 0.9, true, 'Retinal detachment')] })
+    const rdStep = nextStepFor('fundus', rd)
+    const r = overallMessageFor(rd, rdStep)
+    expect(rdStep.title).toBe('Seek emergency eye care today')
+    expect(r.attention).toMatchObject({ finding: 'Retinal detachment (experimental), 90% (Likely)', nextStep: 'Seek emergency eye care today', when: 'as an emergency today' })
+    expect(r.body).toContain('have it checked as an emergency today.')
+    // A Possible result with a condition that needs a check within weeks: that time frame, at the top.
+    const dr = summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.4, false, 'Diabetic retinopathy')] })
+    const drMsg = overallMessageFor(dr, nextStepFor('fundus', dr))
+    expect(drMsg.attention).toMatchObject({ level: 'soon', nextStep: 'Get checked within a few weeks' })
+    expect(drMsg.body).toContain('have it checked by an eye care professional within a few weeks.')
+    for (const x of [p, l, m, r, drMsg]) expect(`${x.title} ${x.body}`).not.toMatch(/[\u2013\u2014]|\bNaN\b|\bundefined\b/)
+  })
+
+  it('gives the borderline note of a Possible or Likely result the time frame of the next step', () => {
+    // Possible, the borderline finding set the next step: its time frame, never "Mention it at your eye exam".
+    const possible = summarizeResult({ tasks: [task('abnormal', 0.5), task('disc_edema', 0.4, false, 'Optic disc edema')] })
+    expect(borderlineNote('fundus', possible, outcomes, nextStepFor('fundus', possible))?.body).toBe(
+      'It reached its own Possible cut-off but not its Likely cut-off. On its own, a borderline finding does not change the overall result, but it keeps its own advice. Have it checked by a doctor today or tomorrow: the next step below has the details.',
+    )
+    // Several: the one that set the next step is named, the others go to that visit.
+    const two = summarizeResult({ tasks: [task('abnormal', 0.5), task('disc_edema', 0.4, false, 'Optic disc edema'), task('cataract', 0.35, false, 'Cataract')] })
+    expect(borderlineNote('fundus', two, outcomes, nextStepFor('fundus', two))?.body).toBe(
+      'They reached their own Possible cut-offs but not their Likely cut-offs. On their own, a borderline finding does not change the overall result, but Optic disc edema keeps its own advice. Have it checked by a doctor today or tomorrow: the next step below has the details. Mention the other borderline finding (Cataract) at that visit.',
+    )
+    // Likely, another (Likely) condition set the next step: the borderline finding goes to that visit.
+    const likely = summarizeResult({ tasks: [task('abnormal', 0.9), task('disc_edema', 0.9, false, 'Optic disc edema'), task('cataract', 0.4, false, 'Cataract')] })
+    expect(borderlineNote('fundus', likely, outcomes, nextStepFor('fundus', likely))?.body).toBe(
+      'It reached its own Possible cut-off but not its Likely cut-off. On its own, a borderline finding does not change the overall result. Mention it at the visit the next step below asks for.',
+    )
+  })
+
+  it('renders the attention message instead of the green Low message, keeping the Low band and the experimental labels', async () => {
+    const Summary = (await import(/* @vite-ignore */ '../src/features/analyzer/ResultSummary.tsx' as string)).ResultSummary as FunctionComponent<Record<string, unknown>>
+    const { MemoryRouter } = await import('react-router-dom')
+    const render = (s: ReturnType<typeof summarizeResult>) =>
+      renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Summary, { summary: s, step: nextStepFor('fundus', s), kind: 'fundus', overall: outcomes })))
+        .replace(/<!-- -->/g, '')
+        .replace(/&#x27;/g, "'")
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1, true, 'Any abnormality'), task('disc_edema', 0.4, false, 'Optic disc edema'), task('dr', 0.05)] })
+    const html = render(s)
+    // The overall band stays Low.
+    expect(html).toContain('data-band="low"')
+    expect(html).toMatch(/data-testid="overall-band"><span[^>]*>Low<\/span>/)
+    expect(html).toContain('data-attention="urgent"')
+    // Never the reassuring green style or title at the top.
+    const top = /<section[^>]*data-testid="result-summary"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(top).not.toMatch(/risk-low/)
+    expect(top).toMatch(/bg-risk-possible-bg/)
+    expect(/data-testid="overall-band">([\s\S]*?)<\/span><\/span>/.exec(html)?.[1]).not.toMatch(/risk-low/)
+    expect(html).not.toContain(OVERALL_MESSAGE.low.title)
+    expect(html).toContain(`>${LOW_ATTENTION_TITLE}<`)
+    // The finding, the next step title and its time frame, right there.
+    expect(html).toMatch(/data-testid="attention-finding">Optic disc edema, 40% \(Possible, borderline finding\)</)
+    expect(html).toMatch(/data-testid="attention-next-step">See a doctor today or tomorrow</)
+    expect(html).toContain('have it checked by a doctor today or tomorrow.')
+    // The borderline note gives the same time frame.
+    expect(html).toContain('so it should be checked by a doctor today or tomorrow.')
+    // The experimental summary score keeps its label.
+    expect(html).toContain('data-testid="abnormal-experimental"')
+    // An experimental borderline finding is named with its label.
+    const glaucoma = render(summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.4, true, 'Glaucoma (suspect)')] }))
+    expect(glaucoma).toMatch(/data-testid="attention-finding">Glaucoma \(suspect, experimental\), 40% \(Possible, borderline finding\)</)
+    expect(glaucoma).toMatch(/data-testid="attention-next-step">Get checked within a few weeks</)
+    // Routine borderline finding: the green Low message stays.
+    const routine = render(summarizeResult({ tasks: [task('abnormal', 0.1), task('cataract', 0.4, false, 'Cataract')] }))
+    expect(routine).toContain(OVERALL_MESSAGE.low.title)
+    expect(routine).toContain('data-attention=""')
+    expect(routine).not.toContain('data-testid="overall-attention"')
+    expect(/<section[^>]*data-testid="result-summary"[^>]*>/.exec(routine)?.[0]).toMatch(/bg-risk-low-bg/)
+    for (const h of [html, glaucoma, routine]) expect(h).not.toMatch(/[\u2013\u2014]|\bNaN\b|\bundefined\b/)
+  })
+
+  it('renders the attention message on Possible and Likely cards in their own colours', async () => {
+    const Summary = (await import(/* @vite-ignore */ '../src/features/analyzer/ResultSummary.tsx' as string)).ResultSummary as FunctionComponent<Record<string, unknown>>
+    const { MemoryRouter } = await import('react-router-dom')
+    const render = (s: ReturnType<typeof summarizeResult>) =>
+      renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Summary, { summary: s, step: nextStepFor('fundus', s), kind: 'fundus', overall: outcomes })))
+        .replace(/<!-- -->/g, '')
+        .replace(/&#x27;/g, "'")
+    const top = (h: string) => /<section[^>]*data-testid="result-summary"[^>]*>/.exec(h)?.[0] ?? ''
+    const possible = render(summarizeResult({ tasks: [task('abnormal', 0.5), task('disc_edema', 0.4, false, 'Optic disc edema')] }))
+    expect(possible).toContain('data-band="possible"')
+    expect(possible).toContain('data-attention="urgent"')
+    expect(top(possible)).toMatch(/bg-risk-possible-bg/)
+    expect(possible).toContain(`>${ATTENTION_TITLE.possible}<`)
+    expect(possible).not.toContain(OVERALL_MESSAGE.possible.title)
+    expect(possible).toMatch(/data-testid="attention-finding">Optic disc edema, 40% \(Possible, borderline finding\)</)
+    expect(possible).toMatch(/data-testid="attention-next-step">See a doctor today or tomorrow</)
+    expect(possible).toContain('Have it checked by a doctor today or tomorrow: the next step below has the details.')
+    expect(possible).not.toContain('Mention it at your eye exam.')
+    // The Possible badge keeps its colour and icon (only a Low badge is made plain).
+    expect(/data-testid="overall-band">([\s\S]*?)<\/span><\/span>/.exec(possible)?.[1]).toMatch(/risk-possible[\s\S]*<svg/)
+    const likely = render(summarizeResult({ tasks: [task('abnormal', 0.9), task('disc_edema', 0.9, false, 'Optic disc edema')] }))
+    expect(likely).toContain('data-band="likely"')
+    expect(likely).toContain('data-attention="urgent"')
+    expect(top(likely)).toMatch(/bg-risk-likely-bg/)
+    expect(likely).toContain(`>${OVERALL_MESSAGE.likely.title}<`)
+    expect(likely).toMatch(/class="[^"]*border-risk-likely[^"]*"[^>]*data-testid="overall-attention"/)
+    expect(/data-testid="overall-band">([\s\S]*?)<\/span><\/span>/.exec(likely)?.[1]).toMatch(/risk-likely[\s\S]*<svg/)
+    expect(likely).toContain('have it checked by a doctor today or tomorrow.')
+    expect(likely).not.toContain(OVERALL_MESSAGE.likely.body)
+    for (const h of [possible, likely]) expect(h).not.toMatch(/[\u2013\u2014]|\bNaN\b|\bundefined\b/)
+  })
+
+  it('announces the same message to screen readers', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('disc_edema', 0.4, false, 'Optic disc edema')] })
+    const text = resultAnnouncement('eye.jpg', s, nextStepFor('fundus', s))
+    expect(text).toBe(
+      'Analysis complete for "eye.jpg": overall result Low, but one borderline finding needs attention: Optic disc edema, 40% (Possible, borderline finding); next step: See a doctor today or tomorrow, have it checked by a doctor today or tomorrow; any abnormality 10%.',
+    )
+    // Possible and Likely: the same, whenever a finding makes the next step more urgent than the band advice.
+    const possible = summarizeResult({ tasks: [task('abnormal', 0.5), task('disc_edema', 0.4, false, 'Optic disc edema')] })
+    expect(resultAnnouncement('eye.jpg', possible, nextStepFor('fundus', possible))).toBe(
+      'Analysis complete for "eye.jpg": overall result Possible, but one borderline finding needs attention: Optic disc edema, 40% (Possible, borderline finding); next step: See a doctor today or tomorrow, have it checked by a doctor today or tomorrow; any abnormality 50%.',
+    )
+    const likelyDisc = summarizeResult({ tasks: [task('abnormal', 0.9), task('disc_edema', 0.9, false, 'Optic disc edema')] })
+    expect(resultAnnouncement('eye.jpg', likelyDisc, nextStepFor('fundus', likelyDisc))).toBe(
+      'Analysis complete for "eye.jpg": overall result Likely, and one finding needs attention: Optic disc edema, 90% (Likely); next step: See a doctor today or tomorrow, have it checked by a doctor today or tomorrow; any abnormality 90%.',
+    )
+    const plain = summarizeResult({ tasks: [task('abnormal', 0.1), task('cataract', 0.4, false, 'Cataract')] })
+    expect(resultAnnouncement('eye.jpg', plain, nextStepFor('fundus', plain))).toBe(
+      'Analysis complete for "eye.jpg": overall result Low; any abnormality 10%; most notable finding Cataract, 40% (Possible, borderline).',
+    )
+    const likely = summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.8, false, 'Diabetic retinopathy')] })
+    expect(resultAnnouncement('a.png', likely, nextStepFor('fundus', likely))).toMatch(/^Analysis complete for "a.png": overall result Likely; /)
+  })
+
+  it('gives the borderline note the time frame of the next step', () => {
+    // Above routine: the same time frame as the top of the card and the next step.
+    const disc = summarizeResult({ tasks: [task('abnormal', 0.1), task('disc_edema', 0.4, false, 'Optic disc edema')] })
+    const step = nextStepFor('fundus', disc)
+    const note = borderlineNote('fundus', disc, outcomes, step)
+    expect(note?.body).toContain('than in photos graded as showing no condition (about 1 in 100, 33 of 2,724), so it should be checked by a doctor today or tomorrow.')
+    expect(note?.body).toMatch(/ The next step below has the details\.$/)
+    // Routine: "at your next routine eye exam", never a bare "should be checked".
+    const more = overallOutcomes({ overall: { ...spec.overall, borderline_by_condition: { myopia: { no_condition: { n: 2724, low_with_borderline: 84 }, condition: { n: 529, low_with_borderline: 25 } } } } } as never)
+    const myopia = summarizeResult({ tasks: [task('abnormal', 0.1), task('myopia', 0.4, false, 'Pathologic myopia')] })
+    const routine = nextStepFor('fundus', myopia)
+    expect(routine.level).toBe('routine')
+    expect(routine.when).toBe('at your next routine eye exam')
+    expect(routine.body).toContain('Mention the borderline finding (Pathologic myopia) at your next routine eye exam.')
+    const myNote = borderlineNote('fundus', myopia, more, routine)?.body ?? ''
+    expect(myNote).toContain('so it should be checked at your next routine eye exam.')
+    expect(myNote).not.toMatch(/should be checked\./)
+    // Findings whose sentence does not say when: the time frame comes once, at the end.
+    const mixed = summarizeResult({ tasks: [task('abnormal', 0.1), task('disc_edema', 0.4, false, 'Optic disc edema'), task('cataract', 0.5, false, 'Cataract')] })
+    const mixedStep = nextStepFor('fundus', mixed)
+    expect(borderlineNote('fundus', mixed, outcomes, mixedStep)?.body).toMatch(/ Have them checked by a doctor today or tomorrow: the next step below has the details\.$/)
+    // Without a time frame (older callers): only a pointer to the next step.
+    expect(borderlineNote('fundus', disc, outcomes)?.body).toMatch(/so it should be checked\. The next step below says when to have it checked\.$/)
   })
 })

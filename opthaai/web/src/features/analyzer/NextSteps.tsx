@@ -4,7 +4,8 @@
  * it is a borderline finding on a Low result: then the icon is not the
  * reassuring Low check mark), the warning signs of every condition at
  * Possible or above whatever the overall band (symptoms that need same-day
- * or emergency care; on a Low result they belong to borderline findings),
+ * or emergency care; on a Low result they belong to borderline findings;
+ * experimental conditions keep their label),
  * the emergency symptoms note and the "not a diagnosis" disclaimer.
  * By Dr. Saad Islam
  */
@@ -12,7 +13,7 @@ import { Link } from 'react-router-dom'
 import { BandIcon, BAND_STYLES } from '../../components/ui/RiskBadge.tsx'
 import { IconPhone, IconStethoscope } from '../../components/ui/icons.tsx'
 import { cn } from '../../lib/cn.ts'
-import type { NextStep } from './advice.ts'
+import { nameWithExperimental, type NextStep } from './advice.ts'
 import { DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
 
 export function NextSteps({ step }: { step: NextStep }) {
@@ -50,7 +51,7 @@ export function NextSteps({ step }: { step: NextStep }) {
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-navy-800">
                   {step.warnings.map((w) => (
                     <li key={w.key} data-key={w.key}>
-                      <span className="font-semibold text-navy-950">{w.name}:</span> {w.text}
+                      <span className="font-semibold text-navy-950">{nameWithExperimental(w.name, w.experimental)}:</span> {w.text}
                     </li>
                   ))}
                 </ul>

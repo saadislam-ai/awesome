@@ -15,6 +15,10 @@
  *
  * /index.html redirects to / (some hosts and bookmarks use it).
  *
+ * Routes are case sensitive, like the host: Vercel serves /analyze from
+ * analyze.html and answers /Analyze with 404.html (status 404), where the app
+ * then shows the Page not found page too, not the Analyze page.
+ *
  * By Dr. Saad Islam
  */
 import { useEffect } from 'react'
@@ -122,14 +126,14 @@ function AppRoutes() {
       <Route element={<Layout />}>
         <Route element={<PageOutlet reloadNote={reloadNote} />}>
           <Route index element={<Home />} />
-          <Route path="index.html" element={<IndexHtmlRedirect />} />
-          <Route path="analyze" element={<Analyze />} />
-          <Route path="how-it-works" element={<HowItWorks />} />
-          <Route path="models" element={<Models />} />
-          <Route path="conditions" element={<Conditions />} />
-          <Route path="privacy" element={<Privacy />} />
-          <Route path="disclaimer" element={<Disclaimer />} />
-          <Route path="about" element={<About />} />
+          <Route path="index.html" caseSensitive element={<IndexHtmlRedirect />} />
+          <Route path="analyze" caseSensitive element={<Analyze />} />
+          <Route path="how-it-works" caseSensitive element={<HowItWorks />} />
+          <Route path="models" caseSensitive element={<Models />} />
+          <Route path="conditions" caseSensitive element={<Conditions />} />
+          <Route path="privacy" caseSensitive element={<Privacy />} />
+          <Route path="disclaimer" caseSensitive element={<Disclaimer />} />
+          <Route path="about" caseSensitive element={<About />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>

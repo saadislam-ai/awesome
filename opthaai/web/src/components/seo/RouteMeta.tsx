@@ -3,9 +3,8 @@
  * page is indexed under its own address. Crawlers that do not run JavaScript
  * get the same values from the per-route HTML files written after the build
  * (scripts/prerender-routes.mjs). An address that is not one of the site's
- * pages (the 404 page) gets neither, like dist/404.html; a variant of a
- * page's address (/Analyze) gets that page's own canonical URL. Renders
- * nothing.
+ * pages (the 404 page, also /Analyze: routes are case sensitive) gets
+ * neither, like dist/404.html. Renders nothing.
  * By Dr. Saad Islam
  */
 import { useEffect } from 'react'

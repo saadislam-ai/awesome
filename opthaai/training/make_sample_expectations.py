@@ -24,10 +24,11 @@ browser does:
 
 The same is done for the test-only images listed in
 WEB_DIR/tests/fixtures/extra-samples.json (if present; "file" relative to
-WEB_DIR), written under "extra_samples": photos whose overall result is Low
-with a borderline finding, which no gallery sample has. The e2e test uploads
-them like a reader would, so the gate must be confident about their
-modality.
+WEB_DIR), written under "extra_samples": photos with a borderline finding,
+or a finding that needs care sooner than the advice of the overall result,
+which no gallery sample has (with the "next_step_urgency" the file gives).
+The e2e test uploads them like a reader would, so the gate must be confident
+about their modality.
 
 Writes WEB_DIR/tests/fixtures/sample-expectations.json with the manifest
 version and model file names. The e2e test (web/tests/e2e.mjs) loads each

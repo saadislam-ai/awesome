@@ -375,7 +375,7 @@ function ErrorState({ item }: { item: AnalyzerItem }) {
       <p data-testid="item-error">{item.error}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {needsReload(item.error) ? (
-          // The site was updated since this page was opened: only a reload helps (results are kept until then).
+          // The site was (or may have been) updated since this page was opened: the message asks to reload, so offer it (results are kept until then).
           <Button size="sm" variant="secondary" leftIcon={<IconRefresh size={16} />} onClick={() => window.location.reload()} data-testid="reload-page">
             Reload page
           </Button>
@@ -468,6 +468,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
 
       <ResultSummary
         summary={summary}
+        step={step}
         abnormalSpec={spec?.tasks.find((t) => t.key === summary.abnormal?.key)}
         kind={result.kind}
         overall={overall}

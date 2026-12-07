@@ -310,7 +310,7 @@ try {
   const idx = await get('/index.html')
   check(idx.status === 308 && idx.location === '/', 'GET /index.html: 308 to /')
 
-  for (const path of ['/this-does-not-exist', '/conditions/glaucoma', '/analyze/extra/', '/Analyze-typo', '/missing.png']) {
+  for (const path of ['/this-does-not-exist', '/conditions/glaucoma', '/analyze/extra/', '/Analyze-typo', '/Analyze', '/missing.png']) {
     const r = await get(path)
     if (path.endsWith('/')) {
       check(r.status === 308, `GET ${path}: 308 (trailing slash) first`)
@@ -406,6 +406,11 @@ async function browserChecks() {
       'browser /this-does-not-exist: robots noindex',
     )
     check(await page.getByText('By Dr. Saad Islam').first().isVisible(), 'browser /this-does-not-exist: By Dr. Saad Islam visible')
+
+    // Routes are case sensitive like the host: /Analyze is served 404.html and the app shows Page not found there too.
+    const upper = await visit('/Analyze')
+    check(upper.status === 404 && upper.h1 === 'Page not found', `browser /Analyze: status 404 and Page not found (got ${upper.status}, "${upper.h1}")`)
+    check((await page.locator('link[rel="canonical"]').count()) === 0, 'browser /Analyze: no canonical URL')
 
     // In-app navigation from the 404 page still works (client-side routing).
     await page.getByRole('link', { name: 'Go to the home page' }).click()

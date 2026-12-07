@@ -383,5 +383,41 @@ describe('a page opened before the site was updated', () => {
     expect(needsReload(SITE_UPDATED_TEXT)).toBe(true)
     expect(needsReload(DOWNLOAD_FAILURE_TEXT.network)).toBe(false)
     expect(needsReload(null)).toBe(false)
+    // The missing-file message asks to reload, so the card offers Reload page as well as Try again.
+    expect(missing.retryable).toBe(true)
+    expect(needsReload(missing.message)).toBe(true)
+    expect(needsReload(friendlyError(new Error('Could not download the oct model (HTTP 410)'), undefined, true).message)).toBe(true)
+    expect(needsReload(friendlyError(new Error('Could not download the fundus model (HTTP 503)'), undefined, true).message)).toBe(false)
+  })
+
+  it('shows Reload page next to Try again on a card whose model file was not found', async () => {
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const ImageCard = ((await import(/* @vite-ignore */ '../src/features/analyzer/ImageCard.tsx' as string)) as Record<string, unknown>).ImageCard as Parameters<typeof createElement>[0]
+    const missing = friendlyError(new Error('Could not download the fundus model (HTTP 404)'), undefined, true)
+    const render = (error: string, retryable: boolean) =>
+      renderToStaticMarkup(
+        createElement(ImageCard, {
+          item: {
+            id: 'x', file: new Blob(['x']), name: 'eye.jpg', size: 1, source: 'file', sample: null, hint: null, previewUrl: 'blob:x',
+            status: 'error', activeKind: null, dims: null, gate: null, choice: 'auto', result: null, resultSource: null,
+            error, retryable, addedAt: 0, completedAt: null,
+          },
+          manifest: null,
+          index: 0,
+          total: 1,
+        } as never),
+      )
+    const html = render(missing.message, missing.retryable)
+    expect(html).toContain('data-testid="reload-page"')
+    expect(html).toContain('Try again')
+    // A connection failure: Try again only.
+    const net = render(DOWNLOAD_FAILURE_TEXT.network, true)
+    expect(net).not.toContain('data-testid="reload-page"')
+    expect(net).toContain('Try again')
+    // The site was updated: Reload page only.
+    const updated = render(SITE_UPDATED_TEXT, false)
+    expect(updated).toContain('data-testid="reload-page"')
+    expect(updated).not.toContain('Try again')
   })
 })

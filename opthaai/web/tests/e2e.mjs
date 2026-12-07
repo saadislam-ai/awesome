@@ -36,9 +36,15 @@
  *    raised the overall band (summary-disagreement), the "not for children"
  *    line, and the probabilities of the JSON report (within the file's
  *    band_margin, 0.01). The test-only photos of
- *    tests/fixtures/extra-samples.json (Low with a borderline finding, which
- *    no gallery sample has) are uploaded and checked the same way, plus the
- *    urgency of their next step (a borderline finding keeps its own).
+ *    tests/fixtures/extra-samples.json (Low with a borderline finding, and
+ *    Possible and Likely with a finding that needs care sooner than the band
+ *    advice, which no gallery sample has) are uploaded and checked the same
+ *    way, plus the urgency of their next step (a flagged condition, borderline
+ *    ones included, keeps its own), the top of the card (checkCardTop: with a
+ *    next step more urgent than the band advice it says that one finding
+ *    needs attention and gives the next step and its time frame, a Low card is
+ *    then not green, and the borderline note gives the same time frame; also
+ *    for the screen reader and in print) and the next step of the JSON report.
  *    A probability within that margin of a threshold may take either
  *    neighbouring band. With trained models a missing file, or one made for
  *    another manifest version or other model files, FAILS (the "forgot to
@@ -415,6 +421,107 @@ async function addSampleThroughUi(page, file) {
   return name
 }
 
+/** Background of a Low summary box (index.css --color-risk-low-bg, #ecfdf3). */
+const LOW_GREEN_BG = 'rgb(236, 253, 243)'
+
+/** Title at the top of a card whose next step is more urgent than the band advice because of one finding (advice.ts ATTENTION_TITLE). */
+const ATTENTION_TITLE = {
+  low: 'Overall result Low, but one borderline finding needs attention',
+  possible: 'Uncertain overall result, but one borderline finding needs attention',
+  likely: 'Features suggesting an eye condition were found',
+}
+/** Title of each band when no finding needs more than the band advice (advice.ts OVERALL_MESSAGE). */
+const BAND_TITLE = {
+  low: 'No strong signs of eye disease were found',
+  possible: 'Uncertain: the AI cannot tell either way',
+  likely: 'Features suggesting an eye condition were found',
+}
+/** Time words of the band messages that would read softer than a more urgent next step. */
+const BAND_SOFT = {
+  low: /No strong signs/,
+  possible: /An eye examination is the way to find out\.$/m,
+  likely: /checked by an eye care professional soon/,
+}
+
+/**
+ * The top of a card (test-only photos), on every band: when the next step is
+ * more urgent than the advice of the overall band because of one finding, the
+ * top never reads softer than it. It says that one finding needs attention
+ * (ATTENTION_TITLE), names it (a borderline one as such) and gives the next
+ * step's title (the same as the Next step section) and its time frame,
+ * which the borderline note repeats; the screen reader announcement and the
+ * printed card say the same. A Low card is then not green and its badge has
+ * no green check; Possible and Likely keep their own colours. With the band
+ * advice as the next step the band's message stays (a Low card: the routine
+ * time frame in the borderline note). The overall band never changes.
+ */
+async function checkCardTop(page, c, name, e, spec, said) {
+  const band = e.summary.band
+  const label = { low: 'Low', possible: 'Possible', likely: 'Likely' }[band]
+  const sum = c.locator('[data-testid="result-summary"]')
+  const attention = await sum.getAttribute('data-attention')
+  const title = (await c.locator('[data-testid="overall-title"]').innerText()).trim()
+  const nextTitle = (await c.locator('[data-testid="next-steps"] h4').first().innerText()).trim()
+  const badge = (await c.locator('[data-testid="overall-band"]').innerText()).trim()
+  const bg = await sum.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const message = (await c.locator('[data-testid="overall-message"]').innerText()).trim()
+  const border = c.locator('[data-testid="borderline-findings"]')
+  const borderText = (await border.count()) ? await border.innerText() : ''
+  check(badge === label, `${name}: the overall band stays ${label} ("${badge}")`)
+  if (!e.next_step_urgency) {
+    check(attention === '', `${name}: next step of the band advice, no attention message at the top`)
+    check(title === BAND_TITLE[band], `${name}: the band message stays ("${title}")`)
+    check(!/should be checked\./.test(borderText), `${name}: the borderline note never says a bare "should be checked"`)
+    if (band === 'low') {
+      check(
+        !/should be checked/.test(borderText) || /should be checked at your next routine eye exam\./.test(borderText),
+        `${name}: the borderline note gives the routine time frame of the next step`,
+      )
+    }
+    return
+  }
+  check(attention === e.next_step_urgency, `${name}: the top of the card carries the next step urgency "${attention}" (expected "${e.next_step_urgency}")`)
+  check(title === ATTENTION_TITLE[band], `${name}: the top says one finding needs attention ("${title}")`)
+  check(!BAND_SOFT[band].test(message), `${name}: the top never keeps the softer ${label} wording above a more urgent next step ("${message}")`)
+  if (band === 'low') {
+    check(bg !== LOW_GREEN_BG, `${name}: the summary box is not the reassuring green (${bg})`)
+    check((await c.locator('[data-testid="overall-band"] svg').count()) === 0, `${name}: the Low badge has no green check`)
+  } else {
+    check(bg !== LOW_GREEN_BG && (await c.locator('[data-testid="overall-band"] svg').count()) === 1, `${name}: the ${label} card keeps its own colours and badge icon (${bg})`)
+  }
+  const key = await c.locator('[data-testid="overall-attention"]').getAttribute('data-key')
+  const finding = (await c.locator('[data-testid="attention-finding"]').innerText()).trim()
+  const task = spec.tasks.find((t) => t.key === key)
+  const borderline = (e.summary.borderline ?? []).includes(key)
+  check(borderline || e.tasks[key]?.band === 'likely', `${name}: the finding named at the top (${key}) is a flagged condition`)
+  check(
+    finding.startsWith(baseName(spec, key)) && (borderline ? /\(Possible, borderline finding\)$/ : /\(Likely\)$/).test(finding),
+    `${name}: the top names the finding with its band ("${finding}")`,
+  )
+  check(!task?.experimental || /experimental/.test(finding), `${name}: an experimental finding keeps its label at the top`)
+  check(!borderline || /Borderline means uncertain/.test(message), `${name}: the top says that a borderline finding is uncertain`)
+  const stepShown = (await c.locator('[data-testid="attention-next-step"]').innerText()).trim()
+  check(stepShown === nextTitle, `${name}: the top gives the next step "${nextTitle}" (shows "${stepShown}")`)
+  const when = /have it checked ([^.]+)\./.exec(message)?.[1] ?? ''
+  check(when !== '', `${name}: the top gives the time frame ("${when}")`)
+  check(!/should be checked\./.test(borderText) && (!/should be checked/.test(borderText) || borderText.includes(`should be checked ${when}.`)), `${name}: the borderline note gives the same time frame`)
+  if (borderline) check(borderText.includes(`checked ${when}`), `${name}: the borderline note asks for the check in the same time frame`)
+  check(!/Mention (it|them) at your eye exam/.test(borderText), `${name}: the borderline note never sends a finding to a later eye exam than the next step`)
+  const step = c.locator('[data-testid="next-steps"]')
+  check((await step.getAttribute('data-urgency')) === attention, `${name}: top and next step have the same urgency`)
+  // Screen reader: the same message.
+  check(
+    said.includes(`overall result ${label}, `) && said.includes(`finding needs attention: ${finding}`) && said.includes(`next step: ${nextTitle}`) && said.includes(when),
+    `${name}: the screen reader announcement says the same ("${said}")`,
+  )
+  // Print: the top of the printed card says the same.
+  await page.emulateMedia({ media: 'print' })
+  const printed = (await c.locator('[data-testid="overall-attention"]').isVisible()) && (await c.locator('[data-testid="overall-title"]').isVisible())
+  const printedText = printed ? await sum.innerText() : ''
+  await page.emulateMedia({ media: null })
+  check(printed && printedText.includes(finding) && printedText.includes(nextTitle) && printedText.includes(when), `${name}: the printed card carries the same message at the top`)
+}
+
 /**
  * Loads every manifest sample through the UI and compares with
  * tests/fixtures/sample-expectations.json (training/make_sample_expectations.py):
@@ -461,14 +568,30 @@ async function checkSamplePredictions(page, manifest) {
     if (!exp.samples?.[s.file]) continue
     names.push([s, await addSampleThroughUi(page, s.file), exp.samples[s.file]])
   }
-  // Test-only photos (tests/fixtures/extra-samples.json) with a Low result and a borderline finding,
-  // which no gallery sample has: uploaded the way a reader would.
+  // Test-only photos (tests/fixtures/extra-samples.json) with a borderline finding, or a finding that needs
+  // care sooner than the band advice, which no gallery sample has: uploaded the way a reader would.
   const extras = Object.entries(exp.extra_samples ?? {})
-  check(extras.length > 0, `expectations include ${extras.length} test-only photo(s) with a Low result and a borderline finding`)
+  check(extras.length > 0, `expectations include ${extras.length} test-only photo(s) with a borderline finding or a finding more urgent than the band advice`)
+  const sameDay = (e) => e.next_step_urgency === 'urgent' || e.next_step_urgency === 'emergency'
+  for (const b of ['low', 'possible', 'likely']) {
+    check(
+      extras.some(([, e]) => e.summary.band === b && sameDay(e)),
+      `a test-only photo with a ${b} overall result has a finding that needs a doctor the same or the next day (or sooner)`,
+    )
+  }
+  /** What the screen reader was told when each test-only photo finished (the status region). */
+  const announced = new Map()
   for (const [file, e] of extras) {
     await page.setInputFiles('[data-testid="file-input"]', join(root, file))
     const name = file.split('/').pop()
     await ensureAnalyzedAs(page, name, e.modality)
+    const said = await page
+      .waitForFunction((n) => {
+        const t = document.querySelector('[data-testid="status"]')?.textContent ?? ''
+        return t.startsWith(`Analysis complete for "${n}"`) ? t : false
+      }, name, { timeout: 10_000 })
+      .then((h) => h.jsonValue(), () => '')
+    announced.set(name, said)
     names.push([{ file }, name, e])
   }
 
@@ -589,6 +712,18 @@ async function checkSamplePredictions(page, manifest) {
       const urgency = await c.locator('[data-testid="next-steps"]').getAttribute('data-urgency')
       check(urgency === (e.next_step_urgency ?? ''), `${name}: next step urgency "${urgency}" (expected "${e.next_step_urgency ?? ''}")`)
     }
+    // Test-only photos: the top of a card never reads softer than its next step (advice.ts overallMessageFor),
+    // on every band, on screen, for the screen reader and in print.
+    if (
+      e.next_step_urgency !== undefined &&
+      overall === e.summary.band &&
+      overallOk.length === 1 &&
+      Object.entries(e.tasks).every(([k, t]) => k === 'abnormal' || t.band === 'low' || choices[k]?.length === 1)
+    ) {
+      await checkCardTop(page, c, name, e, spec, announced.get(name) ?? '')
+    } else if (e.next_step_urgency !== undefined) {
+      console.log(`  info ${name}: a flagged probability is within the band margin of a cut-off; the top of the card is not checked`)
+    }
     const expectBorder = e.summary.borderline ?? []
     if (overall === e.summary.band && expectBorder.length > 0 && expectBorder.every((k) => choices[k]?.length === 1)) {
       const named = (await borderBox.count()) ? await borderBox.locator('[data-testid="borderline-names"]').innerText() : ''
@@ -618,6 +753,8 @@ async function checkSamplePredictions(page, manifest) {
     }
   }
 
+  /** Manifest entry of a task, for its thresholds. */
+  const taskSpec = (kind, key) => manifest.models[kind].tasks.find((t) => t.key === key)
   // Exact numbers: the JSON report carries probabilities to 4 decimals.
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-json').click()])
   const path = join(SHOTS, 'e2e-sample-results.json')
@@ -646,6 +783,18 @@ async function checkSamplePredictions(page, manifest) {
     }
     if (e.dr_grade && img.dr_severity) e.dr_grade.probabilities.forEach((p, i) => diff(`DR grade ${i}`, img.dr_severity.probabilities[i], p))
     check(maxDiff <= margin, `${name}: report probabilities within ${margin} of Python (largest difference ${maxDiff.toExponential(1)}${worst && maxDiff > 0.0005 ? `, ${worst}` : ''})`)
+    // The report's next step is the card's: never softer (test-only photos with a known next step).
+    if (e.next_step_urgency !== undefined && img.overall_band === e.summary.band && (e.summary.borderline ?? []).every((k) => bandsNear(e.tasks[k].p, taskSpec(e.modality, k).thresholds, margin).length === 1)) {
+      const c = card(page, name)
+      const cardTitle = (await c.locator('[data-testid="next-steps"] h4').first().innerText()).trim()
+      const cardUrgency = (await c.locator('[data-testid="next-steps"]').getAttribute('data-urgency')) || null
+      const ns = img.next_step ?? {}
+      check(
+        ns.level === (e.next_step_urgency ?? 'routine') && ns.title === cardTitle && (cardUrgency ? ns.condition !== null && ns.level === cardUrgency : ns.condition === null),
+        `${name}: report next step ${JSON.stringify(ns)} matches the card ("${cardTitle}", ${cardUrgency ?? 'routine'})`,
+      )
+      check(img.overall_result?.message === (await c.locator('[data-testid="overall-title"]').innerText()).trim(), `${name}: report message is the card's ("${img.overall_result?.message}")`)
+    }
   }
   await page.getByTestId('clear-all').click()
 }

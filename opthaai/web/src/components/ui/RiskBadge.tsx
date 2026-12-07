@@ -19,6 +19,8 @@ export const BAND_STYLES: Record<Band, { text: string; bg: string; border: strin
   likely: { text: 'text-risk-likely', bg: 'bg-risk-likely-bg', border: 'border-risk-likely-border', bar: 'bg-risk-likely' },
 }
 
+const NEUTRAL_STYLE = { text: 'text-navy-900', bg: 'bg-white', border: 'border-navy-300', bar: 'bg-navy-500' }
+
 export function BandIcon({ band, size = 16, className }: { band: Band; size?: number; className?: string }) {
   if (band === 'likely') return <IconAlertOctagon size={size} className={className} />
   if (band === 'possible') return <IconAlertTriangle size={size} className={className} />
@@ -29,12 +31,18 @@ export interface RiskBadgeProps {
   band: Band
   /** Override the text (default: Low / Possible / Likely). */
   label?: string
+  /**
+   * Plain navy colors and no icon, for a band that must not read as
+   * reassuring here (a Low overall result whose next step is more urgent than
+   * routine because of a borderline finding).
+   */
+  neutral?: boolean
   size?: 'sm' | 'md' | 'lg'
   className?: string
 }
 
-export function RiskBadge({ band, label, size = 'md', className }: RiskBadgeProps) {
-  const s = BAND_STYLES[band]
+export function RiskBadge({ band, label, size = 'md', neutral = false, className }: RiskBadgeProps) {
+  const s = neutral ? NEUTRAL_STYLE : BAND_STYLES[band]
   const sizes = {
     sm: 'gap-1 px-2 py-0.5 text-xs',
     md: 'gap-1.5 px-2.5 py-1 text-sm',
@@ -44,7 +52,7 @@ export function RiskBadge({ band, label, size = 'md', className }: RiskBadgeProp
     <span
       className={cn('inline-flex items-center rounded-full border font-semibold whitespace-nowrap', s.text, s.bg, s.border, sizes[size], className)}
     >
-      <BandIcon band={band} size={size === 'lg' ? 20 : size === 'md' ? 16 : 14} />
+      {neutral ? null : <BandIcon band={band} size={size === 'lg' ? 20 : size === 'md' ? 16 : 14} />}
       {label ?? BAND_LABEL[band]}
     </span>
   )

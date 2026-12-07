@@ -26,8 +26,9 @@ import {
   type ImageHandle,
   type InferenceClient,
 } from '../../lib/inference.ts'
+import type { ModelResult } from '../../lib/inference-protocol.ts'
 import { loadManifest, publicUrl, type SampleSpec } from '../../lib/manifest.ts'
-import { BAND_LABEL, formatPercent } from '../../lib/math.ts'
+import { BAND_LABEL } from '../../lib/math.ts'
 import { summarizeResult } from '../../lib/results.ts'
 import { isEngineStartError, isUnsupportedEngineError } from '../../lib/support.ts'
 import { checkFile, MAX_ITEMS, type FileCheck } from './files.ts'
@@ -38,6 +39,7 @@ import {
   downloadFailureKind,
   isMissingFileError,
   mayBeSiteUpdate,
+  missingFileText,
   SAMPLE_DOWNLOAD_FAILURE_TEXT,
   sampleServerErrorText,
   SITE_UPDATED_TEXT,
@@ -144,12 +146,8 @@ export function friendlyError(e: unknown, file?: FileCheck, online: boolean = br
   if (isMissingFileError(e)) {
     // Not found: with content-hashed file names this is almost always a page
     // opened before the site was updated, not the reader's connection.
-    const status = msg.match(/HTTP (\d{3})/)?.[1]
-    return {
-      message: `The AI model could not be found on the site (HTTP ${status}). The site may have been updated since this page was opened: save or print any results you want to keep (a reload clears them), then reload the page.`,
-      retryable: true,
-      resetEngine: false,
-    }
+    // The card offers Reload page (needsReload) next to Try again.
+    return { message: missingFileText(msg.match(/HTTP (\d{3})/)?.[1]), retryable: true, resetEngine: false }
   }
   if (/fetch|network|Failed to load|HTTP/i.test(msg)) {
     const status = msg.match(/HTTP (\d{3})/)?.[1]
@@ -160,6 +158,24 @@ export function friendlyError(e: unknown, file?: FileCheck, online: boolean = br
     }
   }
   return { message: msg || 'Something went wrong while analyzing this image.', retryable: true, resetEngine: false }
+}
+
+/**
+ * What the screen reader hears when a result is ready: the same message as
+ * the top of the card (advice.ts `resultAnnouncement`, with the next step of
+ * `nextStepFor`). advice.ts (and the conditions guide it reads) is loaded on
+ * demand, so it stays out of the main bundle that holds this store (App.tsx,
+ * Home); the Analyze page has already loaded it. If it cannot be loaded, the
+ * overall band and a pointer to the next step on the card.
+ */
+async function announcementFor(name: string, result: ModelResult): Promise<string> {
+  const summary = summarizeResult(result)
+  try {
+    const { nextStepFor, resultAnnouncement } = await import('./advice.ts')
+    return resultAnnouncement(name, summary, nextStepFor(result.kind, summary, result.grade))
+  } catch {
+    return `Analysis complete for "${name}": overall result ${BAND_LABEL[summary.overallBand]}. The next step is on the result card.`
+  }
 }
 
 export class AnalyzerStore {
@@ -514,16 +530,9 @@ export class AnalyzerStore {
         resultSource: now.source,
         completedAt: Date.now(),
       })
-      const summary = summarizeResult(result)
-      const parts = [`overall result ${BAND_LABEL[summary.overallBand]}`]
-      if (summary.abnormal) parts.push(`any abnormality ${formatPercent(summary.abnormal.p, summary.abnormal.thresholds)}`)
-      if (summary.headline) {
-        // The same labels as the card (ResultSummary): borderline and experimental.
-        const h = summary.headline
-        const tags = [BAND_LABEL[h.band], ...(h.band === 'possible' ? ['borderline'] : []), ...(h.experimental ? ['experimental'] : [])]
-        parts.push(`most notable finding ${h.name}, ${formatPercent(h.p, h.thresholds)} (${tags.join(', ')})`)
-      }
-      this.announce(`Analysis complete for "${item.name}": ${parts.join('; ')}.`)
+      // The same message as the top of the card (ResultSummary): a borderline finding that needs attention is named with its next step.
+      const text = await announcementFor(item.name, result)
+      if (this.find(id)) this.announce(text)
     } catch (e) {
       if (e instanceof AnalysisCancelledError) {
         // cancelDownloads already stopped the worker, updated the items and announced it.
