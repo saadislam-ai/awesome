@@ -15,6 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
     "smoke-ort": "node tests/smoke-ort.mjs",
+    "test:models": "node tests/model-parity.mjs",
     "e2e": "npm run build && node tests/e2e.mjs"
   },
   "dependencies": {

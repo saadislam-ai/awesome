@@ -3,7 +3,8 @@
  * of a flagged condition, see lib/results.ts) with its plain-language
  * message, the "abnormal" (any abnormality) score on its own clearly
  * labelled row, plus the most notable flagged condition (non-experimental
- * first).
+ * first), and a one-line reminder that the percentages are model estimates,
+ * not the reader's chance of having a condition.
  * By Dr. Saad Islam
  */
 import { BandIcon, BAND_STYLES, RiskBadge } from '../../components/ui/RiskBadge.tsx'
@@ -68,6 +69,10 @@ export function ResultSummary({ summary }: { summary: Summary }) {
       ) : (
         <p className="mt-3 text-sm text-navy-800">No individual condition reached its screening threshold.</p>
       )}
+      <p className="mt-2 text-xs leading-5 text-navy-700" data-testid="percentage-meaning">
+        The percentages are the AI&apos;s estimates, calibrated on research images with their own mix of healthy and
+        diseased eyes. They are not your chance of having a condition.
+      </p>
     </section>
   )
 }

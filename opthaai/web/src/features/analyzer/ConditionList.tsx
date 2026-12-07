@@ -3,7 +3,9 @@
  * summarizeResult, so a flagged condition never sits below a Low one even
  * though thresholds differ per condition): name, probability, bar with
  * threshold markers, risk band (color + icon + text), "experimental" tag,
- * validation AUC from the manifest ("pending" when null), an expandable
+ * a short metrics line (test AUC and sensitivity from the manifest,
+ * "pending" when null) linking to the condition's accuracy details on the
+ * Models page (/models#<kind>-<key>), an expandable
  * description with a link to the conditions guide, and a button to show the
  * condition's heatmap (the buttons pick which heatmap is on the image: the
  * one whose heatmap is drawn is pressed, none while the viewer shows the
@@ -18,7 +20,7 @@ import { RiskBadge } from '../../components/ui/RiskBadge.tsx'
 import { IconCheckCircle, IconChevronDown, IconFlask } from '../../components/ui/icons.tsx'
 import type { GradeResult, ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
 import { conditionHref } from '../../content/conditions.ts'
-import { experimentalReason } from '../../components/content/modelCard.ts'
+import { experimentalReason, modelsHref } from '../../components/content/modelCard.ts'
 import { formatCI, formatMetric, type ModelKind, type ModelSpec, type TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
@@ -98,8 +100,10 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
   const panelId = useId()
   const m = spec?.metrics ?? null
   const auc = formatMetric(m?.auc ?? null)
+  const sensitivity = formatMetric(m?.sensitivity ?? null, 'percent')
   const hasCI = !!m?.auc_ci
   const reason = spec ? experimentalReason(spec) : null
+  const details = modelsHref(kind, task.key)
   return (
     <li className="print-avoid-break p-3 sm:p-4" data-testid="condition-row" data-key={task.key} data-band={task.band}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
@@ -123,10 +127,19 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
       <ProbabilityBar p={task.p} band={task.band} thresholds={task.thresholds} className="mt-2" />
       <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-navy-600">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>
-            <span className="max-sm:hidden">Validation </span>AUC: <span className={cn('font-medium', auc === 'pending' ? 'text-navy-500 italic' : 'text-navy-800')}>{auc}</span>
-            {hasCI ? <span className="text-navy-500"> (95% CI {formatCI(m?.auc_ci ?? null)})</span> : null}
+          {/* Short: test AUC and sensitivity; everything else is on the Models page (link). */}
+          <span data-testid="condition-metrics">
+            <span className="max-sm:hidden">Test </span>AUC: <span className={cn('font-medium', auc === 'pending' ? 'text-navy-500 italic' : 'text-navy-800')}>{auc}</span>
+            {sensitivity !== 'pending' ? (
+              <>
+                , sensitivity: <span className="font-medium text-navy-800">{sensitivity}</span>
+              </>
+            ) : null}
           </span>
+          <Link to={details} className="no-print inline-flex min-h-8 items-center font-semibold text-brand-700 underline underline-offset-2 hover:text-brand-900">
+            Accuracy<span className="max-sm:hidden">&nbsp;details</span>
+            <span className="sr-only"> for {task.name} on the Models page</span>
+          </Link>
           <button
             type="button"
             aria-expanded={open}
@@ -175,17 +188,18 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
           </p>
         ) : null}
         <p className="text-xs text-navy-600">
-          Validation: AUC {auc}
-          {hasCI ? ` (95% CI ${formatCI(m?.auc_ci ?? null)})` : ''}, sensitivity {formatMetric(m?.sensitivity ?? null, 'percent')},
-          specificity {formatMetric(m?.specificity ?? null, 'percent')}
-          {m?.test_sets && m.test_sets.length > 0 ? `, test sets: ${m.test_sets.join(', ')}` : ''}. Thresholds: screening{' '}
-          {formatPercent(task.thresholds.screen, task.thresholds)}, high {formatPercent(task.thresholds.high, task.thresholds)}.
+          On test images: AUC {auc}
+          {hasCI ? ` (95% range ${formatCI(m?.auc_ci ?? null)})` : ''}, sensitivity {sensitivity}, specificity{' '}
+          {formatMetric(m?.specificity ?? null, 'percent')}
+          {m?.test_sets && m.test_sets.length > 0 ? ` (${m.test_sets.join(', ')})` : ''}. Cut-offs, chosen on validation
+          images: Possible from {formatPercent(task.thresholds.screen, task.thresholds)}, Likely from{' '}
+          {formatPercent(task.thresholds.high, task.thresholds)}.
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <Link to={conditionHref(kind, task.key)} className="font-semibold text-brand-700 underline underline-offset-2">
             Read more in the conditions guide
           </Link>
-          <Link to="/models" className="text-brand-700 underline underline-offset-2">
+          <Link to={details} className="text-brand-700 underline underline-offset-2">
             How accurate is this?
           </Link>
         </p>

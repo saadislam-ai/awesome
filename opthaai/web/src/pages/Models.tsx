@@ -1,24 +1,49 @@
 /**
- * Model card, rendered entirely from the manifest: per-task validation
- * metrics (AUC with 95 percent CI, sensitivity and specificity at the
- * screening threshold, test image counts and test sets), DR grade kappa,
- * image type check accuracy, datasets, pretrained weights, file sizes and
- * version. Null metrics show as "pending". Ends with the limitations.
+ * Model card, rendered entirely from the manifest. Per model: a summary
+ * table, then one section per condition (deep link /models#<kind>-<key>)
+ * with the headline test results in plain words (AUC with its 95 percent
+ * range and the datasets it comes from, sensitivity and specificity at the
+ * Possible cut-off with their ranges, calibration on test images) and,
+ * collapsed, the results per test dataset (one-class datasets with only the
+ * measure that applies), what each band meant on test images, the
+ * calibration numbers and how the cut-offs were chosen on validation images.
+ * Also the DR grade kappa, image type check accuracy, datasets (with their
+ * notes), pretrained weights, file sizes and version. Missing metrics show
+ * as "pending". Ends with the limitations.
  * By Dr. Saad Islam
  */
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink } from '../components/content/ExternalLink.tsx'
 import {
+  accuracyStatus,
+  bandOutcomeSentence,
+  CALIBRATION_LIMIT,
+  calibrationSentence,
+  calibrationWords,
   datasetImages,
+  datasetNote,
   datasetUse,
-  experimentalReason,
+  experimentalReasons,
+  formatAucRange,
+  formatCount,
+  formatPercentRange,
   gateMetrics,
   gradeMetrics,
   hasAnyMetrics,
+  joinList,
+  modelsAnchor,
+  modelsHref,
+  oneClassNote,
   perSourceMetrics,
   pretrainedWeights,
+  sharePercent,
+  taskAccuracy,
+  testImagesSentence,
   thresholdPercent,
+  type Rate,
+  type SourceResult,
+  type TaskAccuracy,
 } from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
@@ -26,6 +51,7 @@ import { Button, ButtonLink } from '../components/ui/Button.tsx'
 import { Callout } from '../components/ui/Callout.tsx'
 import { Disclosure } from '../components/ui/Disclosure.tsx'
 import { IconAlertTriangle, IconArrowRight, IconEye, IconFlask, IconImage, IconRefresh, IconShield } from '../components/ui/icons.tsx'
+import { RiskBadge } from '../components/ui/RiskBadge.tsx'
 import { Spinner } from '../components/ui/Spinner.tsx'
 import { conditionHref } from '../content/conditions.ts'
 import { MANIFEST_ERROR_TEXT, manifestErrorDetail, manifestErrorKind } from '../features/analyzer/loadError.ts'
@@ -60,7 +86,7 @@ export default function Models() {
   usePageMeta({
     title: 'Models and accuracy',
     description:
-      'OpthaAI model card: validation metrics for each condition (AUC, sensitivity, specificity), datasets, calibration, file sizes and known limitations of the fundus and OCT models.',
+      'OpthaAI model card: test results for each condition (AUC, sensitivity, specificity, results per dataset), how the percentages and cut-offs were set, datasets, file sizes and known limitations of the fundus and OCT models.',
   })
   const { manifest, loading, error, reload } = useManifest()
 
@@ -69,7 +95,7 @@ export default function Models() {
       <PageHeader
         eyebrow="Model card"
         title="Models and accuracy"
-        lead="Every number on this page is read from the published model manifest, the same file the analyzer uses. Results that are not available yet are shown as pending."
+        lead="How well each condition was detected on test images, in plain words, with the full numbers one click away. Every number on this page is read from the published model manifest, the same file the analyzer uses. Results that are not available yet are shown as pending."
       >
         {manifest ? (
           <div className="flex flex-wrap gap-2">
@@ -196,6 +222,7 @@ function ModelCard({ manifest }: { manifest: Manifest }) {
             </div>
           </div>
 
+          <KeyFacts />
           <ReadingGuide />
         </Container>
       </Section>
@@ -305,29 +332,78 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** The four things to know before reading any number on this page, in plain words. */
+function KeyFacts() {
+  return (
+    <Callout tone="brand" title="Before you read the numbers" role="note">
+      <ul className="mt-1 list-disc space-y-1.5 pl-5 leading-7">
+        <li>
+          <strong>The percentage is an estimate, not your chance of having the disease.</strong> It is calibrated on
+          validation images whose mix of healthy and diseased eyes is not that of any real population.
+        </li>
+        <li>
+          The <strong>Possible</strong> and <strong>Likely</strong> cut-offs were chosen on those validation images.
+          All results below were then measured on separate test images.
+        </li>
+        <li>
+          Headline accuracy uses only test datasets that have both images with and without the condition. Datasets with
+          only one kind are listed in each condition&apos;s details.
+        </li>
+        <li>
+          A condition is marked <strong>experimental</strong> when its data are thin or it does clearly worse on any
+          one dataset.
+        </li>
+      </ul>
+    </Callout>
+  )
+}
+
 function ReadingGuide() {
+  const lim = CALIBRATION_LIMIT.toFixed(1)
   const terms: [string, ReactNode][] = [
     [
-      'AUC',
-      'Area under the ROC curve: how well the model ranks images with the condition above images without it, across all thresholds. 1.0 is perfect, 0.5 is chance.',
+      'What the percentage means',
+      'The model\'s estimate for one condition, calibrated on validation images. Those images have their own mix of eyes with and without each condition, which is not that of any real population, so the percentage is not the chance that you have the disease. In people without symptoms most conditions are rarer, and the true chance is usually lower.',
     ],
-    ['95% CI', 'The range in which the true AUC probably lies, given the limited number of test images. Wide ranges mean more uncertainty.'],
+    [
+      'Validation and test images',
+      'Validation images were used to calibrate the percentages and to choose the cut-offs. Test images were kept apart and used only to measure the results on this page. Neither set was used to train the network.',
+    ],
+    [
+      'Cut-offs (thresholds)',
+      'Each condition has two cut-offs, chosen on its validation images. Possible starts at a level that still catches at least about 90 percent of the validation images with the condition (about 90 percent sensitivity). Likely starts where about 95 percent of the images without the condition stay below it (about 95 percent specificity). So that the band never contradicts the number, 50 percent or more is never Low, 90 percent or more is always Likely, and Likely always means at least 50 percent. Conditions with too few validation images use 30 and 70 percent.',
+    ],
+    [
+      'Headline numbers',
+      'Use only the test datasets that contain images both with and without the condition. A dataset with only one kind would reward the model for recognizing the dataset rather than the disease, so it is shown separately, with the one measure that applies.',
+    ],
+    [
+      'AUC',
+      'Area under the ROC curve: how well the model ranks images with the condition above images without it, across all cut-offs. 1.0 is perfect, 0.5 is chance.',
+    ],
+    [
+      '95% range',
+      'The range in which the true value probably lies, given the limited number of test images (a 95 percent confidence interval). Wide ranges mean more uncertainty.',
+    ],
     [
       'Sensitivity',
-      'Of the test images with the condition, the share the model placed at or above the screening threshold (Possible or Likely). The rest were missed.',
+      'Of the test images with the condition, the share shown as Possible or Likely (at or above the Possible cut-off). The rest were missed.',
     ],
     [
       'Specificity',
-      'Of the test images without the condition, the share the model placed below the screening threshold (Low). The rest were false alarms.',
+      'Of the test images without the condition, the share shown as Low. The rest were false alarms.',
     ],
     [
-      'Thresholds',
-      'Each condition has its own two cut-offs on the calibrated probability. At or above the first the band is Possible (chosen for about 90 percent sensitivity on validation data); at or above the second it is Likely (chosen for about 95 percent specificity).',
+      'Percentages on test images',
+      `Whether the percentages matched how often the condition was really present on the test images, judged by the calibration intercept (0 is perfect). Below -${lim} we say the percentages were somewhat too high, above +${lim} somewhat too low, and in between about right. Like the percentages themselves, this depends on the mix of images in each dataset.`,
     ],
-    ['Test images', 'How many test images had the condition (positive) and did not (negative). Small numbers make every metric less certain.'],
+    [
+      'Experimental',
+      'Marked when the data for a condition are thin (few training or test images with the condition, or a single training source), its measured accuracy is lower, or it does clearly worse on any one test dataset, for example by missing more cases there. These results are less reliable, and an experimental condition is never shown as the main finding when a better-supported one is flagged.',
+    ],
   ]
   return (
-    <Disclosure summary="How to read these numbers" defaultOpen>
+    <Disclosure summary="How to read these numbers">
       <dl className="grid gap-x-8 gap-y-4 md:grid-cols-2">
         {terms.map(([t, d]) => (
           <div key={t}>
@@ -340,8 +416,8 @@ function ReadingGuide() {
   )
 }
 
-function Pending() {
-  return <span className="text-navy-500 italic">pending</span>
+function Pending({ children = 'pending' }: { children?: ReactNode }) {
+  return <span className="text-navy-500 italic">{children}</span>
 }
 
 function Metric({ value, kind = 'percent' }: { value: number | null | undefined; kind?: 'percent' | 'decimal' | 'integer' }) {
@@ -349,13 +425,49 @@ function Metric({ value, kind = 'percent' }: { value: number | null | undefined;
   return s === 'pending' ? <Pending /> : <span className="tabular-nums">{s}</span>
 }
 
-function TaskRow({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
+/** Name cell content of a condition: the name and, if experimental, the badge with its reasons. */
+function ExperimentalNote({ task, compact }: { task: TaskSpec; compact?: boolean }) {
+  if (!task.experimental) return null
+  const reasons = experimentalReasons(task)
+  if (compact) {
+    return (
+      <>
+        <span className="mt-1 block">
+          <Badge tone="experimental" icon={<IconFlask size={12} />}>
+            Experimental
+          </Badge>
+        </span>
+        {reasons.length ? <span className="mt-1 block text-xs font-normal text-violet-900">{reasons.join('; ')}</span> : null}
+      </>
+    )
+  }
+  return (
+    <div className="mt-3 flex gap-2.5 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-sm leading-6 text-violet-950" data-testid="experimental-reason">
+      <IconFlask size={18} className="mt-0.5 shrink-0 text-violet-700" />
+      <div>
+        <p className="font-semibold">Experimental: treat this result with extra caution.</p>
+        {reasons.length === 1 ? (
+          <p>Why: {reasons[0]}.</p>
+        ) : reasons.length > 1 ? (
+          <>
+            <p>Why:</p>
+            <ul className="list-disc pl-5">
+              {reasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p>The data for this condition are limited or less reliable.</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SummaryRow({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
   const m = task.metrics
   const isAbnormal = task.key === ABNORMAL_KEY
-  const reason = experimentalReason(task)
-  const nPos = m?.n_pos ?? null
-  const nNeg = m?.n_neg ?? null
-  const hasCounts = (nPos ?? 0) + (nNeg ?? 0) > 0
   return (
     <tr className={isAbnormal ? 'bg-navy-50' : undefined}>
       <th
@@ -363,21 +475,13 @@ function TaskRow({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
         className={`sticky left-0 z-10 py-3 pr-4 pl-4 text-left align-top font-medium sm:pl-5 ${isAbnormal ? 'bg-navy-50' : 'bg-white'}`}
       >
         <span className="block min-w-[9rem] sm:min-w-[11rem]">
-          {isAbnormal ? (
-            <span className="font-semibold text-navy-950">{task.name} (summary score)</span>
-          ) : (
-            <Link to={conditionHref(kind, task.key)} className="font-semibold text-navy-950 underline decoration-navy-200 underline-offset-2 hover:decoration-brand-700">
-              {task.name}
-            </Link>
-          )}
-          {task.experimental ? (
-            <span className="mt-1 block">
-              <Badge tone="experimental" icon={<IconFlask size={12} />}>
-                Experimental
-              </Badge>
-            </span>
-          ) : null}
-          {reason ? <span className="mt-1 block text-xs font-normal text-navy-600">{reason}</span> : null}
+          <Link
+            to={modelsHref(kind, task.key)}
+            className="font-semibold text-navy-950 underline decoration-navy-200 underline-offset-2 hover:decoration-brand-700"
+          >
+            {isAbnormal ? `${task.name} (summary score)` : task.name}
+          </Link>
+          <ExperimentalNote task={task} compact />
         </span>
       </th>
       <td className="px-3 py-3 align-top">
@@ -390,16 +494,6 @@ function TaskRow({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
       <td className="px-3 py-3 align-top">
         <Metric value={m?.specificity} />
       </td>
-      <td className="px-3 py-3 align-top tabular-nums">
-        {hasCounts ? (
-          <>
-            {formatMetric(nPos, 'integer')} / {formatMetric(nNeg, 'integer')}
-          </>
-        ) : (
-          <Pending />
-        )}
-      </td>
-      <td className="px-3 py-3 align-top text-navy-700">{m?.test_sets?.length ? m.test_sets.join(', ') : <Pending />}</td>
       <td className="py-3 pr-4 pl-3 align-top whitespace-nowrap tabular-nums sm:pr-5">
         {thresholdPercent(task.thresholds.screen)} / {thresholdPercent(task.thresholds.high)}
       </td>
@@ -411,7 +505,6 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
   const titleId = `${kind}-model-title`
   const tableId = `${kind}-table-caption`
   const ordered = [...spec.tasks.filter((t) => t.key === ABNORMAL_KEY), ...spec.tasks.filter((t) => t.key !== ABNORMAL_KEY)]
-  const sources = spec.tasks.flatMap((t) => perSourceMetrics(t.metrics).map((s) => ({ task: t, ...s })))
   const grade = spec.grade ? gradeMetrics(spec) : null
   const gradeSources = spec.grade ? perSourceMetrics(spec.grade.metrics) : []
   const measured = hasAnyMetrics(spec)
@@ -438,7 +531,8 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
         </div>
 
         <p className="mt-4 text-sm text-navy-700">
-          Sensitivity and specificity are measured at the screening threshold (the start of the Possible band).
+          Sensitivity and specificity are measured at the Possible cut-off, the start of the Possible band. Select a
+          condition for its details.
           <span className="sm:hidden"> Scroll the table sideways to see every column.</span>
         </p>
         <div
@@ -447,7 +541,7 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
           aria-labelledby={tableId}
           tabIndex={0}
         >
-          <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+          <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
             <caption id={tableId} className="sr-only">
               {MODEL_TITLE[kind]}: test results per condition
             </caption>
@@ -457,7 +551,7 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
                   Condition
                 </th>
                 <th scope="col" className="px-3 py-3">
-                  AUC (95% CI)
+                  AUC (95% range)
                 </th>
                 <th scope="col" className="px-3 py-3">
                   Sensitivity
@@ -465,57 +559,25 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
                 <th scope="col" className="px-3 py-3">
                   Specificity
                 </th>
-                <th scope="col" className="px-3 py-3">
-                  Test images (pos / neg)
-                </th>
-                <th scope="col" className="px-3 py-3">
-                  Test sets
-                </th>
                 <th scope="col" className="py-3 pr-4 pl-3 sm:pr-5">
-                  Thresholds (Possible / Likely)
+                  Cut-offs (Possible / Likely)
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-navy-100 bg-white">
               {ordered.map((t) => (
-                <TaskRow key={t.key} kind={kind} task={t} />
+                <SummaryRow key={t.key} kind={kind} task={t} />
               ))}
             </tbody>
           </table>
         </div>
 
-        {sources.length > 0 ? (
-          <Disclosure className="mt-4" summary="Results by test dataset">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[32rem] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-navy-100 text-xs font-semibold tracking-wide text-navy-700 uppercase">
-                    <th scope="col" className="py-2 pr-3">Condition</th>
-                    <th scope="col" className="px-3 py-2">Test set</th>
-                    <th scope="col" className="px-3 py-2">AUC</th>
-                    <th scope="col" className="py-2 pl-3">Images (pos / neg)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-navy-100">
-                  {sources.map((s) => (
-                    <tr key={`${s.task.key}-${s.source}`}>
-                      <th scope="row" className="py-2 pr-3 font-medium">
-                        {s.task.name}
-                      </th>
-                      <td className="px-3 py-2">{s.source}</td>
-                      <td className="px-3 py-2">
-                        <Metric value={s.auc} kind="decimal" />
-                      </td>
-                      <td className="py-2 pl-3 tabular-nums">
-                        {formatMetric(s.nPos, 'integer')} / {formatMetric(s.nNeg, 'integer')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Disclosure>
-        ) : null}
+        <h3 className="mt-10 text-xl font-bold tracking-tight">Results per condition</h3>
+        <div className="mt-4 space-y-4">
+          {ordered.map((t) => (
+            <TaskAccuracyCard key={t.key} kind={kind} task={t} />
+          ))}
+        </div>
 
         {spec.grade && grade ? (
           <div className="mt-6 rounded-(--radius-card) border border-navy-100 bg-white p-5 shadow-card sm:p-6">
@@ -545,6 +607,370 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
         ) : null}
       </Container>
     </Section>
+  )
+}
+
+/** One headline number: label, value, its 95 percent range and what it means. */
+function AccuracyStat({ label, value, range, meaning }: { label: string; value: string; range: string | null; meaning: string }) {
+  const pending = value === 'pending'
+  return (
+    <div className="rounded-xl bg-navy-50/70 px-4 py-3">
+      <dt className="text-sm font-medium text-navy-700">{label}</dt>
+      <dd className={pending ? 'mt-0.5 text-lg text-navy-500 italic' : 'mt-0.5 text-xl font-semibold text-navy-950 tabular-nums'}>
+        {value}
+      </dd>
+      {range ? <dd className="text-xs text-navy-600 tabular-nums">95% range {range}</dd> : null}
+      <dd className="mt-1 text-xs leading-5 text-navy-700">{meaning}</dd>
+    </div>
+  )
+}
+
+/**
+ * One condition: headline test results in plain words, experimental reason
+ * next to the badge, and the details (each dataset, each band, calibration,
+ * cut-offs) in a collapsed section. Target of /models#<kind>-<key>.
+ */
+function TaskAccuracyCard({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
+  const a = taskAccuracy(task)
+  const status = accuracyStatus(a)
+  const isAbnormal = task.key === ABNORMAL_KEY
+  const id = modelsAnchor(kind, task.key)
+  const titleId = `${id}-title`
+  const tested = testImagesSentence(a)
+  const cal = calibrationSentence(a.calibration)
+  const possible = thresholdPercent(task.thresholds.screen)
+  return (
+    <article
+      id={id}
+      aria-labelledby={titleId}
+      className="rounded-(--radius-card) border border-navy-100 bg-white p-4 shadow-card sm:p-6"
+      data-testid="task-accuracy"
+      data-key={task.key}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h4 id={titleId} className="text-lg font-semibold text-navy-950">
+          {isAbnormal ? `${task.name} (summary score)` : task.name}
+        </h4>
+        {task.experimental ? (
+          <Badge tone="experimental" icon={<IconFlask size={12} />}>
+            Experimental
+          </Badge>
+        ) : null}
+      </div>
+      <ExperimentalNote task={task} />
+
+      {status === 'measured' ? (
+        <>
+          {tested ? <p className="mt-3 text-[0.95rem] leading-7 text-navy-800">{tested}</p> : null}
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <AccuracyStat
+              label="AUC"
+              value={formatMetric(a.auc, 'decimal')}
+              range={formatAucRange(a.aucCi)}
+              meaning="How well it ranks images with the condition above those without (1 is perfect, 0.5 is chance)."
+            />
+            <AccuracyStat
+              label="Sensitivity"
+              value={formatMetric(a.sensitivity.value, 'percent')}
+              range={formatPercentRange(a.sensitivity.ci)}
+              meaning={`Of the test images with the condition, the share shown as Possible or Likely (${possible} or more).`}
+            />
+            <AccuracyStat
+              label="Specificity"
+              value={formatMetric(a.specificity.value, 'percent')}
+              range={formatPercentRange(a.specificity.ci)}
+              meaning="Of the test images without the condition, the share correctly shown as Low."
+            />
+          </dl>
+          {cal ? (
+            <p className="mt-3 text-[0.95rem] leading-7 text-navy-800" data-testid="calibration-sentence">
+              {cal}
+            </p>
+          ) : null}
+        </>
+      ) : status === 'too-few' ? (
+        <p className="mt-3 text-[0.95rem] leading-7 text-navy-800">
+          There were too few test images with and without this condition to measure its accuracy. Results per dataset
+          are in the details.
+        </p>
+      ) : (
+        <p className="mt-3 text-[0.95rem] leading-7 text-navy-700">
+          Test results for this condition are <Pending />. Cut-offs: Possible from {possible}, Likely from{' '}
+          {thresholdPercent(task.thresholds.high)}.
+        </p>
+      )}
+
+      {status !== 'pending' ? (
+        <Disclosure
+          variant="plain"
+          className="mt-3 border-t border-navy-100"
+          summary={
+            <>
+              Details<span className="sr-only"> for {task.name}</span>: each dataset, each band, percentages and cut-offs
+            </>
+          }
+        >
+          <TaskDetails task={task} a={a} />
+        </Disclosure>
+      ) : null}
+
+      {!isAbnormal ? (
+        <p className="mt-2 text-sm">
+          <Link to={conditionHref(kind, task.key)} className="font-semibold text-brand-700 underline underline-offset-2">
+            Read about this condition in the guide<span className="sr-only">: {task.name}</span>
+          </Link>
+        </p>
+      ) : null}
+    </article>
+  )
+}
+
+function DetailHeading({ children }: { children: ReactNode }) {
+  return <h5 className="text-base font-semibold text-navy-950">{children}</h5>
+}
+
+function TaskDetails({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
+  const total = (a.nPos ?? 0) + (a.nNeg ?? 0)
+  const testShare = a.nPos !== null && total > 0 ? sharePercent(a.nPos, total) : null
+  const sourceCal = a.sources.filter((s) => calibrationWords(s.calibration) !== null)
+  const c = a.calibration
+  return (
+    <div className="space-y-6">
+      <section>
+        <DetailHeading>Each test dataset</DetailHeading>
+        {a.sources.length > 0 ? (
+          <>
+            <p className="mt-1 text-sm leading-6 text-navy-700">
+              Sensitivity and specificity at the Possible cut-off ({thresholdPercent(task.thresholds.screen)}), with
+              their 95% ranges.
+              {a.testSets.length ? ` The headline numbers combine ${joinList(a.testSets)}.` : ''}
+            </p>
+            <SourceTable task={task} sources={a.sources} />
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-navy-700">Results per dataset are not available for this version.</p>
+        )}
+      </section>
+
+      {a.bands.length > 0 ? (
+        <section>
+          <DetailHeading>What each result meant on test images</DetailHeading>
+          <table className="mt-2 w-full text-left text-sm">
+            <caption className="sr-only">{task.name}: how many test images in each band had the condition</caption>
+            <thead className="sr-only">
+              <tr>
+                <th scope="col">Shown as</th>
+                <th scope="col">Test images with the condition</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-navy-100">
+              {a.bands.map((b) => (
+                <tr key={b.band}>
+                  <th scope="row" className="w-28 py-2 pr-3 align-top font-normal">
+                    <RiskBadge band={b.band} size="sm" />
+                  </th>
+                  <td className="py-2 align-top leading-6 text-navy-800">{bandOutcomeSentence(b)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {testShare ? (
+            <p className="mt-2 text-xs leading-5 text-navy-600">
+              These shares depend on how common the condition was among the test images ({testShare}), so they are not
+              anyone&apos;s personal chance either.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section>
+        <DetailHeading>How well the percentages matched</DetailHeading>
+        <p className="mt-1 text-sm leading-6 text-navy-700">
+          {calibrationSentence(c) ?? 'Not measured: too few test images with and without the condition.'}
+        </p>
+        {sourceCal.length > 1 ? (
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm leading-6 text-navy-700">
+            {sourceCal.map((s) => (
+              <li key={s.name}>
+                {s.name}: {calibrationWords(s.calibration)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {c && (c.intercept !== null || c.slope !== null || c.brier !== null) ? (
+          <p className="mt-1 text-xs leading-5 text-navy-600">
+            Technical: calibration intercept {formatMetric(c.intercept, 'decimal', 2)} and slope{' '}
+            {formatMetric(c.slope, 'decimal', 2)} (perfect: 0 and 1), Brier score {formatMetric(c.brier, 'decimal', 3)}{' '}
+            (lower is better).
+          </p>
+        ) : null}
+      </section>
+
+      <section>
+        <DetailHeading>How the percentages and cut-offs were set</DetailHeading>
+        <CutoffText task={task} a={a} />
+      </section>
+    </div>
+  )
+}
+
+function CutoffText({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
+  const v = a.validation
+  const possible = thresholdPercent(task.thresholds.screen)
+  const likely = thresholdPercent(task.thresholds.high)
+  const nVal = v && v.nPos !== null && v.nNeg !== null ? v.nPos + v.nNeg : null
+  const sens = formatMetric(v?.sensitivity ?? null, 'percent')
+  const specHigh = formatMetric(v?.specificityAtLikely ?? null, 'percent')
+  const testSensHigh = formatMetric(a.sensitivity.atLikely, 'percent')
+  const testSpecHigh = formatMetric(a.specificity.atLikely, 'percent')
+  // Identity calibration (a = 1, b = 0): evaluate.py keeps the raw sigmoid when Platt scaling is not possible.
+  const uncalibrated = !!v && task.calibration.a === 1 && task.calibration.b === 0
+  return (
+    <div className="mt-1 space-y-2 text-sm leading-6 text-navy-700">
+      <p>
+        Possible from <strong className="text-navy-900">{possible}</strong>, Likely from{' '}
+        <strong className="text-navy-900">{likely}</strong>.
+        {!v ? ' They were chosen on validation images; the details are pending.' : null}
+      </p>
+      {v && v.defaults ? (
+        <p>
+          There were too few validation images with and without the condition
+          {nVal ? ` (${formatCount(v.nPos)} with it, ${formatCount(v.nNeg)} without)` : ''} to choose cut-offs, so the
+          default cut-offs are used.
+        </p>
+      ) : null}
+      {uncalibrated ? (
+        <p>
+          The percentages for this condition could not be calibrated (too few validation images, or an unreliable
+          fit), so they are the model&apos;s uncorrected scores and may be less reliable.
+        </p>
+      ) : null}
+      {v && !v.defaults && nVal ? (
+        <p>
+          Chosen on {formatCount(nVal)} validation images ({formatCount(v.nPos)} with the condition,{' '}
+          {formatCount(v.nNeg)} without{v.sources.length ? `, from ${joinList(v.sources)}` : ''}), kept apart from the
+          training and test images.
+          {sens !== 'pending' ? ` On them, ${sens} of the images with the condition were shown as Possible or Likely` : ''}
+          {sens !== 'pending' && specHigh !== 'pending' ? ` and ${specHigh} of the images without it stayed below Likely` : ''}
+          {sens !== 'pending' ? '.' : ''}
+        </p>
+      ) : null}
+      {v?.floorApplied ? (
+        <p>The Possible cut-off was raised to 5 percent, which still caught at least 90 percent of the validation images with the condition.</p>
+      ) : null}
+      {v?.allSources ? (
+        <p>
+          Too few validation images came from datasets with both kinds of image, so every labelled validation image was
+          used.
+        </p>
+      ) : null}
+      {v && v.prevalence !== null ? (
+        <p>
+          {formatMetric(v.prevalence, 'percent')} of these validation images had the condition. The percentages are
+          calibrated to that mix, which is not that of any real population, so they are not the chance that a person
+          has the condition.
+        </p>
+      ) : null}
+      {testSensHigh !== 'pending' || testSpecHigh !== 'pending' ? (
+        <p>
+          On test images, the Likely cut-off
+          {testSensHigh !== 'pending' ? ` caught ${testSensHigh} of the images with the condition` : ''}
+          {testSensHigh !== 'pending' && testSpecHigh !== 'pending' ? ', and' : ''}
+          {testSpecHigh !== 'pending' ? ` kept ${testSpecHigh} of the images without it below Likely` : ''}.
+        </p>
+      ) : null}
+      {a.nTrainPos !== null ? <p>Training used {formatCount(a.nTrainPos)} images with the condition.</p> : null}
+    </div>
+  )
+}
+
+function NotApplicable() {
+  return (
+    <span className="text-navy-500 italic" title="Does not apply to this dataset">
+      n/a
+    </span>
+  )
+}
+
+function RateCell({ r, applies }: { r: Rate; applies: boolean }) {
+  if (!applies) return <NotApplicable />
+  const range = formatPercentRange(r.ci)
+  return (
+    <>
+      <Metric value={r.value} />
+      {range ? <span className="block text-xs whitespace-nowrap text-navy-600">{range}</span> : null}
+    </>
+  )
+}
+
+/** Results per test dataset; one-class datasets show only the measure that applies, with a short note. */
+function SourceTable({ task, sources }: { task: TaskSpec; sources: SourceResult[] }) {
+  return (
+    <div
+      className="mt-2 overflow-x-auto rounded-xl border border-navy-100"
+      role="region"
+      aria-label={`${task.name}: results per test dataset`}
+      tabIndex={0}
+    >
+      <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+        <thead>
+          <tr className="border-b border-navy-100 bg-navy-50 text-xs font-semibold tracking-wide text-navy-700 uppercase">
+            <th scope="col" className="sticky left-0 z-10 bg-navy-50 py-2.5 pr-3 pl-3">
+              Dataset
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Images with / without
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Sensitivity
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Specificity
+            </th>
+            <th scope="col" className="py-2.5 pr-3 pl-3">
+              AUC
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-navy-100 bg-white">
+          {sources.map((s) => {
+            const note = s.headline ? null : oneClassNote(s.measures)
+            const aucRange = formatAucRange(s.aucCi)
+            return (
+              <tr key={s.name} data-testid="source-row" data-source={s.name}>
+                <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
+                  <span className="block min-w-[8rem] max-w-[14rem]">
+                    {s.name}
+                    {note ? <span className="mt-0.5 block text-xs leading-5 font-normal text-navy-600">{note}</span> : null}
+                  </span>
+                </th>
+                <td className="px-3 py-2.5 align-top whitespace-nowrap tabular-nums">
+                  {formatCount(s.nPos)} / {formatCount(s.nNeg)}
+                </td>
+                <td className="px-3 py-2.5 align-top">
+                  <RateCell r={s.sensitivity} applies={s.measures === 'both' || s.measures === 'sensitivity'} />
+                </td>
+                <td className="px-3 py-2.5 align-top">
+                  <RateCell r={s.specificity} applies={s.measures === 'both' || s.measures === 'specificity'} />
+                </td>
+                <td className="py-2.5 pr-3 pl-3 align-top">
+                  {s.measures !== 'both' ? (
+                    <NotApplicable />
+                  ) : s.auc === null ? (
+                    <Pending>too few images</Pending>
+                  ) : (
+                    <>
+                      <span className="tabular-nums">{formatMetric(s.auc, 'decimal')}</span>
+                      {aucRange ? <span className="block text-xs whitespace-nowrap text-navy-600">{aucRange}</span> : null}
+                    </>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -593,16 +1019,26 @@ function DatasetTable({ kind, datasets }: { kind: ModelKind; datasets: DatasetSp
               </tr>
             </thead>
             <tbody className="divide-y divide-navy-100">
-              {datasets.map((d) => (
-                <tr key={d.name}>
-                  <th scope="row" className="py-3 pr-3 pl-4 align-top font-medium sm:pl-5">
-                    {d.url ? <ExternalLink href={d.url}>{d.name}</ExternalLink> : d.name}
-                  </th>
-                  <td className="px-3 py-3 align-top text-navy-700">{d.license || <Pending />}</td>
-                  <td className="px-3 py-3 align-top">{imagesText(d)}</td>
-                  <td className="py-3 pr-4 pl-3 align-top text-navy-700 sm:pr-5">{datasetUse(d)}</td>
-                </tr>
-              ))}
+              {datasets.map((d) => {
+                const note = datasetNote(d)
+                return (
+                  <tr key={d.name}>
+                    <th scope="row" className="py-3 pr-3 pl-4 align-top font-medium sm:pl-5">
+                      {d.url ? <ExternalLink href={d.url}>{d.name}</ExternalLink> : d.name}
+                    </th>
+                    <td className="px-3 py-3 align-top text-navy-700">{d.license || <Pending />}</td>
+                    <td className="px-3 py-3 align-top">{imagesText(d)}</td>
+                    <td className="py-3 pr-4 pl-3 align-top text-navy-700 sm:pr-5">
+                      {datasetUse(d)}
+                      {note ? (
+                        <span className="mt-1.5 block rounded-lg bg-risk-possible-bg/70 px-2.5 py-1.5 text-xs leading-5 text-navy-800" data-testid="dataset-note">
+                          <span className="font-semibold">Note:</span> {note}
+                        </span>
+                      ) : null}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -629,8 +1065,8 @@ const LIMITATIONS: [string, string][] = [
     'The metrics come from retrospective test sets of public images, not from a clinical study in real patients. Performance in everyday use is expected to be lower.',
   ],
   [
-    'Probabilities depend on the population',
-    'Calibrated probabilities reflect how common each condition was in the validation data. In a population where a condition is rarer (for example, people without symptoms), the same image would usually have a lower true probability, and more flags will be false alarms.',
+    'Percentages are not your personal chance',
+    'The percentages are calibrated on validation images whose mix of healthy and diseased eyes is not that of any real population. In a population where a condition is rarer (for example, people without symptoms), the same image would usually have a lower true probability, and more flags will be false alarms.',
   ],
   [
     'Not for children',

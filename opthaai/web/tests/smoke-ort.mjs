@@ -2,14 +2,20 @@
 // Loads every model with onnxruntime-web (its Node.js WebAssembly build, no
 // native binaries needed), checks input/output names and shapes against the
 // manifest, and runs one inference on a real fixture image preprocessed with
-// src/lib/preprocess.ts. Run: npm run smoke-ort. By Dr. Saad Islam.
+// src/lib/preprocess.ts. Model files are found through the manifest "file"
+// field (content-hashed names for trained models).
+// Run: npm run smoke-ort [-- --models DIR] (default public/models).
+// Output parity with Python is checked by tests/model-parity.mjs
+// (npm run test:models). By Dr. Saad Islam.
 import { readFileSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ort from 'onnxruntime-web'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const modelsDir = join(root, 'public', 'models')
+const argv = process.argv.slice(2)
+const modelsArg = argv.indexOf('--models')
+const modelsDir = modelsArg >= 0 && argv[modelsArg + 1] ? resolve(argv[modelsArg + 1]) : join(root, 'public', 'models')
 const manifest = JSON.parse(readFileSync(join(modelsDir, 'manifest.json'), 'utf8'))
 
 ort.env.wasm.numThreads = 1

@@ -35,6 +35,7 @@ python export_onnx.py --out onnx --ckpt checkpoints
 python verify_onnx.py $RAW onnx checkpoints     # end-to-end check on raw test images
 python make_manifest.py checkpoints onnx ../web/public/models $CANON 2026.12.0   # hashed copies + manifest
 python make_parity_fixtures.py --models onnx ../web/tests/fixtures <real images> # JS parity fixtures
+python make_sample_expectations.py ../web                                        # expected sample results for the e2e test
 ```
 
 ## Key design decisions

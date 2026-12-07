@@ -30,22 +30,153 @@ export interface Calibration {
   b: number
 }
 
+/**
+ * Band cut-offs on the calibrated probability `p`, chosen per task on the
+ * validation images (training/evaluate.py, `thresholds()`):
+ * `p < screen` is Low, `screen <= p < high` is Possible, `p >= high` is Likely.
+ *
+ * Starting points: `sens90`, the highest cut-off that keeps at least 90
+ * percent validation sensitivity, and `spec95`, the lowest that gives about
+ * 95 percent validation specificity. `screen` is the lower of the two and
+ * `high` the higher (when the classes barely overlap, `spec95` lies below
+ * `sens90`). Clamps, so a band never contradicts the percentage shown:
+ * `screen` is at most 0.5 (50 percent or more is never Low) and is raised to
+ * 0.05 only if validation sensitivity stays at or above 90 percent there;
+ * `high` is clamped to [0.5, 0.9] (Likely always means at least 50 percent,
+ * and 90 percent or more is always Likely). Tasks with too few validation
+ * images keep the defaults 0.3 and 0.7.
+ */
 export interface Thresholds {
-  /** Below: Low. Chosen for about 90 percent sensitivity on validation data. */
+  /** Start of Possible. Keeps at least about 90 percent sensitivity on validation images; at most 0.5. */
   screen: number
-  /** At or above: Likely. Chosen for about 95 percent specificity. */
+  /** Start of Likely. Targets about 95 percent specificity on validation images; within [0.5, 0.9]. */
   high: number
 }
 
-export interface TaskMetrics {
+/** A 95 percent confidence interval `[lower, upper]` (bootstrap for AUC, Wilson for rates). */
+export type Interval = [number, number]
+
+/**
+ * Calibration of the percentages on test images (training/evaluate.py,
+ * `calibration_stats()`): a perfectly calibrated model has intercept 0 and
+ * slope 1. A negative intercept means the percentages were too high on
+ * these images, a positive one that they were too low. Intercept and slope
+ * are null with fewer than 5 images with or without the condition.
+ */
+export interface TestCalibration {
+  /** Mean squared error of the probabilities (0 is perfect). */
+  brier?: number | null
+  /** Calibration in the large, on the log-odds scale. */
+  intercept?: number | null
+  /** Calibration slope (below 1: too extreme, above 1: too timid). */
+  slope?: number | null
+}
+
+/** Test images in one band and how many of them had the condition. */
+export interface BandCount {
+  n: number
+  n_pos: number
+}
+
+/** Test outcome per band (`metrics.bands`). */
+export interface BandOutcomes {
+  low?: BandCount | null
+  possible?: BandCount | null
+  likely?: BandCount | null
+}
+
+/**
+ * Sensitivity and specificity at the Possible cut-off (`screen`) with Wilson
+ * 95 percent intervals, and at the Likely cut-off (`high`, suffix `_high`).
+ * A rate is absent when there were no images of that class.
+ */
+export interface RateMetrics {
+  sensitivity?: number | null
+  sensitivity_ci?: Interval | null
+  sensitivity_high?: number | null
+  specificity?: number | null
+  specificity_ci?: Interval | null
+  specificity_high?: number | null
+}
+
+/**
+ * Results on one test dataset (`metrics.per_source[<dataset name>]`).
+ * `informative` datasets have images both with and without the condition
+ * and are part of the headline numbers; the others (`other_test_sets`) only
+ * have sensitivity (all images have the condition) or specificity (none do).
+ * AUC, its interval and the test calibration need at least 5 images of each
+ * class. The DR grade uses the same map with `qwk` and `referable_auc`.
+ */
+export interface SourceMetrics extends RateMetrics {
+  n_pos?: number | null
+  n_neg?: number | null
+  informative?: boolean
+  auc?: number | null
+  auc_ci?: Interval | null
+  test_calibration?: TestCalibration | null
+  [extra: string]: unknown
+}
+
+/**
+ * Test metrics of a task. The headline numbers use only the datasets in
+ * `test_sets` (those with both images with and without the condition);
+ * one-class datasets are listed in `other_test_sets` and reported in
+ * `per_source` only. Everything except the original minimal fields is
+ * optional: older and stub manifests do not have it.
+ */
+export interface TaskMetrics extends RateMetrics {
   auc: number | null
-  auc_ci: [number, number] | null
+  auc_ci: Interval | null
   sensitivity: number | null
   specificity: number | null
   n_pos: number | null
   n_neg: number | null
   test_sets: string[]
+  /** One-class test datasets, reported per dataset only. */
+  other_test_sets?: string[]
+  /** Training images with the condition. */
+  n_train_pos?: number | null
+  test_calibration?: TestCalibration | null
+  bands?: BandOutcomes | null
+  /** Keyed by the dataset's short name (e.g. "OCTDL", "Kermany 2018 OCT"). */
+  per_source?: Record<string, SourceMetrics> | null
   /** Optional extra metrics a future manifest may add (ppv, npv, ...). */
+  [extra: string]: unknown
+}
+
+/**
+ * Validation sensitivity and specificity at the final cut-offs, and the raw
+ * starting points (see `Thresholds`). `screen_floor_applied`: `screen` was
+ * raised to 0.05.
+ */
+export interface OperatingPoints {
+  sens90?: number | null
+  spec95?: number | null
+  screen_floor_applied?: boolean
+  sensitivity?: number | null
+  specificity?: number | null
+  sensitivity_high?: number | null
+  specificity_high?: number | null
+}
+
+/** The validation images that calibration and cut-offs were fitted on (`tasks[].validation`). */
+export interface ValidationSpec {
+  n_pos?: number | null
+  n_neg?: number | null
+  /**
+   * Share of validation images with the condition. Not that of any real
+   * population: the percentages are calibrated to this mix.
+   */
+  prevalence?: number | null
+  /** Datasets of the validation images used. */
+  sources?: string[]
+  /**
+   * "informative": only datasets with both classes were used; "all": too
+   * few such images, so every validation image with a label was used.
+   */
+  calibration_sources?: string
+  /** Null when there were too few validation images (defaults 0.3 and 0.7 used). */
+  operating_points?: OperatingPoints | null
   [extra: string]: unknown
 }
 
@@ -55,23 +186,42 @@ export interface TaskSpec {
   name: string
   description: string
   /**
-   * Limited or less reliable validation data (few positives, a single source,
-   * few test images or a low AUC bound; see `experimental_reason`): label as
-   * experimental, never the headline finding unless nothing else is flagged.
+   * Limited or less reliable data: few images with the condition for
+   * training or testing, a single training source, a low AUC bound, or
+   * clearly worse results on any one test dataset (see
+   * `experimental_reason`). Label as experimental, never the headline
+   * finding unless no non-experimental task is above `screen`.
    */
   experimental: boolean
+  /**
+   * Plain reason(s) for `experimental`, joined with "; ", e.g. "misses more
+   * cases on OCTDL images (sensitivity 77 percent)". Empty when not experimental.
+   */
+  experimental_reason?: string
   calibration: Calibration
   thresholds: Thresholds
+  /** Validation images used for calibration and cut-offs (absent in older manifests). */
+  validation?: ValidationSpec | null
   metrics: TaskMetrics | null
+}
+
+/** Image counts of a dataset per split. */
+export interface DatasetImages {
+  train?: number | null
+  val?: number | null
+  test?: number | null
 }
 
 export interface DatasetSpec {
   name: string
   license?: string
   url?: string
-  images?: number | null
+  /** A total, or counts per split. */
+  images?: number | DatasetImages | null
   /** e.g. "train", "test", "train/test". */
   use?: string
+  /** A caveat about the dataset, e.g. that it was split per image because it has no patient IDs. */
+  note?: string
   [extra: string]: unknown
 }
 
