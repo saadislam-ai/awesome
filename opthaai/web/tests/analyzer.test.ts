@@ -304,16 +304,32 @@ describe('next step advice', () => {
     expect(drLikely.condition).toBeNull()
     expect(drLikely.title).toBe(NEXT_STEP.likely.title)
   })
-  it('never advises waiting for a routine exam for a condition that needs a check within weeks', () => {
-    const dr = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.4)] }))
+  it('keeps the routine advice for a borderline condition on a Low result, names it and keeps its warning signs', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.4)] })
+    expect(s.overallBand).toBe('low')
+    const dr = nextStepFor('fundus', s)
+    expect(dr.band).toBe('low')
+    expect(dr.condition).toBeNull()
+    expect(dr.title).toBe(NEXT_STEP.low.title)
+    expect(dr.body).toBe(`${NEXT_STEP.low.body} Mention the borderline finding (dr) at your next routine eye exam. ${MILD_DR_NOTE}`)
+    expect(dr.warnings).toEqual([{ key: 'dr', name: 'dr', text: 'Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.' }])
+    // Several borderline findings, experimental ones marked and last.
+    const two = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.6, true), task('dr', 0.35)] }))
+    expect(two.body).toContain('Mention the borderline findings (dr and glaucoma (experimental)) at your next routine eye exam.')
+    expect(two.warnings.map((w) => w.key)).toEqual(['dr', 'glaucoma'])
+  })
+  it('never advises waiting for a routine exam for a condition that needs a check within weeks when the overall result is Possible', () => {
+    const dr = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.4)] }))
     expect(dr.band).toBe('possible')
     expect(dr.condition?.level).toBe('soon')
     expect(dr.title).toBe('Get checked within a few weeks')
     expect(dr.body).toMatch(/within a few weeks/)
     expect(dr.title).not.toBe(NEXT_STEP.possible.title)
+    // Its own warning sign is already in the body: not repeated.
+    expect(dr.warnings).toEqual([])
   })
   it('follows the urgency of an experimental headline, and ignores other experimental ones below Likely', () => {
-    const rdOnly = summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.01), task('retinal_detachment', 0.6, true)] })
+    const rdOnly = summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.01), task('retinal_detachment', 0.6, true)] })
     expect(rdOnly.headline?.key).toBe('retinal_detachment')
     const rd = nextStepFor('fundus', rdOnly)
     expect(rd.condition?.level).toBe('emergency')
@@ -321,33 +337,59 @@ describe('next step advice', () => {
     expect(rd.body).toMatch(/experimental estimate/)
     const withDr = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.5), task('retinal_detachment', 0.5, true)] }))
     expect(withDr.condition?.key).toBe('dr')
+    // The experimental retinal detachment does not set the advice, but its warning signs are listed.
+    expect(withDr.warnings.find((w) => w.key === 'retinal_detachment')?.text).toBe(
+      'If you have flashes, a shower of new floaters or a curtain or shadow over your vision, seek emergency eye care today.',
+    )
     const expLikely = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('retinal_detachment', 0.9, true)] }))
     expect(expLikely.condition?.level).toBe('emergency')
+  })
+  it('keeps the emergency warning signs of a borderline retinal detachment or disc swelling on a Low result', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('retinal_detachment', 0.6, true), task('disc_edema', 0.4)] })
+    expect(s.overallBand).toBe('low')
+    const step = nextStepFor('fundus', s)
+    expect(step.condition).toBeNull()
+    expect(step.title).toBe(NEXT_STEP.low.title)
+    const signs = Object.fromEntries(step.warnings.map((w) => [w.key, w.text]))
+    expect(signs.retinal_detachment).toMatch(/^If you have flashes, a shower of new floaters or a curtain or shadow over your vision, seek emergency eye care today\.$/)
+    expect(signs.disc_edema).toMatch(/Severe headache with vomiting, confusion, weakness, drowsiness or sudden vision loss is an emergency\./)
+    // A time frame is not a warning sign: no "assessed urgently, ideally the same day" for a borderline disc.
+    expect(signs.disc_edema).not.toMatch(/assessed by a doctor urgently/)
+    for (const w of step.warnings) expect(w.text).toMatch(/same-day|same day|emergency|today|immediately/i)
   })
   it('uses the OCT entry for OCT keys that share a fundus key', () => {
     const step = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.8), task('rvo', 0.8)] }))
     expect(step.condition?.href).toBe('/conditions#oct-rvo')
   })
-  it('names the same-day central vision signs of a flagged macular condition that keeps the band advice', () => {
+  it('lists the same-day central vision signs of a flagged macular condition that keeps the band advice', () => {
     const drusen = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.5), task('drusen', 0.5)] }))
     expect(drusen.condition).toBeNull()
     expect(drusen.title).toBe(NEXT_STEP.possible.title)
-    expect(drusen.body.startsWith(NEXT_STEP.possible.body)).toBe(true)
-    expect(drusen.body).toMatch(/drusen was flagged, so watch for its warning signs: if you notice new or sudden distortion, a sudden dark spot or a new loss of central vision, seek same-day eye care/)
+    expect(drusen.body).toBe(NEXT_STEP.possible.body)
+    expect(drusen.warnings).toEqual([
+      {
+        key: 'drusen',
+        name: 'drusen',
+        text: 'If you notice new or sudden distortion, a sudden dark spot or a new loss of central vision, seek same-day eye care, because these can be signs of wet AMD.',
+      },
+    ])
     const amd = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.9), task('amd', 0.9)] }))
     expect(amd.condition).toBeNull()
     expect(amd.title).toBe(NEXT_STEP.likely.title)
-    expect(amd.body).toMatch(/central vision, seek same-day eye care/)
-    // Added after a non-macular condition's advice too, and only once when the advice already names it.
+    expect(amd.warnings[0]?.text).toMatch(/central vision, seek same-day eye care/)
+    // Listed after a non-macular condition's advice too, and not repeated when the advice already gives it.
     const both = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.5), task('myopia', 0.4)] }))
     expect(both.condition?.key).toBe('dr')
-    expect(both.body).toMatch(/myopia was flagged, so watch for its warning signs: new or sudden distortion/)
+    expect(both.warnings.map((w) => w.key)).toEqual(['myopia'])
+    expect(both.warnings[0].text).toMatch(/^New or sudden distortion/)
     const cnv = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.5), task('cnv', 0.5), task('drusen', 0.5)] }))
     expect(cnv.condition?.key).toBe('cnv')
     expect(cnv.body.match(/central vision/g)).toHaveLength(1)
+    expect(cnv.warnings.map((w) => w.key)).toEqual(['drusen'])
     // Nothing flagged, nothing added.
     const low = nextStepFor('oct', summarizeResult({ tasks: [task('abnormal', 0.1), task('drusen', 0.1)] }))
     expect(low.body).toBe(NEXT_STEP.low.body)
+    expect(low.warnings).toEqual([])
   })
   it('asks for care within days when the DR grade points to severe or proliferative disease', () => {
     const s = summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.75)] })
@@ -383,7 +425,7 @@ describe('next step advice', () => {
     expect(lowerFirst('OCT shows')).toBe('OCT shows')
   })
   it('shows the flagged probability on the band side of its threshold, like the condition row', () => {
-    const step = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.6996)] }))
+    const step = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.6996)] }))
     expect(step.condition?.key).toBe('dr')
     expect(step.body).toMatch(/Flagged: dr, 69\.9% \(Possible\)/)
   })

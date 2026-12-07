@@ -1,26 +1,22 @@
 /**
- * Sets document.title and the meta description for a page.
+ * Sets document.title, the meta description and the matching Open Graph and
+ * Twitter tags for a page.
  *
+ *   usePageMeta(ROUTE_META['/analyze'])
  *   usePageMeta({ title: 'How it works', description: '...' })
  *
- * Title format: "<title> | OpthaAI". Pass no title for the home page.
+ * Title format: "<title> | OpthaAI". Pass no title for the home page. The
+ * titles and descriptions of the routes live in components/seo/routeMeta.ts,
+ * which also feeds the per-route HTML written after the build.
  *
  * By Dr. Saad Islam
  */
 import { useEffect } from 'react'
+import { DEFAULT_DESCRIPTION, pageTitle, type PageMeta } from '../components/seo/routeMeta.ts'
 
-export const SITE_NAME = 'OpthaAI'
-export const SITE_URL = 'https://opthaai.com'
+export { DEFAULT_DESCRIPTION, pageTitle, SITE_NAME, SITE_URL, type PageMeta } from '../components/seo/routeMeta.ts'
+
 export const SITE_AUTHOR = 'By Dr. Saad Islam'
-export const DEFAULT_DESCRIPTION =
-  'Free AI eye screening aid: upload a retinal fundus photo or OCT scan and get AI estimates for diabetic retinopathy, glaucoma, AMD and more. Images are analyzed on your device. Not a diagnosis. By Dr. Saad Islam.'
-
-export interface PageMeta {
-  /** Page title without the site name. Omit for the home page. */
-  title?: string
-  /** Meta description (about 150 characters). */
-  description?: string
-}
 
 function setMeta(selector: string, attr: 'name' | 'property', key: string, content: string): void {
   let el = document.head.querySelector<HTMLMetaElement>(selector)
@@ -32,11 +28,6 @@ function setMeta(selector: string, attr: 'name' | 'property', key: string, conte
   el.setAttribute('content', content)
 }
 
-/** Builds the full document title. */
-export function pageTitle(title?: string): string {
-  return title ? `${title} | ${SITE_NAME}` : `${SITE_NAME}: free AI eye screening for fundus and OCT images`
-}
-
 /** Applies title and description immediately (usable outside React). */
 export function applyPageMeta({ title, description }: PageMeta): void {
   const full = pageTitle(title)
@@ -45,6 +36,8 @@ export function applyPageMeta({ title, description }: PageMeta): void {
   setMeta('meta[name="description"]', 'name', 'description', desc)
   setMeta('meta[property="og:title"]', 'property', 'og:title', full)
   setMeta('meta[property="og:description"]', 'property', 'og:description', desc)
+  setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', full)
+  setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', desc)
 }
 
 /** React hook: sets the title and description while the page is mounted. */

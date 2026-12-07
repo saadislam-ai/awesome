@@ -1,16 +1,18 @@
 /**
  * Downloadable results (JSON). Contains probabilities, bands, thresholds,
- * image type check, DR grade distribution, quality hints and timings, but
- * never the image itself.
+ * the overall result with its rule and borderline findings, the image type
+ * check, DR grade distribution, quality hints, timings and the limits of the
+ * models (not for children), but never the image itself.
  *
  * `buildReport` is pure (unit tested); `downloadJson` is a small DOM helper.
  *
  * By Dr. Saad Islam
  */
 import { experimentalReasonText } from '../../components/content/modelCard.ts'
+import type { TaskResult } from '../../lib/inference-protocol.ts'
 import type { Manifest, TaskSpec } from '../../lib/manifest.ts'
-import { summarizeResult } from '../../lib/results.ts'
-import { DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
+import { OVERALL_RULE, summarizeResult } from '../../lib/results.ts'
+import { CHILDREN_LINE, DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
 import { round4, type AnalyzerItem } from './model.ts'
 
 export const REPORT_AUTHOR = 'By Dr. Saad Islam'
@@ -26,6 +28,32 @@ export interface ReportTask {
   thresholds: { screen: number; high: number }
   /** AUC measured on the test images (manifest `metrics.auc`), null while pending. */
   test_auc: number | null
+}
+
+/** A condition named in the overall result (raised it, or borderline). */
+export interface ReportFinding {
+  key: string
+  name: string
+  probability: number
+  band: string
+  experimental: boolean
+}
+
+export interface ReportOverall {
+  band: string
+  /** "abnormal band, raised to likely when any condition is likely". */
+  rule: string
+  /** Band of the "abnormal" score on its own; null when the model has no such score. */
+  any_abnormality_band: string | null
+  /** Likely conditions that raised the overall band above the "abnormal" band (empty when none did). */
+  raised_by: ReportFinding[]
+  /**
+   * Borderline findings: conditions in their Possible band, non-experimental
+   * first, highest probability first. They do not raise the overall band.
+   */
+  borderline: ReportFinding[]
+  /** The models are not for children's eyes. */
+  children: string
 }
 
 export interface ReportImage {
@@ -48,8 +76,14 @@ export interface ReportImage {
     min_confidence: number
     confident: boolean
   } | null
-  /** Overall band: the highest of the "abnormal" band and the bands of the flagged conditions. */
+  /**
+   * Overall band: the band of the "abnormal" (any abnormality) score, raised
+   * to likely when any condition is likely (without an "abnormal" task: the
+   * highest condition band). See `overall_result`.
+   */
   overall_band: string
+  /** The overall result: its band, the rule, what raised it, the borderline findings and the children limit. */
+  overall_result: ReportOverall
   /** The "any abnormality" summary score; it can be experimental like any condition. */
   overall: {
     key: string
@@ -78,6 +112,8 @@ export interface Report {
   generated_at: string
   disclaimer: string
   emergency: string
+  /** The models are not for children's eyes. */
+  children: string
   models: { manifest_version: string; demo_models: boolean }
   note: string
   images: ReportImage[]
@@ -87,6 +123,10 @@ type Size = { width: number; height: number }
 
 const DR_SEVERITY_NOTE =
   'Supporting detail of the diabetic retinopathy estimate. The grade was learned only from photos graded for diabetic retinopathy, so it is unreliable for other eye diseases, and the result shows it only when diabetic retinopathy is flagged.'
+
+function finding(t: TaskResult): ReportFinding {
+  return { key: t.key, name: t.name, probability: round4(t.p), band: t.band, experimental: t.experimental }
+}
 
 /** The manifest's reason for an experimental task, in the site's words; null when not experimental or not given. */
 function reasonOf(spec: TaskSpec | undefined, experimental: boolean): string | null {
@@ -142,6 +182,14 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
           }
         : null,
       overall_band: summary.overallBand,
+      overall_result: {
+        band: summary.overallBand,
+        rule: OVERALL_RULE,
+        any_abnormality_band: summary.abnormal?.band ?? null,
+        raised_by: summary.raisedByCondition ? summary.likely.map(finding) : [],
+        borderline: summary.borderline.map(finding),
+        children: CHILDREN_LINE,
+      },
       overall: summary.abnormal
         ? {
             key: summary.abnormal.key,
@@ -189,6 +237,7 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
     generated_at: now.toISOString(),
     disclaimer: DISCLAIMER_TEXT,
     emergency: EMERGENCY_LINE,
+    children: CHILDREN_LINE,
     models: { manifest_version: manifest?.version ?? 'unknown', demo_models: stub },
     note: stub
       ? 'Demo models: predictions are random placeholders and must not be used for any decision.'

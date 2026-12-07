@@ -8,6 +8,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { EmergencyNotice, MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import { conditionEntries, MODEL_KINDS, MODALITY_GROUP_LABEL, type ConditionEntry } from '../components/content/conditionList.ts'
+import { ExternalLink } from '../components/content/ExternalLink.tsx'
 import { modelsHref, severitySentence } from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
@@ -24,8 +25,9 @@ import {
   IconInfo,
   IconPhone,
 } from '../components/ui/icons.tsx'
-import { URGENCY_LABEL, type UrgencyLevel } from '../content/conditions.ts'
+import { CONDITIONS_CONTENT_UPDATED, URGENCY_LABEL, type ConditionSource, type UrgencyLevel } from '../content/conditions.ts'
 import { useManifest } from '../lib/manifest.ts'
+import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
 const URGENCY_TONE: Record<UrgencyLevel, CalloutTone> = {
@@ -45,11 +47,7 @@ const URGENCY_ICON: Record<UrgencyLevel, ReactNode> = {
 }
 
 export default function Conditions() {
-  usePageMeta({
-    title: 'Eye conditions guide',
-    description:
-      'Plain-language guide to the eye conditions OpthaAI screens for: diabetic retinopathy, glaucoma, AMD, cataract, macular edema and more. Symptoms, risk factors, treatment and urgency.',
-  })
+  usePageMeta(ROUTE_META['/conditions'])
   const { manifest } = useManifest()
   const { hash } = useLocation()
   const groups = MODEL_KINDS.map((kind) => ({ kind, entries: conditionEntries(manifest, kind) }))
@@ -76,6 +74,14 @@ export default function Conditions() {
         title="Eye conditions guide"
         lead="A plain-language guide to every condition OpthaAI looks for: what it is, common symptoms, who is at risk, how it is diagnosed and treated, and how soon to see a professional."
       >
+        <div className="mb-6 max-w-3xl space-y-1 text-sm leading-6 text-navy-600" data-testid="conditions-updated">
+          <p className="font-semibold text-navy-800">Content last updated: {CONDITIONS_CONTENT_UPDATED}</p>
+          <p>
+            Each condition ends with sources for further reading: public patient information from organizations such
+            as the US National Eye Institute, the American Academy of Ophthalmology, the NHS and RNIB. These
+            organizations are not connected with OpthaAI and have not reviewed this guide.
+          </p>
+        </div>
         <nav aria-label="Conditions in this guide" className="grid gap-6 md:grid-cols-2">
           {groups.map(({ kind, entries }) => (
             <div key={kind}>
@@ -171,6 +177,25 @@ function Bullets({ items }: { items: string[] }) {
   )
 }
 
+/** Public patient information for further reading (links checked when added). */
+function Sources({ sources, name }: { sources: ConditionSource[]; name: string }) {
+  return (
+    <div className="lg:col-span-2" data-testid="condition-sources">
+      <h4 className="text-sm font-semibold tracking-wide text-navy-950 uppercase">
+        Sources<span className="sr-only"> for {name}</span>
+      </h4>
+      <ul className="mt-2 space-y-1.5 text-sm leading-6 text-navy-700">
+        {sources.map((s) => (
+          <li key={s.url}>
+            {s.publisher}: <ExternalLink href={s.url}>{s.title}</ExternalLink>
+            {s.note ? <span> ({s.note})</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ConditionSection({ entry }: { entry: ConditionEntry }) {
   const c = entry.content
   const titleId = `${entry.anchor}-title`
@@ -263,6 +288,7 @@ function ConditionSection({ entry }: { entry: ConditionEntry }) {
           >
             <p>{c.urgency.text}</p>
           </Callout>
+          {c.sources?.length ? <Sources sources={c.sources} name={entry.name} /> : null}
         </div>
       ) : (
         <div className="p-5 sm:p-7">

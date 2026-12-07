@@ -15,9 +15,12 @@ browser does:
 * per task p = sigmoid(a * z + b) and the band: Low below thresholds.screen,
   Possible from screen up to below thresholds.high, Likely from high up;
 * the summary: the band of the "abnormal" task and the overall band shown at
-  the top of the result (web/src/lib/results.ts: never lower than the band of
-  a flagged non-experimental condition; experimental conditions count only
-  when no other condition is flagged).
+  the top of the result (web/src/lib/results.ts, the same rule as
+  evaluate.py overall_band()): the band of "abnormal", raised to Likely when
+  any single condition (experimental or not) is Likely. A condition in the
+  Possible band does not raise it; it is listed as a borderline finding
+  ("borderline": keys, non-experimental first, highest probability first).
+  Without an "abnormal" task the overall band is the highest condition band.
 
 Writes WEB_DIR/tests/fixtures/sample-expectations.json with the manifest
 version and model file names. The e2e test (web/tests/e2e.mjs) loads each
@@ -67,19 +70,22 @@ def band(p: float, thr: dict) -> str:
 
 
 def summary(tasks: list[dict], results: dict) -> dict:
-    """Overall band as on the result screen (web/src/lib/results.ts)."""
+    """Overall band as on the result screen (web/src/lib/results.ts, evaluate.py overall_band())."""
     abnormal = results.get("abnormal")
-    base = abnormal["band"] if abnormal else "low"
     diseases = [t for t in tasks if t["key"] != "abnormal"]
-    main = [t for t in diseases if results[t["key"]]["band"] != "low" and not t.get("experimental")]
-    exp = [t for t in diseases if results[t["key"]]["band"] != "low" and t.get("experimental")]
-    overall = base
-    for t in main or exp:
-        b = results[t["key"]]["band"]
-        if BANDS.index(b) > BANDS.index(overall):
-            overall = b
-    return {"abnormal_band": base if abnormal else None, "band": overall,
-            "raised_by_condition": bool(abnormal) and overall != base}
+    likely = [t for t in diseases if results[t["key"]]["band"] == "likely"]
+    borderline = sorted((t for t in diseases if results[t["key"]]["band"] == "possible"),
+                        key=lambda t: (bool(t.get("experimental")), -results[t["key"]]["p"]))
+    if abnormal:
+        base = abnormal["band"]
+        overall = "likely" if likely else base
+    else:
+        base = None
+        overall = max((results[t["key"]]["band"] for t in diseases), key=BANDS.index, default="low")
+    raised = bool(abnormal) and overall != base
+    return {"abnormal_band": base, "band": overall, "raised_by_condition": raised,
+            "raised_by": [t["key"] for t in likely] if raised else [],
+            "borderline": [t["key"] for t in borderline]}
 
 
 def safe_join(base: str, rel: str) -> str:
@@ -181,7 +187,9 @@ def main():
                                  "most_likely": spec["grade"]["labels"][int(np.argmax(gp))]}
         out["samples"][s["file"]] = entry
         flagged = ", ".join(f"{k} {v['p']:.3f} {v['band']}" for k, v in tasks.items() if v["band"] != "low") or "none"
-        print(f"{s['file']}: gate {label} {conf:.3f} -> {kind}; summary {entry['summary']['band']}; flagged: {flagged}")
+        border = ", ".join(entry["summary"]["borderline"]) or "none"
+        print(f"{s['file']}: gate {label} {conf:.3f} -> {kind}; summary {entry['summary']['band']}; "
+              f"flagged: {flagged}; borderline: {border}")
 
     dst_dir = os.path.join(web, "tests", "fixtures")
     os.makedirs(dst_dir, exist_ok=True)

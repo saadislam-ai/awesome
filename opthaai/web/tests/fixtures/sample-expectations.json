@@ -110,7 +110,9 @@
    "summary": {
     "abnormal_band": "low",
     "band": "low",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": []
    },
    "dr_grade": {
     "labels": [
@@ -229,7 +231,11 @@
    "summary": {
     "abnormal_band": "likely",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": [
+     "glaucoma"
+    ]
    },
    "dr_grade": {
     "labels": [
@@ -348,7 +354,11 @@
    "summary": {
     "abnormal_band": "likely",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": [
+     "rvo"
+    ]
    },
    "dr_grade": {
     "labels": [
@@ -467,7 +477,9 @@
    "summary": {
     "abnormal_band": "likely",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": []
    },
    "dr_grade": {
     "labels": [
@@ -586,7 +598,11 @@
    "summary": {
     "abnormal_band": "possible",
     "band": "likely",
-    "raised_by_condition": true
+    "raised_by_condition": true,
+    "raised_by": [
+     "glaucoma"
+    ],
+    "borderline": []
    },
    "dr_grade": {
     "labels": [
@@ -669,7 +685,9 @@
    "summary": {
     "abnormal_band": "likely",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": []
    }
   },
   "samples/oct_kermany_test250_DME.jpg": {
@@ -735,7 +753,9 @@
    "summary": {
     "abnormal_band": "likely",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": []
    }
   },
   "samples/oct_kermany_test500_DRUSEN.jpg": {
@@ -801,7 +821,9 @@
    "summary": {
     "abnormal_band": "likely",
     "band": "likely",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": []
    }
   },
   "samples/oct_kermany_test750_NORMAL.jpg": {
@@ -867,7 +889,9 @@
    "summary": {
     "abnormal_band": "low",
     "band": "low",
-    "raised_by_condition": false
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": []
    }
   }
  }

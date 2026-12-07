@@ -31,7 +31,7 @@ import { argmax, band, calibratedProbability, softmax } from './math.ts'
 import { modelFileUrl } from './model-files.ts'
 import { canvasToRGBA, preprocess, type RGBAImage } from './preprocess.ts'
 import { assessQuality } from './quality.ts'
-import { ORT_WASM_BYTES, ORT_WASM_FILE } from './runtime.ts'
+import { DOWNLOAD_CONNECTION_FAILED, ORT_WASM_BYTES, ORT_WASM_FILE } from './runtime.ts'
 
 // The DOM lib types `self` as Window; postMessage(message, { transfer }) is
 // valid for both, so no WebWorker lib is needed.
@@ -121,16 +121,36 @@ function ensureRuntime(): Promise<void> {
   return p
 }
 
+/**
+ * Error for a download that failed on the way (offline, dropped connection):
+ * the page recognises DOWNLOAD_CONNECTION_FAILED and explains it (only the
+ * message crosses the worker boundary, not the error type).
+ */
+function connectionError(what: string, e: unknown): Error {
+  const detail = e instanceof Error ? e.message || e.name : String(e)
+  return new Error(`${DOWNLOAD_CONNECTION_FAILED} ${what} (${detail})`)
+}
+
 /** Fetches a file, streaming it to report download progress as `model`. */
 async function fetchWithProgress(url: string, kind: DownloadKind, expectedBytes: number, what: string): Promise<Uint8Array> {
-  const res = await fetch(url)
+  let res: Response
+  try {
+    res = await fetch(url)
+  } catch (e) {
+    throw connectionError(what, e)
+  }
   if (!res.ok) throw new Error(`Could not download ${what} (HTTP ${res.status})`)
   const headerLen = Number(res.headers.get('content-length')) || 0
   // Prefer the known size: content-length is the compressed size when the
   // server compresses, while the stream yields decompressed bytes.
   const total = expectedBytes > 0 ? expectedBytes : headerLen
   if (!res.body) {
-    const buf = new Uint8Array(await res.arrayBuffer())
+    let buf: Uint8Array
+    try {
+      buf = new Uint8Array(await res.arrayBuffer())
+    } catch (e) {
+      throw connectionError(what, e)
+    }
     progress({ model: kind, stage: 'download', loaded: buf.length, total: buf.length, fraction: 1 })
     return buf
   }
@@ -140,7 +160,13 @@ async function fetchWithProgress(url: string, kind: DownloadKind, expectedBytes:
   let lastPost = 0
   progress({ model: kind, stage: 'download', loaded: 0, total, fraction: 0 })
   for (;;) {
-    const { done, value } = await reader.read()
+    let chunk: ReadableStreamReadResult<Uint8Array>
+    try {
+      chunk = await reader.read()
+    } catch (e) {
+      throw connectionError(what, e)
+    }
+    const { done, value } = chunk
     if (done) break
     chunks.push(value)
     loaded += value.length

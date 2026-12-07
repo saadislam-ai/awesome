@@ -1,9 +1,12 @@
 /**
  * Per-condition results, sorted by band then probability (the order of
  * summarizeResult, so a flagged condition never sits below a Low one even
- * though thresholds differ per condition): name, probability, bar with
- * threshold markers, risk band (color + icon + text), "experimental" tag
- * with its reason in the row (also in print), a short metrics line (test
+ * though thresholds differ per condition). Each row keeps its own band: a
+ * Possible row is a borderline finding, which does not raise the overall
+ * result (lib/results.ts), but the row still says Possible. Per row: name,
+ * probability, bar with threshold markers, risk band (color + icon + text),
+ * "experimental" tag with its reason in the row (also in print), a short
+ * metrics line (test
  * AUC, and sensitivity with how many test images with the condition it was
  * measured on; "pending" when null) linking to the condition's accuracy
  * details on the Models page (/models#<kind>-<key>), an expandable
@@ -15,8 +18,11 @@
  * the grade head learned only from DR-graded photos, so next to a Low DR
  * estimate (or on another disease) its "most likely grade" would mislead.
  * A flagged condition repeats the guide's image limit in the row (for
- * example that a photo can only raise suspicion of glaucoma); a Low row of a
- * task with DR severity results (dr) says how often mild DR was missed.
+ * example that glaucoma cannot be diagnosed from a photo alone), fitted to
+ * the row's band (`imageLimitFor`: a Possible or Likely row leaves out
+ * sentences about a Low result); a condition without an image limit shows
+ * nothing extra. A Low row of a task with DR severity results (dr) says how
+ * often mild DR was missed.
  * By Dr. Saad Islam
  */
 import { useId, useState } from 'react'
@@ -41,7 +47,7 @@ import {
 import { formatCI, formatMetric, type ModelKind, type ModelSpec, type TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
-import { PROBABILITY_NOTE } from './advice.ts'
+import { imageLimitFor, PROBABILITY_NOTE } from './advice.ts'
 import { GradeDistribution } from './GradeDistribution.tsx'
 import { IconLayers } from './icons.tsx'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
@@ -133,8 +139,9 @@ function ConditionRow({ kind, task, spec, severity, grade, qwk, shown, onShowHea
   const acrossAll = !!spec && task.experimental && reasonQuotesDatasetSensitivity(spec)
   const details = modelsHref(kind, task.key)
   const flagged = task.band !== 'low'
-  // What one image cannot show (e.g. glaucoma needs pressure, visual field and OCT tests), in the row when flagged.
-  const limit = flagged ? conditionContent(kind, task.key)?.imageLimit : undefined
+  // What one image cannot show (e.g. glaucoma needs pressure, visual field and OCT tests), in the row when
+  // flagged, without sentences about a Low result (they do not fit a Possible or Likely row).
+  const limit = flagged ? imageLimitFor(conditionContent(kind, task.key)?.imageLimit, task.band) : null
   return (
     <li className="print-avoid-break p-3 sm:p-4" data-testid="condition-row" data-key={task.key} data-band={task.band}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">

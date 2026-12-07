@@ -1,6 +1,9 @@
 /**
- * 404 page. Marks itself noindex while mounted (the SPA answers every path
- * with index.html, so search engines must be told this is not a real page).
+ * 404 page. The host serves dist/404.html (written after the build by
+ * scripts/prerender-routes.mjs, already marked noindex) with HTTP status 404
+ * for unknown addresses, and the app renders this page there. It also marks
+ * itself noindex while mounted, for addresses the app reaches by navigation
+ * and for local servers that answer every path with index.html.
  * By Dr. Saad Islam
  */
 import { useEffect } from 'react'
@@ -8,6 +11,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Container, Section } from '../components/layout/Container.tsx'
 import { ButtonLink } from '../components/ui/Button.tsx'
 import { IconArrowRight, IconEye } from '../components/ui/icons.tsx'
+import { NOT_FOUND_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
 const LINKS = [
@@ -18,7 +22,7 @@ const LINKS = [
 ]
 
 export default function NotFound() {
-  usePageMeta({ title: 'Page not found', description: 'This page does not exist on OpthaAI.' })
+  usePageMeta(NOT_FOUND_META)
   const { pathname } = useLocation()
 
   useEffect(() => {

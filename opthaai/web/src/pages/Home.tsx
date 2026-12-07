@@ -508,6 +508,7 @@ function Faq({ manifest }: { manifest: Manifest | null }) {
   const items = faqItems({
     totalDownload: manifest ? formatBytes(totalDownloadBytes(manifest)) : null,
     stub: manifest?.stub ?? false,
+    manifest,
   })
   return (
     <Section aria-labelledby="faq-title">

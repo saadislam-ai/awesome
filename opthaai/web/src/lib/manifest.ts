@@ -5,7 +5,8 @@
  * input sizes, task lists, calibration, thresholds, validation metrics,
  * datasets and sample images. The UI must never hard code any of these.
  * Schema: see opthaai/MODEL_INTERFACE.md, section 4. Metrics may be null
- * (stub models): show them as "pending" (see `formatMetric`).
+ * (stub models): show them as "pending" (see `formatMetric`). The overall
+ * result's test outcomes (`models.<m>.overall`) may be absent the same way.
  *
  * By Dr. Saad Islam
  */
@@ -263,6 +264,42 @@ export interface ModelOutputs {
   grade?: string
 }
 
+/**
+ * How often test images of one group got each overall result
+ * (`overall.no_condition` / `overall.condition`): `n` images, of which `low`,
+ * `possible` and `likely` got that overall band, and `low_with_borderline`
+ * the Low results that listed at least one borderline (Possible) condition.
+ */
+export interface OverallGroupCounts {
+  n?: number | null
+  low?: number | null
+  possible?: number | null
+  likely?: number | null
+  low_with_borderline?: number | null
+  [extra: string]: unknown
+}
+
+/**
+ * Test outcomes of the overall result shown at the top of a result
+ * (training/evaluate.py, `overall_outcomes()`; MODEL_INTERFACE.md, "Overall
+ * result"). The overall band is the band of the `abnormal` task, raised to
+ * Likely when any single condition is Likely; a condition in the Possible
+ * band does not raise it (it is a borderline finding). "Without a condition"
+ * and "with a condition" follow the `abnormal` label of the test image.
+ * Pooled over `test_sets` (datasets with images both with and without a
+ * condition) and per dataset in `per_source`. Absent in older and stub
+ * manifests: show "pending" and never invent numbers.
+ */
+export interface OverallOutcomesSpec {
+  /** The rule in words, e.g. "abnormal band, raised to likely when any condition is likely". */
+  rule?: string | null
+  test_sets?: string[] | null
+  no_condition?: OverallGroupCounts | null
+  condition?: OverallGroupCounts | null
+  per_source?: Record<string, { no_condition?: OverallGroupCounts | null; condition?: OverallGroupCounts | null }> | null
+  [extra: string]: unknown
+}
+
 export interface ModelSpec {
   file: string
   bytes: number
@@ -275,6 +312,8 @@ export interface ModelSpec {
   /** Fundus only: DR severity grade head. */
   grade?: GradeSpec
   datasets: DatasetSpec[]
+  /** How often the overall result was Low, Possible or Likely on test images (absent in older and stub manifests). */
+  overall?: OverallOutcomesSpec | null
   [extra: string]: unknown
 }
 

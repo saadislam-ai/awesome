@@ -1,17 +1,68 @@
 /**
  * Frequently asked questions (Home page accordion).
  * Answers take a few manifest-derived values so nothing about the models is
- * hard coded.
+ * hard coded: the download size, whether the models are demo models, and
+ * how often the overall result was Low, Possible or Likely on test images
+ * (`models.<m>.overall`; without it the answers say the numbers are pending).
  * By Dr. Saad Islam
  */
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { countOf, eyesPhrase, frequencyWords, overallOutcomes, type OverallOutcomes } from '../components/content/modelCard.ts'
+import type { Manifest } from '../lib/manifest.ts'
 
 export interface FaqContext {
   /** Total download size of all models, e.g. "38.2 MB", or null while loading. */
   totalDownload: string | null
   /** True while the installed models are random-weight demo models. */
   stub: boolean
+  /** The loaded manifest, for the overall result's test outcomes; null or absent while loading. */
+  manifest?: Pick<Manifest, 'models'> | null
+}
+
+const MODEL_IMAGES = { fundus: 'fundus photos', oct: 'OCT scans' } as const
+
+/** Overall outcomes of both models, or null for each that has none. */
+function outcomesOf(manifest: Pick<Manifest, 'models'> | null | undefined): { fundus: OverallOutcomes | null; oct: OverallOutcomes | null } {
+  return { fundus: overallOutcomes(manifest?.models?.fundus), oct: overallOutcomes(manifest?.models?.oct) }
+}
+
+/**
+ * "For fundus photos, about 5 in 10 test images of eyes without any condition
+ * (1,306 of 2,724) got a Low result with at least one borderline finding."
+ */
+function borderlineShares(o: ReturnType<typeof outcomesOf>): string[] {
+  return (['fundus', 'oct'] as const).flatMap((kind) => {
+    const nc = o[kind]?.noCondition
+    if (!nc || nc.lowWithBorderline === null) return []
+    const phrase = eyesPhrase(nc.lowWithBorderline, nc.n, 'test images of eyes without any condition')
+    return phrase ? [`For ${MODEL_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding.`] : []
+  })
+}
+
+/**
+ * "For fundus photos of eyes without any condition, the overall result was
+ * Low for about 8 in 10 (2,171 of 2,724), Possible for about 1 in 10 (309)
+ * and Likely for about 9 in 100 (244)."
+ */
+function healthyShares(o: ReturnType<typeof outcomesOf>): string[] {
+  return (['fundus', 'oct'] as const).flatMap((kind) => {
+    const nc = o[kind]?.noCondition
+    if (!nc) return []
+    const w = (k: number) => frequencyWords(k, nc.n)
+    return [
+      `For ${MODEL_IMAGES[kind]} of eyes without any condition, the overall result was Low for ${w(nc.low)} (${countOf(nc.low, nc.n)}), Possible for ${w(nc.possible)} (${countOf(nc.possible, nc.n)}) and Likely for ${w(nc.likely)} (${countOf(nc.likely, nc.n)}).`,
+    ]
+  })
+}
+
+/** "For fundus photos of eyes with a condition, the overall result was Low for about 1 in 10 (655 of 4,984)." */
+function missedShares(o: ReturnType<typeof outcomesOf>): string[] {
+  return (['fundus', 'oct'] as const).flatMap((kind) => {
+    const c = o[kind]?.condition
+    const words = c ? frequencyWords(c.low, c.n) : null
+    return c && words ? [`For ${MODEL_IMAGES[kind]} of eyes with a condition, the overall result was still Low for ${words} (${countOf(c.low, c.n)}).`] : []
+  })
 }
 
 export interface FaqItem {
@@ -20,7 +71,11 @@ export interface FaqItem {
   answer: ReactNode
 }
 
-export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
+export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): FaqItem[] {
+  const outcomes = outcomesOf(manifest)
+  const borderline = borderlineShares(outcomes)
+  const healthy = healthyShares(outcomes)
+  const missed = missedShares(outcomes)
   return [
     {
       id: 'faq-diagnosis',
@@ -176,6 +231,51 @@ export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
             fewer cases; the Models page says which. An estimate of 50 percent or more is never Low, and 90 percent or
             more is always Likely. Go by the band and the advice rather than the exact number.{' '}
             <Link to="/how-it-works#probabilities">Read how it works</Link>.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-borderline',
+      question: 'My result says Low but lists a borderline finding. What does that mean?',
+      answer: (
+        <>
+          <p>
+            The overall result at the top is the band of the any-abnormality score, raised to Likely when any single
+            condition is Likely. A condition that reached its own Possible cut-off, but not its Likely cut-off, is a
+            borderline finding: it is named on the result and its row says Possible, but it does not change the
+            overall result. Each condition&apos;s Possible cut-off is set low enough to catch most cases, so with many
+            conditions checked, eyes without any condition often cross at least one of them.
+          </p>
+          <p className="mt-3">
+            {borderline.length > 0
+              ? `Borderline findings are common in eyes without any condition, as the test images showed. ${borderline.join(' ')}`
+              : 'How often this happened on test images is shown once the trained models are installed.'}{' '}
+            So a borderline finding on a Low result is worth mentioning at your next routine eye exam rather than a
+            reason to worry. A Low result does not rule out eye disease, and the warning signs listed with your next
+            steps still apply: a sudden loss of vision, flashes, new floaters, a curtain or shadow over your vision, or
+            a sudden dark or distorted spot in your central vision need emergency care immediately.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-healthy-flagged',
+      question: 'How often does the site flag healthy eyes?',
+      answer: (
+        <>
+          <p>
+            {healthy.length > 0
+              ? `These numbers come from test images that the models never saw during training. ${healthy.join(' ')}`
+              : 'These numbers are shown once the trained models are installed.'}{' '}
+            So a Possible or Likely result can be a false alarm, and an eye examination is the way to find out.
+          </p>
+          <p className="mt-3">
+            It also misses disease.{missed.length > 0 ? ` ${missed.join(' ')}` : ''} Individual conditions are flagged
+            more often than the overall result, because each has its own Possible cut-off; a condition in its Possible
+            band on a Low result is listed as a borderline finding. Real-world results are usually worse than on
+            research images. The <Link to="/models">Models page</Link> gives every number, for each model and each test
+            dataset.
           </p>
         </>
       ),

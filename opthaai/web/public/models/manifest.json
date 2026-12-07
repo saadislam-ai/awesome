@@ -2322,6 +2322,129 @@
      }
     }
    },
+   "overall": {
+    "rule": "abnormal band, raised to likely when any condition is likely",
+    "test_sets": [
+     "APTOS 2019",
+     "IDRiD",
+     "Messidor-2",
+     "ODIR-5K",
+     "Fundus multi-source (INFINITY)",
+     "RFMiD"
+    ],
+    "no_condition": {
+     "n": 2724,
+     "low": 2171,
+     "possible": 309,
+     "likely": 244,
+     "low_with_borderline": 1306
+    },
+    "condition": {
+     "n": 4984,
+     "low": 655,
+     "possible": 473,
+     "likely": 3856,
+     "low_with_borderline": 457
+    },
+    "per_source": {
+     "APTOS 2019": {
+      "no_condition": {
+       "n": 380,
+       "low": 366,
+       "possible": 7,
+       "likely": 7,
+       "low_with_borderline": 345
+      },
+      "condition": {
+       "n": 376,
+       "low": 5,
+       "possible": 6,
+       "likely": 365,
+       "low_with_borderline": 5
+      }
+     },
+     "IDRiD": {
+      "no_condition": {
+       "n": 34,
+       "low": 27,
+       "possible": 2,
+       "likely": 5,
+       "low_with_borderline": 16
+      },
+      "condition": {
+       "n": 69,
+       "low": 6,
+       "possible": 6,
+       "likely": 57,
+       "low_with_borderline": 5
+      }
+     },
+     "Messidor-2": {
+      "no_condition": {
+       "n": 1017,
+       "low": 791,
+       "possible": 122,
+       "likely": 104,
+       "low_with_borderline": 415
+      },
+      "condition": {
+       "n": 727,
+       "low": 178,
+       "possible": 80,
+       "likely": 469,
+       "low_with_borderline": 101
+      }
+     },
+     "ODIR-5K": {
+      "no_condition": {
+       "n": 623,
+       "low": 443,
+       "possible": 94,
+       "likely": 86,
+       "low_with_borderline": 214
+      },
+      "condition": {
+       "n": 732,
+       "low": 142,
+       "possible": 108,
+       "likely": 482,
+       "low_with_borderline": 82
+      }
+     },
+     "Fundus multi-source (INFINITY)": {
+      "no_condition": {
+       "n": 536,
+       "low": 422,
+       "possible": 76,
+       "likely": 38,
+       "low_with_borderline": 251
+      },
+      "condition": {
+       "n": 2574,
+       "low": 258,
+       "possible": 223,
+       "likely": 2093,
+       "low_with_borderline": 211
+      }
+     },
+     "RFMiD": {
+      "no_condition": {
+       "n": 134,
+       "low": 122,
+       "possible": 8,
+       "likely": 4,
+       "low_with_borderline": 65
+      },
+      "condition": {
+       "n": 506,
+       "low": 66,
+       "possible": 50,
+       "likely": 390,
+       "low_with_borderline": 53
+      }
+     }
+    }
+   },
    "datasets": [
     {
      "name": "ODIR-5K (Ocular Disease Intelligent Recognition)",
@@ -2384,7 +2507,7 @@
      }
     },
     {
-     "name": "Multi-class colour fundus collection (INFINITY project, gathered from public sources)",
+     "name": "Multi-class color fundus collection (INFINITY project, gathered from public sources)",
      "license": "Not stated by the publisher",
      "url": "https://huggingface.co/datasets/Peacein/color-fundus-eye",
      "images": {
@@ -2395,7 +2518,7 @@
     },
     {
      "name": "Messidor-2",
-     "license": "Messidor-2 research licence (ADCIS); used only for external testing",
+     "license": "Messidor-2 research license (ADCIS); used only for external testing",
      "url": "https://www.adcis.net/en/third-party/messidor2/",
      "images": {
       "train": 0,
@@ -3327,6 +3450,61 @@
      }
     }
    ],
+   "overall": {
+    "rule": "abnormal band, raised to likely when any condition is likely",
+    "test_sets": [
+     "Kermany 2018 OCT",
+     "OCTDL"
+    ],
+    "no_condition": {
+     "n": 297,
+     "low": 276,
+     "possible": 14,
+     "likely": 7,
+     "low_with_borderline": 58
+    },
+    "condition": {
+     "n": 1027,
+     "low": 3,
+     "possible": 4,
+     "likely": 1020,
+     "low_with_borderline": 2
+    },
+    "per_source": {
+     "Kermany 2018 OCT": {
+      "no_condition": {
+       "n": 250,
+       "low": 233,
+       "possible": 11,
+       "likely": 6,
+       "low_with_borderline": 54
+      },
+      "condition": {
+       "n": 750,
+       "low": 0,
+       "possible": 0,
+       "likely": 750,
+       "low_with_borderline": 0
+      }
+     },
+     "OCTDL": {
+      "no_condition": {
+       "n": 47,
+       "low": 43,
+       "possible": 3,
+       "likely": 1,
+       "low_with_borderline": 4
+      },
+      "condition": {
+       "n": 277,
+       "low": 3,
+       "possible": 4,
+       "likely": 270,
+       "low_with_borderline": 2
+      }
+     }
+    }
+   },
    "datasets": [
     {
      "name": "Kermany et al. 2018, labeled OCT images (v3)",

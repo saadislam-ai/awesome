@@ -1,18 +1,15 @@
 /**
  * Keeps the canonical URL and og:url in step with the current route, so each
- * page is indexed under its own address (index.html ships the home page
- * values for crawlers that do not run JavaScript). Renders nothing.
+ * page is indexed under its own address. Crawlers that do not run JavaScript
+ * get the same values from the per-route HTML files written after the build
+ * (scripts/prerender-routes.mjs). Renders nothing.
  * By Dr. Saad Islam
  */
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { SITE_URL } from '../../lib/usePageMeta.ts'
+import { canonicalUrl } from './routeMeta.ts'
 
-/** Absolute canonical URL of a path: no trailing slash except for the root. */
-export function canonicalUrl(pathname: string): string {
-  const clean = pathname.replace(/\/+$/, '')
-  return `${SITE_URL}${clean || '/'}`
-}
+export { canonicalUrl } from './routeMeta.ts'
 
 function upsert<T extends HTMLElement>(selector: string, create: () => T): T {
   const found = document.head.querySelector<T>(selector)

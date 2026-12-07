@@ -14,6 +14,7 @@ import { ButtonLink } from '../components/ui/Button.tsx'
 import { IconArrowRight, IconEye, IconHeartPulse, IconLock, IconStethoscope } from '../components/ui/icons.tsx'
 import { SOFTWARE_CREDITS } from '../content/site.ts'
 import { useManifest } from '../lib/manifest.ts'
+import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
 const PRINCIPLES = [
@@ -40,11 +41,7 @@ const PRINCIPLES = [
 ]
 
 export default function About() {
-  usePageMeta({
-    title: 'About',
-    description:
-      'About OpthaAI, a free in-browser AI screening aid for retinal fundus photos and OCT scans, created by Dr. Saad Islam. Mission, data sources and open source credits.',
-  })
+  usePageMeta(ROUTE_META['/about'])
   const { manifest } = useManifest()
   const credits = dataCredits(manifest)
   return (

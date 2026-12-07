@@ -9,6 +9,13 @@ deploy can never mix an old model with a new manifest. Model files in
 WEB_MODELS_DIR that the new manifest does not reference are removed. The
 sample list of the existing manifest is kept.
 
+Per model, "overall" is copied unchanged from <model>_metrics.json
+(evaluate.py, overall_outcomes()): how often the overall result shown at the
+top of a result (the band of "abnormal", raised to Likely when any single
+condition is Likely) was Low, Possible or Likely on test images without and
+with a condition, pooled and per test dataset. A model without it in its
+metrics file gets no "overall" field.
+
 By Dr. Saad Islam
 """
 from __future__ import annotations
@@ -64,9 +71,9 @@ DATASETS = {
         dict(key="airogs", name="Glaucoma collection: training images pooled from EyePACS-Glaucoma, ODIR, G1020, ORIGA, BEH, PAPILA, HRF, REFUGE, FIVES and others; validation and test images from EyePACS-AIROGS-light",
              license="CC BY 4.0 as published on the Hugging Face mirror Nj-1111/Glaucoma_Dataset (component datasets carry their own terms)",
              url="https://huggingface.co/datasets/Nj-1111/Glaucoma_Dataset"),
-        dict(key="peacein", name="Multi-class colour fundus collection (INFINITY project, gathered from public sources)", license="Not stated by the publisher",
+        dict(key="peacein", name="Multi-class color fundus collection (INFINITY project, gathered from public sources)", license="Not stated by the publisher",
              url="https://huggingface.co/datasets/Peacein/color-fundus-eye"),
-        dict(key="messidor2", name="Messidor-2", license="Messidor-2 research licence (ADCIS); used only for external testing",
+        dict(key="messidor2", name="Messidor-2", license="Messidor-2 research license (ADCIS); used only for external testing",
              url="https://www.adcis.net/en/third-party/messidor2/"),
     ],
     "oct": [
@@ -184,6 +191,11 @@ def main():
                  "cam_size": cam, "tasks": out_tasks}
         if mod == "fundus":
             entry["grade"] = {"labels": DR_GRADES, "metrics": met.get("grade", {"qwk": None, "test_sets": []})}
+        # How often the overall result (the band of "abnormal", raised to Likely when any
+        # condition is Likely) was Low, Possible or Likely on test images without and with a
+        # condition (evaluate.py, overall_outcomes()). Copied unchanged; absent stays absent.
+        if met.get("overall") is not None:
+            entry["overall"] = met["overall"]
         ds = []
         for d in DATASETS[mod]:
             sub = idx[idx.source == d["key"]]

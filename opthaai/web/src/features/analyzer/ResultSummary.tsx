@@ -1,38 +1,54 @@
 /**
- * Summary at the top of a result: the overall band (never lower than the band
- * of a flagged condition, see lib/results.ts) with its plain-language
- * message, the "abnormal" (any abnormality) score on its own clearly
- * labelled row, plus the most notable flagged condition (non-experimental
- * first), and a one-line reminder that the percentages are model estimates,
- * not the reader's chance of having a condition. An experimental summary
- * score (manifest `experimental`) carries the badge and its reason, so a Low
- * summary is never read as more reassuring than the data support.
+ * Summary at the top of a result: the overall band (lib/results.ts: the band
+ * of the "any abnormality" score, raised to Likely when any single condition
+ * is Likely; a condition in its Possible band is a borderline finding and
+ * does not raise it) with its plain-language message and, when the manifest
+ * has them, how often that result came up on test images of eyes without and
+ * with a condition. Then the borderline findings (on a Low result: that they
+ * are common in eyes without any condition, with the manifest's number), the
+ * "abnormal" (any abnormality) score on its own clearly labelled row (with
+ * the Likely condition that raised the overall band, if any), the most
+ * notable flagged condition (non-experimental first), a one-line reminder
+ * that the percentages are model estimates, not the reader's chance of
+ * having a condition, and that the models are not for children. An
+ * experimental summary score (manifest `experimental`) carries the badge and
+ * its reason, so a Low summary is never read as more reassuring than the
+ * data support.
  * By Dr. Saad Islam
  */
-import { experimentalReasonText } from '../../components/content/modelCard.ts'
+import { Link } from 'react-router-dom'
+import { experimentalReasonText, type OverallOutcomes } from '../../components/content/modelCard.ts'
 import { Badge } from '../../components/ui/Badge.tsx'
 import { IconFlask } from '../../components/ui/icons.tsx'
 import { BandIcon, BAND_STYLES, RiskBadge } from '../../components/ui/RiskBadge.tsx'
-import type { TaskSpec } from '../../lib/manifest.ts'
+import type { ModelKind, TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent, BAND_LABEL } from '../../lib/math.ts'
 import type { ResultSummary as Summary } from '../../lib/results.ts'
 import { cn } from '../../lib/cn.ts'
-import { OVERALL_MESSAGE } from './advice.ts'
+import { borderlineNote, overallFrequencyText, OVERALL_MESSAGE, raisedByText } from './advice.ts'
+import { CHILDREN_LINE } from './copy.ts'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
 
 export interface ResultSummaryProps {
   summary: Summary
   /** Manifest entry of the summary ("abnormal") task, for its experimental reason. */
   abnormalSpec?: TaskSpec
+  /** Model of the result (wording of the test images: photos or scans; Models page link). */
+  kind?: ModelKind
+  /** Test outcomes of the overall result from the manifest (`overallOutcomes`); none: no "how often" lines. */
+  overall?: OverallOutcomes | null
 }
 
-export function ResultSummary({ summary, abnormalSpec }: ResultSummaryProps) {
+export function ResultSummary({ summary, abnormalSpec, kind = 'fundus', overall = null }: ResultSummaryProps) {
   const band = summary.overallBand
   const s = BAND_STYLES[band]
   const msg = OVERALL_MESSAGE[band]
   const abnormal = summary.abnormal
   const headline = summary.headline
   const reason = abnormal?.experimental && abnormalSpec ? experimentalReasonText(abnormalSpec) : null
+  const howOften = overallFrequencyText(kind, band, overall)
+  const border = borderlineNote(kind, summary, overall)
+  const raised = raisedByText(summary)
   return (
     <section
       aria-label="Overall result"
@@ -53,6 +69,23 @@ export function ResultSummary({ summary, abnormalSpec }: ResultSummaryProps) {
       </div>
       <h4 className="mt-2 text-lg leading-snug font-semibold sm:text-xl">{msg.title}</h4>
       <p className="mt-2 text-[0.95rem] leading-7 text-navy-800">{msg.body}</p>
+      {howOften ? (
+        <p className="mt-2 text-sm leading-6 text-navy-800" data-testid="overall-how-often">
+          {howOften}{' '}
+          <Link to={`/models#${kind}-overall`} className="no-print font-semibold text-brand-700 underline underline-offset-2">
+            How this was measured
+          </Link>
+        </p>
+      ) : null}
+      {border ? (
+        <div className="mt-3 rounded-lg bg-white/70 p-3 ring-1 ring-navy-900/10" data-testid="borderline-findings">
+          <p className="text-sm text-navy-900">
+            <span className="font-semibold">{border.heading}:</span>{' '}
+            <span data-testid="borderline-names">{border.names}</span>
+          </p>
+          <p className="mt-1 text-sm leading-6 text-navy-800">{border.body}</p>
+        </div>
+      ) : null}
       {abnormal ? (
         <div className="mt-3 rounded-lg bg-white/70 p-3 ring-1 ring-navy-900/10" data-testid="abnormal-score">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-navy-800">
@@ -79,18 +112,19 @@ export function ResultSummary({ summary, abnormalSpec }: ResultSummaryProps) {
                 : 'Each condition below is also checked on its own.'}
             </p>
           ) : null}
-          {summary.raisedByCondition ? (
+          {raised ? (
             <p className="mt-1 text-sm leading-6 text-navy-800" data-testid="summary-disagreement">
-              This score is {BAND_LABEL[abnormal.band].toLowerCase()}, but at least one condition reached its own
-              Possible or Likely cut-off, so the overall result follows that condition.
+              {raised}
             </p>
           ) : null}
         </div>
       ) : null}
       {headline ? (
-        <p className="mt-3 text-sm text-navy-800">
+        <p className="mt-3 text-sm text-navy-800" data-testid="headline-finding">
           <span className="font-semibold">Most notable finding:</span> {headline.name}, {formatPercent(headline.p, headline.thresholds)} (
-          {BAND_LABEL[headline.band]}){headline.experimental ? ', experimental' : ''}.
+          {BAND_LABEL[headline.band]}
+          {headline.band === 'possible' ? ', borderline' : ''}
+          {headline.experimental ? ', experimental' : ''}).
         </p>
       ) : (
         <p className="mt-3 text-sm text-navy-800">No individual condition reached its Possible cut-off.</p>
@@ -99,6 +133,9 @@ export function ResultSummary({ summary, abnormalSpec }: ResultSummaryProps) {
         The percentages are the AI&apos;s estimates, calibrated on research images with their own mix of healthy and
         diseased eyes. They are not your chance of having a condition. On each bar, P marks where Possible starts and L
         where Likely starts.
+      </p>
+      <p className="mt-1 text-xs leading-5 font-medium text-navy-800" data-testid="children-note">
+        {CHILDREN_LINE}
       </p>
     </section>
   )

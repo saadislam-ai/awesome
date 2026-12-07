@@ -48,7 +48,28 @@ export interface ConditionContent {
    * (`experimental`, `experimental_reason`) and is rendered separately.
    */
   imageLimit?: string
+  /**
+   * Public patient information from authoritative organizations, for further
+   * reading. Every URL was opened and checked when it was added (see
+   * CONDITIONS_CONTENT_UPDATED); these are reading suggestions, not a claim
+   * that anyone reviewed this guide.
+   */
+  sources?: ConditionSource[]
 }
+
+/** A page of public patient information about a condition. */
+export interface ConditionSource {
+  /** Organization that publishes the page, e.g. "National Eye Institute (US)". */
+  publisher: string
+  /** Page title (shortened where needed). */
+  title: string
+  url: string
+  /** Why the page is relevant, when the title does not say it (e.g. a cause of the condition). */
+  note?: string
+}
+
+/** Month and year the guide texts and sources were last updated (shown on /conditions). */
+export const CONDITIONS_CONTENT_UPDATED = 'December 2026'
 
 /** Short label of each urgency level. */
 export const URGENCY_LABEL: Record<UrgencyLevel, string> = {
@@ -102,6 +123,11 @@ const fundus: ConditionContent[] = [
       'Microaneurysms (tiny red dots), dot and blot hemorrhages, hard exudates (bright yellow deposits), cotton wool spots (pale fluffy patches), beaded veins and abnormal new vessels. The fundus model also estimates the severity grade on the five-step international scale: no DR, mild, moderate or severe non-proliferative, and proliferative.',
     imageLimit:
       'A single photo of the central retina can miss changes in the periphery, and it cannot measure retinal swelling the way an OCT scan can. The AI also often misses mild (early) diabetic retinopathy, which shows only a few tiny changes, so a Low result does not rule it out: keep up your regular diabetic eye screening.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Diabetic retinopathy', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/diabetic-retinopathy' },
+      { publisher: 'NHS (UK)', title: 'Diabetic retinopathy', url: 'https://www.nhs.uk/conditions/diabetic-retinopathy/' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is diabetic retinopathy?', url: 'https://www.aao.org/eye-health/diseases/what-is-diabetic-retinopathy' },
+    ],
   },
   {
     key: 'glaucoma',
@@ -140,6 +166,11 @@ const fundus: ConditionContent[] = [
       'The appearance of the optic disc: a large or deep cup compared with the size of the disc, thinning or notching of the rim of nerve tissue, small hemorrhages at the disc edge and nerve fiber layer defects.',
     imageLimit:
       'Glaucoma cannot be diagnosed from a photo alone. Large but healthy optic discs can look suspicious, and early glaucoma can look normal.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Glaucoma', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/glaucoma' },
+      { publisher: 'NHS (UK)', title: 'Glaucoma', url: 'https://www.nhs.uk/conditions/glaucoma/' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is glaucoma?', url: 'https://www.aao.org/eye-health/diseases/what-is-glaucoma' },
+    ],
   },
   {
     key: 'amd',
@@ -176,6 +207,13 @@ const fundus: ConditionContent[] = [
     },
     aiLooksFor:
       'Drusen (small yellow deposits) around the macula, pigment clumping or loss, sharply bordered pale areas of atrophy, and hemorrhage or scarring at the center of the retina.',
+    imageLimit:
+      'A color photo cannot show for certain whether AMD is dry or wet: fluid leaking under the macula is seen on an OCT scan, not on a photo. Small drusen and other early changes are easy to miss, so a Low result does not rule out AMD, including early wet AMD. Whatever the result, new distortion or a new dark spot in your central vision needs same-day eye care.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Age-related macular degeneration', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/age-related-macular-degeneration' },
+      { publisher: 'NHS (UK)', title: 'Age-related macular degeneration (AMD)', url: 'https://www.nhs.uk/conditions/age-related-macular-degeneration-amd/' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is macular degeneration?', url: 'https://www.aao.org/eye-health/diseases/amd-macular-degeneration' },
+    ],
   },
   {
     key: 'cataract',
@@ -213,6 +251,11 @@ const fundus: ConditionContent[] = [
       'Overall haziness of the photo, low contrast and blurred detail of the retinal blood vessels and optic disc.',
     imageLimit:
       'A blurry or out-of-focus photo can look like a cataract, so this result depends strongly on image quality. A cataract also makes the rest of the retina harder to assess.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Cataracts', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/cataracts' },
+      { publisher: 'NHS (UK)', title: 'Cataracts in adults', url: 'https://www.nhs.uk/conditions/cataracts/' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What are cataracts?', url: 'https://www.aao.org/eye-health/diseases/what-are-cataracts' },
+    ],
   },
   {
     key: 'myopia',
@@ -248,6 +291,13 @@ const fundus: ConditionContent[] = [
     },
     aiLooksFor:
       'A "tigroid" or tessellated retina where the underlying blood vessels show through, a pale crescent of thinning next to the optic disc, a tilted disc, and patches of wasting (atrophy) around the disc and macula.',
+    imageLimit:
+      'A photo cannot measure how short-sighted an eye is or how long the eyeball has grown, and early stretching changes can look like a normal variation. A Low result does not rule out pathologic myopia or its complications, such as abnormal blood vessels under the macula (best seen on an OCT scan) or thinning and tears in the far edge of the retina, outside the photo. If you are very short-sighted, keep up regular dilated retinal examinations.',
+    sources: [
+      { publisher: 'American Academy of Ophthalmology', title: 'Pathologic myopia', url: 'https://www.aao.org/eye-health/diseases/pathologic-myopia' },
+      { publisher: 'RNIB (UK)', title: 'Pathological myopia', url: 'https://www.rnib.org.uk/your-eyes/eye-conditions-az/pathological-myopia/' },
+      { publisher: 'National Eye Institute (US)', title: 'Nearsightedness (myopia)', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/nearsightedness-myopia' },
+    ],
   },
   {
     key: 'hypertensive',
@@ -280,6 +330,11 @@ const fundus: ConditionContent[] = [
     aiLooksFor:
       'Narrowed arteries, "nicking" where an artery crosses a vein, flame-shaped hemorrhages, cotton wool spots and, in severe cases, a swollen optic disc.',
     imageLimit: 'Similar changes can come from diabetes or other causes, so a photo alone cannot tell them apart.',
+    sources: [
+      { publisher: 'MedlinePlus (US National Library of Medicine)', title: 'High blood pressure and eye disease', url: 'https://medlineplus.gov/ency/article/000999.htm' },
+      { publisher: 'MSD Manual Consumer Version', title: 'Hypertensive retinopathy', url: 'https://www.msdmanuals.com/home/eye-disorders/retinal-disorders/hypertensive-retinopathy' },
+      { publisher: 'NHS (UK)', title: 'High blood pressure', url: 'https://www.nhs.uk/conditions/high-blood-pressure/' },
+    ],
   },
   {
     key: 'rvo',
@@ -316,6 +371,13 @@ const fundus: ConditionContent[] = [
     },
     aiLooksFor:
       'Flame-shaped and blot hemorrhages fanning out along a vein or across the whole retina, swollen and twisted veins, cotton wool spots and swelling of the optic disc.',
+    imageLimit:
+      'A small or old branch vein occlusion can leave only subtle changes, and a photo cannot show swelling of the macula (macular edema), the main cause of vision loss, which needs an OCT scan. Similar hemorrhages can come from diabetic or hypertensive retinopathy. A Low result does not rule out a vein occlusion: sudden blurring in one eye needs prompt eye care whatever the result.',
+    sources: [
+      { publisher: 'American Academy of Ophthalmology', title: 'What is central retinal vein occlusion (CRVO)?', url: 'https://www.aao.org/eye-health/diseases/what-is-central-retinal-vein-occlusion' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is branch retinal vein occlusion (BRVO)?', url: 'https://www.aao.org/eye-health/diseases/what-is-branch-retinal-vein-occlusion' },
+      { publisher: 'RNIB (UK)', title: 'Retinal vessel occlusion', url: 'https://www.rnib.org.uk/your-eyes/eye-conditions-az/retinal-vessel-occlusion/' },
+    ],
   },
   {
     key: 'disc_edema',
@@ -352,6 +414,10 @@ const fundus: ConditionContent[] = [
       'Blurred or raised margins of the optic disc, blood vessels hidden at the disc edge, and hemorrhages or cotton wool spots around the disc.',
     imageLimit:
       'Some healthy discs look crowded and can mimic swelling (pseudo-papilledema), and mild swelling can be missed.',
+    sources: [
+      { publisher: 'MSD Manual Consumer Version', title: 'Papilledema', url: 'https://www.msdmanuals.com/home/eye-disorders/optic-nerve-disorders/papilledema' },
+      { publisher: 'NHS (UK)', title: 'Intracranial hypertension', url: 'https://www.nhs.uk/conditions/intracranial-hypertension/' },
+    ],
   },
   {
     key: 'retinal_detachment',
@@ -389,6 +455,11 @@ const fundus: ConditionContent[] = [
       'Grey, raised or folded areas of retina in which the normal background pattern disappears, sometimes with a visible tear.',
     imageLimit:
       'Many detachments start in the far periphery, outside a standard fundus photo. A Low result never rules out a detachment.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Retinal detachment', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/retinal-detachment' },
+      { publisher: 'NHS (UK)', title: 'Detached retina (retinal detachment)', url: 'https://www.nhs.uk/conditions/detached-retina-retinal-detachment/' },
+      { publisher: 'American Academy of Ophthalmology', title: 'Detached retina', url: 'https://www.aao.org/eye-health/diseases/detached-torn-retina' },
+    ],
   },
   {
     key: 'retinitis_pigmentosa',
@@ -418,6 +489,13 @@ const fundus: ConditionContent[] = [
     },
     aiLooksFor:
       'Dark "bone spicule" pigment clumps in the mid-periphery of the retina, narrowed blood vessels and a pale, waxy optic disc.',
+    imageLimit:
+      'The changes usually start in the mid-periphery of the retina, at the edge of or outside a standard photo, and early disease or types with little pigment can look normal. Confirming it needs visual field testing, an electrical test of the retina (electroretinogram) and often genetic testing. A Low result does not rule out retinitis pigmentosa, especially if you have poor night vision or a family history of it.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Retinitis pigmentosa', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/retinitis-pigmentosa' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is retinitis pigmentosa?', url: 'https://www.aao.org/eye-health/diseases/what-is-retinitis-pigmentosa' },
+      { publisher: 'RNIB (UK)', title: 'Retinitis pigmentosa and inherited retinal dystrophies', url: 'https://www.rnib.org.uk/your-eyes/eye-conditions-az/retinitis-pigmentosa/' },
+    ],
   },
   {
     key: 'cscr',
@@ -454,6 +532,10 @@ const fundus: ConditionContent[] = [
     aiLooksFor:
       'A round, slightly raised area or altered reflection at the macula, and pigment changes left by earlier episodes.',
     imageLimit: 'Central serous chorioretinopathy can be subtle on a photo and is usually much easier to see on an OCT scan.',
+    sources: [
+      { publisher: 'American Academy of Ophthalmology', title: 'What is central serous chorioretinopathy?', url: 'https://www.aao.org/eye-health/diseases/what-is-central-serous-retinopathy' },
+      { publisher: 'RNIB (UK)', title: 'Central serous retinopathy (CSR)', url: 'https://www.rnib.org.uk/your-eyes/eye-conditions-az/central-serous-retinopathy-csr/' },
+    ],
   },
   {
     key: 'macular_scar',
@@ -481,6 +563,13 @@ const fundus: ConditionContent[] = [
       text: 'See an eye care professional within a few weeks to check whether the disease that caused the scar is still active; long-standing, stable scars then need routine follow-up. A sudden change in your central vision, such as a new dark or distorted spot, needs same-day eye care, because active disease such as wet AMD needs prompt treatment.',
     },
     aiLooksFor: 'A well-defined white, grey or darkly pigmented patch at or near the center of the retina.',
+    imageLimit:
+      'A photo cannot show whether the disease that caused a scar is still active, for example leaking blood vessels under it: that needs an OCT scan and an examination. Small or faint scars can be missed, and other pale or pigmented patches can look like scars. A Low result does not rule out a scar or active disease at the macula.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Age-related macular degeneration', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/age-related-macular-degeneration', note: 'wet AMD is a common cause of macular scars' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is toxoplasmosis?', url: 'https://www.aao.org/eye-health/diseases/what-is-toxoplasmosis', note: 'an infection that can scar the retina' },
+      { publisher: 'American Academy of Ophthalmology', title: 'Pathologic myopia', url: 'https://www.aao.org/eye-health/diseases/pathologic-myopia', note: 'high myopia can also leave scars at the macula' },
+    ],
   },
 ]
 
@@ -519,6 +608,13 @@ const oct: ConditionContent[] = [
     },
     aiLooksFor:
       'Fluid within or under the retina, an irregular or lifted retinal pigment epithelium (the dark band at the base of the retina), and grey or bright material under the retina.',
+    imageLimit:
+      'A single B-scan shows one slice through the macula, so abnormal vessels or fluid outside that slice can be missed, and a scan alone does not show blood flow (OCT angiography or fluorescein angiography does). A Low result does not rule out wet AMD: new distortion or a new dark spot in your central vision needs same-day eye care whatever the result.',
+    sources: [
+      { publisher: 'American Academy of Ophthalmology', title: 'What are macular neovascular membranes (MNV)?', url: 'https://www.aao.org/eye-health/diseases/choroidal-neovascular-membranes' },
+      { publisher: 'National Eye Institute (US)', title: 'Age-related macular degeneration', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/age-related-macular-degeneration' },
+      { publisher: 'NHS (UK)', title: 'Age-related macular degeneration (AMD)', url: 'https://www.nhs.uk/conditions/age-related-macular-degeneration-amd/' },
+    ],
   },
   {
     key: 'drusen',
@@ -545,6 +641,12 @@ const oct: ConditionContent[] = [
       text: 'Arrange a routine eye examination. If you notice new or sudden distortion, a sudden dark spot or a new loss of central vision, seek same-day eye care, because these can be signs of wet AMD.',
     },
     aiLooksFor: 'Bumps and small mounds in the retinal pigment epithelium line at the base of the retina.',
+    imageLimit:
+      'A single B-scan shows one slice through the macula, so drusen elsewhere can be missed, and one slice cannot show how many drusen there are or how large they are across the whole macula, which is what decides the stage of AMD. A Low result does not rule out early AMD.',
+    sources: [
+      { publisher: 'American Academy of Ophthalmology', title: 'What are drusen?', url: 'https://www.aao.org/eye-health/diseases/what-are-drusen' },
+      { publisher: 'National Eye Institute (US)', title: 'Age-related macular degeneration', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/age-related-macular-degeneration' },
+    ],
   },
   {
     key: 'dme',
@@ -579,6 +681,13 @@ const oct: ConditionContent[] = [
     },
     aiLooksFor:
       'A thickened retina, dark cyst-like pockets of fluid within the retina, fluid under the retina, and small bright spots (exudates).',
+    imageLimit:
+      'A single B-scan shows one slice through the macula, so swelling away from that slice can be missed, and the AI does not measure retinal thickness the way the thickness map of an OCT device does. It also cannot tell swelling caused by diabetes from swelling with other causes, such as a vein occlusion. A Low result does not rule out diabetic macular edema: keep up your diabetic eye checks.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Macular edema', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/macular-edema' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is macular edema?', url: 'https://www.aao.org/eye-health/diseases/what-is-macular-edema' },
+      { publisher: 'NHS (UK)', title: 'Diabetic retinopathy', url: 'https://www.nhs.uk/conditions/diabetic-retinopathy/' },
+    ],
   },
   {
     key: 'erm',
@@ -613,6 +722,11 @@ const oct: ConditionContent[] = [
     aiLooksFor:
       'A bright line on the inner surface of the retina, wrinkling of the retinal surface, thickening, and loss of the normal central dip of the fovea.',
     imageLimit: 'Mild membranes are common and often cause no symptoms. A scan cannot tell how much a membrane affects your vision.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Macular pucker', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/macular-pucker' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is a macular pucker?', url: 'https://www.aao.org/eye-health/diseases/what-is-macular-pucker' },
+      { publisher: 'RNIB (UK)', title: 'Epiretinal membrane', url: 'https://www.rnib.org.uk/your-eyes/eye-conditions-az/epiretinal-membrane/' },
+    ],
   },
   {
     key: 'rvo',
@@ -648,6 +762,11 @@ const oct: ConditionContent[] = [
     },
     aiLooksFor: 'Cyst-like fluid spaces and thickening of the central retina, sometimes with fluid under the retina.',
     imageLimit: 'On a single scan, swelling from a vein occlusion can look like diabetic macular edema. A retinal photo and the history help tell them apart.',
+    sources: [
+      { publisher: 'American Academy of Ophthalmology', title: 'What is central retinal vein occlusion (CRVO)?', url: 'https://www.aao.org/eye-health/diseases/what-is-central-retinal-vein-occlusion' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is branch retinal vein occlusion (BRVO)?', url: 'https://www.aao.org/eye-health/diseases/what-is-branch-retinal-vein-occlusion' },
+      { publisher: 'RNIB (UK)', title: 'Retinal vessel occlusion', url: 'https://www.rnib.org.uk/your-eyes/eye-conditions-az/retinal-vessel-occlusion/' },
+    ],
   },
   {
     key: 'vid',
@@ -676,6 +795,11 @@ const oct: ConditionContent[] = [
     aiLooksFor:
       'The vitreous attached to and lifting the center of the retina, or a gap through the retinal layers at the fovea.',
     imageLimit: 'A single B-scan that does not pass through the center of the macula can miss a small hole or traction.',
+    sources: [
+      { publisher: 'National Eye Institute (US)', title: 'Macular hole', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/macular-hole' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is a macular hole?', url: 'https://www.aao.org/eye-health/diseases/what-is-macular-hole' },
+      { publisher: 'American Academy of Ophthalmology', title: 'What is vitreomacular traction?', url: 'https://www.aao.org/eye-health/diseases/what-is-vitreomacular-traction' },
+    ],
   },
 ]
 

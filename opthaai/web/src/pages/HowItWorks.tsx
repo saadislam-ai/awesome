@@ -2,14 +2,26 @@
  * How it works: image type check, preprocessing, the models, what the
  * percentage means (calibrated on validation images, not the chance of
  * having the disease), how the band cut-offs are chosen (with the exact rule
- * collapsed), heatmaps, on-device inference and limits.
+ * collapsed), the overall result (the band of the any-abnormality score,
+ * raised to Likely when any condition is Likely; Possible conditions are
+ * borderline findings) with how often it was Low on test images without a
+ * condition (from the manifest), heatmaps, on-device inference and limits.
  * Sizes, labels, task counts and the example thresholds come from the manifest.
  * By Dr. Saad Islam
  */
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
-import { experimentalReasonText, joinList, specificityFloorConditions, thresholdPercent } from '../components/content/modelCard.ts'
+import {
+  countOf,
+  experimentalReasonText,
+  eyesPhrase,
+  frequencyWords,
+  joinList,
+  overallOutcomes,
+  specificityFloorConditions,
+  thresholdPercent,
+} from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { ButtonLink } from '../components/ui/Button.tsx'
 import { Disclosure } from '../components/ui/Disclosure.tsx'
@@ -152,7 +164,9 @@ export default function HowItWorks() {
           manifest?.models.oct.tasks.some((t) => t.key === ABNORMAL_KEY) ? (
             <li>
               <strong>Any abnormality:</strong> a separate summary score estimates whether the image shows any disease
-              at all. It is shown at the top of the result, and every condition is also checked on its own.
+              at all. Its band is the overall result at the top of the result, raised to Likely when any single
+              condition is Likely (see <a href="#overall-result">the overall result</a> below), and every condition is
+              also checked on its own.
               {manifest ? <ExperimentalSummaryNote manifest={manifest} /> : null}
             </li>
           ) : null}
@@ -228,6 +242,22 @@ export default function HowItWorks() {
           band really had the condition, and whether the percentages were about right, too high or too low.
         </p>
         <ThresholdRule />
+        <h3 id="overall-result">The overall result</h3>
+        <p>
+          The band at the top of each result is the overall result. It is the band of the any-abnormality score,
+          raised to Likely when any single condition is Likely. A condition in its Possible band does not raise it:
+          it is listed as a <strong>borderline finding</strong>, and its own row still says Possible. The reason is
+          that each condition&apos;s Possible cut-off is set low enough to catch most cases, so across{' '}
+          {manifest ? `the ${diseaseTasks(manifest.models.fundus).length} conditions of the fundus photo model` : 'a dozen conditions'}{' '}
+          many healthy eyes cross at least one of them. If every borderline finding raised the overall result, most
+          healthy eyes would get Possible, and an overall Possible would then tell you very little.
+        </p>
+        <p>
+          A borderline finding on a Low result is worth mentioning at your next routine eye exam rather than a reason
+          to worry. Its warning signs, listed with the next steps, still apply: symptoms such as a sudden loss of
+          vision need same-day or emergency care whatever the result says.
+          <OverallNumbers manifest={manifest} />
+        </p>
       </Step>
 
       <Step id="heatmaps" n={6} title="Heatmaps: where the model looked">
@@ -397,6 +427,39 @@ function SpecificityFloorList({ manifest }: { manifest: Manifest | null }) {
     <>
       {' '}
       In this model version that applies to {joinList(names)}.
+    </>
+  )
+}
+
+/**
+ * How often the overall result was Low on test images without any condition,
+ * and how often such a Low result listed a borderline finding, per model
+ * (manifest `overall`). Nothing when the manifest has no such numbers.
+ */
+function OverallNumbers({ manifest }: { manifest: Manifest | null }) {
+  if (!manifest) return null
+  const parts = (['fundus', 'oct'] as const).flatMap((kind) => {
+    const o = overallOutcomes(manifest.models[kind])
+    if (!o) return []
+    const nc = o.noCondition
+    const low = eyesPhrase(nc.low, nc.n, 'eyes without any condition')
+    if (!low) return []
+    const border = nc.lowWithBorderline !== null ? frequencyWords(nc.lowWithBorderline, nc.n) : null
+    const what = kind === 'oct' ? 'OCT test scans' : 'fundus test photos'
+    return [
+      `On the ${what}, the overall result was Low for ${low}${
+        border && nc.lowWithBorderline !== null && nc.lowWithBorderline > 0
+          ? `, and ${border} of them (${countOf(nc.lowWithBorderline, nc.n)}) got a Low result that listed at least one borderline finding`
+          : ''
+      }.`,
+    ]
+  })
+  if (parts.length === 0) return null
+  return (
+    <>
+      {' '}
+      {parts.join(' ')} The <Link to="/models#fundus-overall">Models page</Link> gives every overall result, for eyes
+      with and without a condition, and for each test dataset.
     </>
   )
 }

@@ -8,14 +8,11 @@ import { Container, PageHeader, Section } from '../components/layout/Container.t
 import { Callout } from '../components/ui/Callout.tsx'
 import { IconStethoscope } from '../components/ui/icons.tsx'
 import { CONTACT_EMAIL, POLICY_LAST_UPDATED } from '../content/site.ts'
+import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
 export default function Disclaimer() {
-  usePageMeta({
-    title: 'Terms and medical disclaimer',
-    description:
-      'Terms of use and medical disclaimer for OpthaAI: an educational screening aid for retinal images, not a medical device and not a diagnosis.',
-  })
+  usePageMeta(ROUTE_META['/disclaimer'])
   return (
     <>
       <PageHeader

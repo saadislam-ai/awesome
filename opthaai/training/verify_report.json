@@ -6,41 +6,41 @@
   "rates_cnv": {
    "sensitivity": 0.996,
    "sensitivity_evaluate": 0.996,
-   "specificity": 0.86,
-   "specificity_evaluate": 0.86
+   "specificity": 0.8573,
+   "specificity_evaluate": 0.8573
   },
   "auc_dme": 0.9995,
   "rates_dme": {
    "sensitivity": 1.0,
-   "sensitivity_evaluate": 0.996,
+   "sensitivity_evaluate": 1.0,
    "specificity": 0.972,
-   "specificity_evaluate": 0.9693
+   "specificity_evaluate": 0.972
   },
   "auc_drusen": 0.9998,
   "rates_drusen": {
    "sensitivity": 1.0,
    "sensitivity_evaluate": 1.0,
-   "specificity": 0.88,
-   "specificity_evaluate": 0.87
+   "specificity": 0.876,
+   "specificity_evaluate": 0.876
   },
   "auc_abnormal": 0.9999,
   "rates_abnormal": {
    "sensitivity": 1.0,
    "sensitivity_evaluate": 1.0,
    "specificity": 0.932,
-   "specificity_evaluate": 0.916
+   "specificity_evaluate": 0.932
   },
   "logits": {
    "n_matched": 1000,
-   "mean_abs_logit_diff": 0.1493,
-   "max_abs_logit_diff": 0.8261
+   "mean_abs_logit_diff": 0.0,
+   "max_abs_logit_diff": 0.0,
+   "training_path": {
+    "mean_abs_logit_diff": 0.1598,
+    "mean_signed_logit_diff": -0.0185
+   }
   }
  },
- "failures": [
-  "fundus/dr/Messidor-2: sensitivity 0.718 vs evaluate.py 0.664",
-  "fundus/messidor2: mean |logit diff| 0.2824 > 0.25",
-  "fundus/airogs: mean |logit diff| 0.2754 > 0.25"
- ],
+ "failures": [],
  "messidor2": {
   "n": 1744,
   "grade_counts": [
@@ -55,30 +55,38 @@
   "auc_referable_dr": 0.9566,
   "qwk": 0.7761,
   "rates_dr": {
-   "sensitivity": 0.718,
-   "sensitivity_evaluate": 0.6644,
-   "specificity": 0.881,
-   "specificity_evaluate": 0.9046
+   "sensitivity": 0.707,
+   "sensitivity_evaluate": 0.707,
+   "specificity": 0.8948,
+   "specificity_evaluate": 0.8948
   },
   "logits": {
    "n_matched": 1744,
-   "mean_abs_logit_diff": 0.2824,
-   "max_abs_logit_diff": 3.4915
+   "mean_abs_logit_diff": 0.0,
+   "max_abs_logit_diff": 0.0,
+   "training_path": {
+    "mean_abs_logit_diff": 0.4085,
+    "mean_signed_logit_diff": 0.2217
+   }
   }
  },
  "airogs_test": {
   "n": 770,
   "auc_glaucoma": 0.8752,
   "rates_glaucoma": {
-   "sensitivity": 0.9429,
-   "sensitivity_evaluate": 0.9429,
-   "specificity": 0.5091,
-   "specificity_evaluate": 0.5091
+   "sensitivity": 0.9377,
+   "sensitivity_evaluate": 0.9377,
+   "specificity": 0.5429,
+   "specificity_evaluate": 0.5429
   },
   "logits": {
    "n_matched": 770,
-   "mean_abs_logit_diff": 0.2754,
-   "max_abs_logit_diff": 2.8318
+   "mean_abs_logit_diff": 0.0,
+   "max_abs_logit_diff": 0.0,
+   "training_path": {
+    "mean_abs_logit_diff": 0.326,
+    "mean_signed_logit_diff": 0.1594
+   }
   }
  }
 }

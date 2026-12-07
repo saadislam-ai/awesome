@@ -10,7 +10,7 @@ import type { TaskResult } from '../src/lib/inference-protocol.ts'
 import { formatCI, formatMetric, validateManifest } from '../src/lib/manifest.ts'
 import { argmax, band, calibratedProbability, formatPercent, sigmoid, softmax } from '../src/lib/math.ts'
 import { assessQuality } from '../src/lib/quality.ts'
-import { summarizeResult } from '../src/lib/results.ts'
+import { OVERALL_RULE, summarizeResult } from '../src/lib/results.ts'
 
 describe('math', () => {
   it('sigmoid is stable and symmetric', () => {
@@ -91,7 +91,9 @@ describe('results', () => {
     const s = summarizeResult({ tasks: [t('dr', 0.4), t('rvo', 0.9, true), t('abnormal', 0.8)] })
     expect(s.abnormal?.key).toBe('abnormal')
     expect(s.diseases.map((d) => d.key)).toEqual(['rvo', 'dr'])
+    // Never an experimental headline while a non-experimental condition is at or above its Possible cut-off.
     expect(s.headline?.key).toBe('dr')
+    expect(s.flagged.map((d) => d.key)).toEqual(['dr', 'rvo'])
     expect(s.overallBand).toBe('likely')
     expect(s.defaultCamKey).toBe('rvo')
   })
@@ -102,22 +104,76 @@ describe('results', () => {
     expect(none.headline).toBeNull()
     expect(none.overallBand).toBe('low')
     expect(none.raisedByCondition).toBe(false)
+    expect(none.borderline).toEqual([])
+    expect(none.likely).toEqual([])
   })
-  it('never reads as Low when abnormal is Low but a condition is flagged', () => {
+  it('puts the highest-concern Likely condition first in the headline, non-experimental before experimental', () => {
+    const s = summarizeResult({ tasks: [t('abnormal', 0.9), t('dr', 0.65), t('amd', 0.75), t('rvo', 0.99, true), t('cataract', 0.69)] })
+    expect(s.headline?.key).toBe('amd')
+    expect(s.likely.map((d) => d.key)).toEqual(['amd', 'rvo'])
+    // Only experimental conditions flagged: the highest-concern one (Likely before Possible).
+    const exp = summarizeResult({ tasks: [t('abnormal', 0.2), t('glaucoma', 0.6, true), t('rvo', 0.75, true)] })
+    expect(exp.headline?.key).toBe('rvo')
+  })
+  it('keeps the overall band at the abnormal band when conditions are only Possible (borderline findings)', () => {
+    const s = summarizeResult({ tasks: [t('abnormal', 0.12), t('dr', 0.45), t('glaucoma', 0.6, true), t('amd', 0.35), t('cataract', 0.1)] })
+    expect(s.abnormal?.band).toBe('low')
+    expect(s.overallBand).toBe('low')
+    expect(s.raisedByCondition).toBe(false)
+    // Borderline: Possible conditions, non-experimental first, highest probability first.
+    expect(s.borderline.map((d) => d.key)).toEqual(['dr', 'amd', 'glaucoma'])
+    expect(s.likely).toEqual([])
+    // Flagged and headline keep their meaning: the borderline condition is still the most notable finding.
+    expect(s.flagged.map((d) => d.key)).toEqual(['dr', 'amd', 'glaucoma'])
+    expect(s.headline?.key).toBe('dr')
+    // A Possible abnormal score stays Possible, whatever the Possible conditions.
+    const possible = summarizeResult({ tasks: [t('abnormal', 0.5), t('dr', 0.65), t('rvo', 0.4, true)] })
+    expect(possible.overallBand).toBe('possible')
+    expect(possible.raisedByCondition).toBe(false)
+  })
+  it('raises the overall band to Likely when any condition is Likely, experimental or not', () => {
     const s = summarizeResult({ tasks: [t('abnormal', 0.12), t('dr', 0.88), t('glaucoma', 0.1)] })
     expect(s.abnormal?.band).toBe('low')
     expect(s.overallBand).toBe('likely')
     expect(s.raisedByCondition).toBe(true)
+    expect(s.likely.map((d) => d.key)).toEqual(['dr'])
     expect(s.headline?.key).toBe('dr')
-    const possible = summarizeResult({ tasks: [t('abnormal', 0.2), t('dr', 0.5), t('rvo', 0.95, true)] })
-    // Experimental conditions do not raise the band while a better-supported one is flagged.
-    expect(possible.overallBand).toBe('possible')
-    const expOnly = summarizeResult({ tasks: [t('abnormal', 0.2), t('dr', 0.1), t('rvo', 0.95, true)] })
+    // An experimental Likely condition raises it too, even next to a non-experimental Possible one (the headline).
+    const exp = summarizeResult({ tasks: [t('abnormal', 0.2), t('dr', 0.5), t('rvo', 0.95, true)] })
+    expect(exp.overallBand).toBe('likely')
+    expect(exp.raisedByCondition).toBe(true)
+    expect(exp.likely.map((d) => d.key)).toEqual(['rvo'])
+    expect(exp.headline?.key).toBe('dr')
+    expect(exp.borderline.map((d) => d.key)).toEqual(['dr'])
+    const expOnly = summarizeResult({ tasks: [t('abnormal', 0.5), t('dr', 0.1), t('rvo', 0.95, true)] })
     expect(expOnly.overallBand).toBe('likely')
-    // Abnormal higher than every condition keeps its own band.
+    expect(expOnly.headline?.key).toBe('rvo')
+    // Abnormal Likely on its own: not raised by a condition.
     const abn = summarizeResult({ tasks: [t('abnormal', 0.9), t('dr', 0.5)] })
     expect(abn.overallBand).toBe('likely')
     expect(abn.raisedByCondition).toBe(false)
+    const both = summarizeResult({ tasks: [t('abnormal', 0.9), t('dr', 0.9)] })
+    expect(both.raisedByCondition).toBe(false)
+  })
+  it('falls back to the highest condition band without an abnormal task', () => {
+    const possible = summarizeResult({ tasks: [t('dr', 0.4), t('amd', 0.1)] })
+    expect(possible.abnormal).toBeNull()
+    expect(possible.overallBand).toBe('possible')
+    expect(possible.raisedByCondition).toBe(false)
+    expect(possible.borderline.map((d) => d.key)).toEqual(['dr'])
+    expect(summarizeResult({ tasks: [t('dr', 0.1), t('amd', 0.8, true)] }).overallBand).toBe('likely')
+    expect(summarizeResult({ tasks: [t('dr', 0.1)] }).overallBand).toBe('low')
+    expect(summarizeResult({ tasks: [] }).overallBand).toBe('low')
+  })
+  it('follows the rule of training/evaluate.py overall_band() and the manifest', () => {
+    expect(OVERALL_RULE).toBe('abnormal band, raised to likely when any condition is likely')
+    const raw = JSON.parse(readFileSync(new URL('../public/models/manifest.json', import.meta.url), 'utf8'))
+    for (const kind of ['fundus', 'oct']) {
+      const rule = raw.models[kind].overall?.rule
+      if (rule !== undefined) expect(rule, kind).toBe(OVERALL_RULE)
+    }
+    const evaluate = readFileSync(new URL('../../training/evaluate.py', import.meta.url), 'utf8')
+    expect(evaluate).toContain(`"rule": "${OVERALL_RULE}"`)
   })
 })
 

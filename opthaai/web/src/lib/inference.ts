@@ -60,6 +60,37 @@ function isHandle(x: RGBAImage | ImageHandle): x is ImageHandle {
   return typeof (x as ImageHandle).id === 'string' && !('data' in x)
 }
 
+/** Shown when the analysis engine (the inference worker) stops unexpectedly after it started. */
+export const ENGINE_CRASH_MESSAGE = 'The analysis engine crashed. Please reload the page and try again.'
+
+/**
+ * The analysis engine (the inference worker script) could not be loaded:
+ * usually the device is offline or the connection failed, since the worker
+ * is a separate file that the browser downloads on the first analysis.
+ */
+export class EngineLoadError extends Error {
+  constructor(message = 'The analysis engine could not be loaded') {
+    super(message)
+    this.name = 'EngineLoadError'
+  }
+}
+
+/** The analysis engine stopped unexpectedly after it had started (a genuine crash). */
+export class EngineCrashError extends Error {
+  constructor(message = ENGINE_CRASH_MESSAGE) {
+    super(message)
+    this.name = 'EngineCrashError'
+  }
+}
+
+/** Pending requests rejected because the engine was stopped on purpose (`terminate`). */
+export class AnalysisCancelledError extends Error {
+  constructor(message = 'Analysis cancelled') {
+    super(message)
+    this.name = 'AnalysisCancelledError'
+  }
+}
+
 let imageCounter = 0
 
 function newImageId(): string {
@@ -92,10 +123,19 @@ export class InferenceClient {
   private ensureWorker(): Worker {
     if (this.worker) return this.worker
     const w = this.factory()
-    w.onmessage = (e: MessageEvent<WorkerResponse>) => this.onMessage(e.data)
-    w.onerror = (e: ErrorEvent) => {
+    // A worker whose script could not be downloaded (offline, connection
+    // failed) fires a bare error event before it ever answers; a worker that
+    // fails after answering has crashed.
+    let started = false
+    w.onmessage = (e: MessageEvent<WorkerResponse>) => {
+      started = true
+      this.onMessage(e.data)
+    }
+    w.onerror = (e: ErrorEvent | Event) => {
       e.preventDefault()
-      this.failAll(new Error(e.message || 'The analysis engine crashed. Please reload the page and try again.'))
+      const message = 'message' in e && typeof e.message === 'string' ? e.message : ''
+      if (w !== this.worker) return
+      this.failAll(!started && !message ? new EngineLoadError() : new EngineCrashError(message || ENGINE_CRASH_MESSAGE))
     }
     w.onmessageerror = () => this.failAll(new Error('Could not exchange data with the analysis engine.'))
     this.worker = w
@@ -226,9 +266,13 @@ export class InferenceClient {
     return this.request({ type: 'runModel', kind, image: { data: src.data, width: src.width, height: src.height } })
   }
 
-  /** Releases the models and stops the worker. */
+  /**
+   * Releases the models and stops the worker (also cancels a download in
+   * progress). Pending requests reject with AnalysisCancelledError; the next
+   * request starts a new worker.
+   */
   terminate(): void {
-    this.failAll(new Error('Analysis cancelled'))
+    this.failAll(new AnalysisCancelledError())
   }
 }
 

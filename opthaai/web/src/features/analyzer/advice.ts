@@ -1,9 +1,14 @@
 /**
- * Plain-language wording of results: overall message per risk band and the
- * recommended next step. Careful, non-alarming and never diagnostic.
+ * Plain-language wording of results: overall message per risk band, how
+ * often each overall result came up on test images (from the manifest, never
+ * invented), borderline findings, the recommended next step with the warning
+ * signs of every flagged condition, and image limits fitted to a row's band.
+ * Careful, non-alarming, never more reassuring than the data and never
+ * diagnostic.
  *
  * By Dr. Saad Islam
  */
+import { eyesPhrase, joinList, type OverallOutcomes } from '../../components/content/modelCard.ts'
 import { conditionContent, conditionHref, type UrgencyLevel } from '../../content/conditions.ts'
 import type { GradeResult, TaskResult } from '../../lib/inference-protocol.ts'
 import type { ModelKind } from '../../lib/manifest.ts'
@@ -15,19 +20,19 @@ export interface Message {
   body: string
 }
 
-/** Message under the overall ("any abnormality") estimate. */
+/** Message under the overall result badge, per overall band. */
 export const OVERALL_MESSAGE: Record<Band, Message> = {
   low: {
     title: 'No strong signs of eye disease were found',
-    body: 'The AI did not find strong signs of an abnormality in this image. This does not rule out eye disease: some conditions are not visible in a single image, and the AI can be wrong.',
+    body: 'The overall result is Low: the AI did not find strong signs of an abnormality in this image. This does not rule out eye disease: some conditions are not visible in a single image, and the AI can be wrong.',
   },
   possible: {
-    title: 'Some features may suggest an eye condition',
-    body: 'The AI found features that may be linked to an eye condition. Many such results turn out to be normal, but it is worth having your eyes examined.',
+    title: 'Uncertain: the AI cannot tell either way',
+    body: 'The overall result is Possible, the uncertain zone between Low and Likely. The AI found some features that can go with eye disease, but not clearly enough to tell whether this eye has a condition: healthy eyes and eyes with a condition both get this result. An eye examination is the way to find out.',
   },
   likely: {
     title: 'Features suggesting an eye condition were found',
-    body: 'The AI found features that are often seen with eye disease. This is not a diagnosis, but you should have your eyes checked by an eye care professional soon.',
+    body: 'The overall result is Likely: the AI found features that are often seen with eye disease. This is not a diagnosis, but you should have your eyes checked by an eye care professional soon.',
   },
 }
 
@@ -38,8 +43,8 @@ export const NEXT_STEP: Record<Band, Message> = {
     body: 'Continue routine eye examinations as advised by your eye care professional, especially if you have diabetes, high blood pressure, high myopia or a family history of glaucoma. See someone sooner if your vision changes.',
   },
   possible: {
-    title: 'Discuss this at your next eye exam',
-    body: 'Mention this result to an optometrist or ophthalmologist at your next eye examination. If you have not had an eye exam in the last year, or you have diabetes or a family history of eye disease, consider booking one now.',
+    title: 'Have an eye exam to find out',
+    body: 'Only an eye examination can tell whether this eye is healthy. Book one with an optometrist or ophthalmologist and bring this report, especially if you have not had an eye exam in the last year, or you have diabetes or a family history of eye disease.',
   },
   likely: {
     title: 'See an eye care professional soon',
@@ -51,8 +56,8 @@ const URGENCY_RANK: Record<UrgencyLevel, number> = { routine: 0, soon: 1, prompt
 
 /**
  * How soon the generic advice of each band asks for an eye examination, on the
- * guide's urgency scale: Possible says "at your next eye exam" (routine),
- * Likely says "in the coming days to weeks" (soon).
+ * guide's urgency scale: Possible asks for an exam without a set time
+ * (routine), Likely says "in the coming days to weeks" (soon).
  */
 const BAND_URGENCY: Record<Band, UrgencyLevel> = { low: 'routine', possible: 'routine', likely: 'soon' }
 
@@ -64,22 +69,51 @@ const CONDITION_TITLE: Record<Exclude<UrgencyLevel, 'routine'>, string> = {
   soon: 'Get checked within a few weeks',
 }
 
+/** Symptoms of a flagged condition that need same-day or emergency care (from the conditions guide). */
+export interface WarningSign {
+  key: string
+  name: string
+  text: string
+}
+
 export interface NextStep extends Message {
   band: Band
   /** Set when a flagged condition's urgency replaced the generic band advice. */
   condition: { key: string; name: string; level: UrgencyLevel; href: string } | null
+  /**
+   * Warning signs of every condition at Possible or above, whatever the
+   * overall band, except those the body already gives.
+   */
+  warnings: WarningSign[]
 }
 
 /** Same-day wording of the guide's urgency texts. */
 const SAME_DAY = /same-day|same day|emergency|today|immediately/i
+/** Words of a symptom (as opposed to a time frame) in the guide's urgency texts. */
+const SYMPTOM = /\bsudden|flash|floater|curtain|shadow|headache|painful|vomiting|distort/i
+
+function sentencesOf(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/).filter(Boolean)
+}
 
 /**
- * The sentence of a guide urgency text that sends a sudden change in central
- * vision (a dark, missing or distorted spot) to same-day care, if any.
+ * Turns a guide sentence into a stand-alone warning sign: "If the result
+ * suggests a retinal detachment, or you have flashes, ..." becomes "If you
+ * have flashes, ...", and "seek same-day eye care instead," loses "instead".
  */
-export function centralVisionWarning(text: string): string | null {
-  const sentences = text.split(/(?<=[.!?])\s+/)
-  return sentences.find((s) => /central vision/i.test(s) && /dark|distort|missing|loss/i.test(s) && SAME_DAY.test(s)) ?? null
+function standAlone(sentence: string): string {
+  return sentence.replace(/^If the result suggests [^,]+, or (?=you\b)/i, 'If ').replace(/ instead(?=[,:])/, '')
+}
+
+/**
+ * The sentences of a guide urgency text that send a symptom (sudden vision
+ * loss, a curtain over the vision, distortion in central vision, a painful
+ * red eye, severe headache, ...) to same-day or emergency care, in the
+ * guide's order. Time frames without a symptom ("assessed ... the same day
+ * or the next day") are not warning signs.
+ */
+export function warningSigns(text: string): string[] {
+  return sentencesOf(text).filter((s) => SAME_DAY.test(s) && SYMPTOM.test(s))
 }
 
 /**
@@ -117,21 +151,35 @@ function urgencyOf(kind: ModelKind, task: TaskResult, grade: GradeResult | null 
 export const MILD_DR_NOTE =
   'A Low result does not rule out early (mild) diabetic retinopathy, which a single photo often misses: if you have diabetes, keep up your regular diabetic eye screening.'
 
+/** A condition name marked experimental: "Glaucoma (suspect, experimental)", "Retinal detachment (experimental)". */
+export function nameWithExperimental(name: string, experimental: boolean): string {
+  if (!experimental) return name
+  return name.endsWith(')') ? `${name.slice(0, -1)}, experimental)` : `${name} (experimental)`
+}
+
+/** Condition names for a sentence: "A", "A and B", experimental ones marked. */
+export function conditionNames(tasks: readonly Pick<TaskResult, 'name' | 'experimental'>[]): string {
+  return joinList(tasks.map((t) => nameWithExperimental(t.name, t.experimental)))
+}
+
 /**
- * Recommended next step for a result. Starts from the overall band and is
- * replaced by the guide's urgency advice when a flagged condition needs care
- * sooner than the band advice says (for example a possible retinal
- * detachment needs same-day care, and a possible diabetic retinopathy needs a
- * check within weeks, not at the next routine exam). The advice is never
- * softer than the urgency of the headline finding. Flagged non-experimental
- * conditions count; experimental ones count when Likely or when they are the
- * headline finding.
+ * Recommended next step for a result. Starts from the overall band. When the
+ * overall result is Possible or Likely, it is replaced by the guide's urgency
+ * advice when a flagged condition needs care sooner than the band advice
+ * says (for example a retinal detachment needs same-day care, and diabetic
+ * retinopathy a check within weeks): the advice is then never softer than the
+ * urgency of the headline finding. Flagged non-experimental conditions count;
+ * experimental ones count when Likely or when they are the headline finding.
  *
- * When a counted condition has central vision warning signs (for example
- * AMD, drusen or an epiretinal membrane) and the advice does not name them
- * yet, the guide's same-day sentence for them is added, so a result that
- * keeps the routine band advice still says that a sudden dark or distorted
- * spot in central vision needs same-day care.
+ * When the overall result is Low, a condition can only be borderline
+ * (Possible): it does not change the advice, which stays the routine one and
+ * asks to mention the borderline findings at the next routine eye exam.
+ *
+ * Whatever the overall band, every condition at Possible or above keeps its
+ * warning signs (`warnings`): the symptoms that the guide sends to same-day
+ * or emergency care, for example flashes and a curtain over the vision for a
+ * retinal detachment, or severe headache with vomiting for optic disc
+ * swelling. Signs the body already gives are not repeated.
  *
  * `grade` (fundus): when diabetic retinopathy is flagged and its most likely
  * severity grade is severe or proliferative, the advice asks for care within
@@ -140,12 +188,13 @@ export const MILD_DR_NOTE =
  */
 export function nextStepFor(
   kind: ModelKind,
-  summary: Pick<ResultSummary, 'overallBand' | 'flagged' | 'headline'>,
+  summary: Pick<ResultSummary, 'overallBand' | 'flagged' | 'headline' | 'borderline'>,
   grade?: GradeResult | null,
 ): NextStep {
   const band = summary.overallBand
   const bandRank = URGENCY_RANK[BAND_URGENCY[band]]
-  const counted = summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
+  const counted =
+    band === 'low' ? [] : summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
   let best: { task: TaskResult; level: Exclude<UrgencyLevel, 'routine'>; text: string } | null = null
   for (const task of counted) {
     const urgency = urgencyOf(kind, task, grade)
@@ -168,17 +217,148 @@ export function nextStepFor(
         title: CONDITION_TITLE[best.level],
         body: `Flagged: ${best.task.name}, ${formatPercent(best.task.p, best.task.thresholds)} (${BAND_LABEL[best.task.band]}${best.task.experimental ? ', experimental estimate' : ''}). ${best.text} Bring this report with you, and do not start, stop or change any treatment based on this result.`,
         condition: { key: best.task.key, name: best.task.name, level: best.level, href: conditionHref(kind, best.task.key) },
+        warnings: [],
       }
-    : { ...NEXT_STEP[band], band, condition: null }
+    : { ...NEXT_STEP[band], band, condition: null, warnings: [] }
+  if (band === 'low' && summary.borderline.length > 0) {
+    const one = summary.borderline.length === 1
+    step.body = `${step.body} Mention the borderline finding${one ? '' : 's'} (${conditionNames(summary.borderline)}) at your next routine eye exam.`
+  }
   if (kind === 'fundus' && band === 'low') step.body = `${step.body} ${MILD_DR_NOTE}`
-  if (centralVisionWarning(step.body)) return step
-  // Counted conditions come in order of concern (summarizeResult).
-  for (const task of counted) {
-    const urgency = conditionContent(kind, task.key)?.urgency
-    const warning = urgency ? centralVisionWarning(urgency.text) : null
-    if (warning) return { ...step, body: `${step.body} ${task.name} was flagged, so watch for its warning signs: ${lowerFirst(warning)}` }
+  // Warning signs of every flagged condition, in order of concern (summarizeResult), without repeats.
+  const seen = new Set<string>()
+  for (const task of summary.flagged) {
+    const urgency = urgencyOf(kind, task, grade)
+    if (!urgency) continue
+    const fresh = warningSigns(urgency.text)
+      .filter((s) => !step.body.includes(s))
+      .map(standAlone)
+      .filter((s) => !seen.has(s))
+    if (fresh.length === 0) continue
+    for (const s of fresh) seen.add(s)
+    step.warnings.push({ key: task.key, name: task.name, text: fresh.join(' ') })
   }
   return step
+}
+
+// ---------------------------------------------------------------------------
+// Summary wording: the raised band, borderline findings and how often each
+// overall result came up on test images
+// ---------------------------------------------------------------------------
+
+/** What the test images were, per model. */
+const TEST_IMAGES: Record<ModelKind, string> = { fundus: 'test photos', oct: 'test scans' }
+const WITHOUT = 'eyes without any condition'
+const WITH = 'eyes with a condition'
+
+/**
+ * Why the overall result is Likely while the any-abnormality score is lower:
+ * "On its own this summary score is Possible. The overall result is Likely
+ * because Glaucoma (suspect, experimental) reached its own Likely cut-off."
+ * Null when no Likely condition raised the band.
+ */
+export function raisedByText(summary: Pick<ResultSummary, 'abnormal' | 'likely' | 'raisedByCondition'>): string | null {
+  if (!summary.raisedByCondition || !summary.abnormal || summary.likely.length === 0) return null
+  const one = summary.likely.length === 1
+  return `On its own this summary score is ${BAND_LABEL[summary.abnormal.band]}. The overall result is Likely because ${conditionNames(summary.likely)} reached ${one ? 'its own Likely cut-off' : 'their own Likely cut-offs'}.`
+}
+
+/**
+ * How often the overall band came up on the test images of eyes without and
+ * with a condition, from the manifest (`models.<m>.overall`). Null without
+ * those numbers: nothing is ever invented.
+ */
+export function overallFrequencyText(kind: ModelKind, band: Band, outcomes: OverallOutcomes | null | undefined): string | null {
+  if (!outcomes) return null
+  const nc = outcomes.noCondition
+  const c = outcomes.condition
+  const where = `In our ${TEST_IMAGES[kind]}`
+  if (band === 'low') {
+    const healthy = eyesPhrase(nc.low, nc.n, WITHOUT)
+    const missed = eyesPhrase(c.low, c.n, WITH)
+    if (!healthy || !missed) return null
+    return c.low > 0
+      ? `${where}, a Low result came up for ${healthy}, but also for ${missed}, so a Low result does not rule out eye disease.`
+      : `${where}, a Low result came up for ${healthy} and for ${missed}. A Low result still does not rule out eye disease.`
+  }
+  if (band === 'possible') {
+    const healthy = eyesPhrase(nc.possible, nc.n, WITHOUT)
+    const ill = eyesPhrase(c.possible, c.n, WITH)
+    return healthy && ill ? `${where}, a Possible result came up for ${healthy} and for ${ill}.` : null
+  }
+  const ill = eyesPhrase(c.likely, c.n, WITH)
+  const healthy = eyesPhrase(nc.likely, nc.n, WITHOUT)
+  return ill && healthy ? `${where}, a Likely result came up for ${ill} and for ${healthy}.` : null
+}
+
+/**
+ * How common a Low result with at least one borderline finding was in eyes
+ * without any condition (`no_condition.low_with_borderline` of
+ * `no_condition.n`). Null without that number, or when it is 0.
+ */
+export function borderlineFrequencyText(kind: ModelKind, outcomes: OverallOutcomes | null | undefined): string | null {
+  const nc = outcomes?.noCondition
+  if (!nc || nc.lowWithBorderline === null || nc.lowWithBorderline === 0) return null
+  const phrase = eyesPhrase(nc.lowWithBorderline, nc.n, WITHOUT)
+  if (!phrase) return null
+  const lead = nc.lowWithBorderline / nc.n >= 0.2 ? 'Borderline findings are common in eyes without any condition' : 'Borderline findings also come up in eyes without any condition'
+  return `${lead}: in our ${TEST_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding.`
+}
+
+/** Said when the manifest has no overall numbers (stub or older models). */
+const BORDERLINE_GENERIC =
+  "Borderline findings are common, also in eyes without any condition, because each condition's Possible cut-off is set low enough to catch most cases."
+
+export interface BorderlineNote {
+  /** "Borderline finding" or "Borderline findings". */
+  heading: string
+  /** The conditions, experimental ones marked: "Glaucoma (suspect, experimental) and Cataract / media opacity". */
+  names: string
+  body: string
+}
+
+/**
+ * The borderline findings of a result (conditions in their Possible band,
+ * which do not raise the overall band) with what they mean. On a Low result:
+ * that they do not change it, how common they are in eyes without any
+ * condition (manifest numbers when available), and that they are worth
+ * mentioning at the next routine eye exam rather than a reason to worry.
+ * Null when there are none.
+ */
+export function borderlineNote(
+  kind: ModelKind,
+  summary: Pick<ResultSummary, 'borderline' | 'overallBand'>,
+  outcomes: OverallOutcomes | null | undefined,
+): BorderlineNote | null {
+  const b = summary.borderline
+  if (b.length === 0) return null
+  const one = b.length === 1
+  const reached = one
+    ? 'It reached its own Possible cut-off but not its Likely cut-off'
+    : 'They reached their own Possible cut-offs but not their Likely cut-offs'
+  let body: string
+  if (summary.overallBand === 'low') {
+    const freq = outcomes ? borderlineFrequencyText(kind, outcomes) : BORDERLINE_GENERIC
+    body = `${reached}, so the overall result stays Low.${freq ? ` ${freq}` : ''} ${one ? 'It is' : 'They are'} worth mentioning at your next routine eye exam rather than a reason to worry.`
+  } else {
+    body = `${reached}. On ${one ? 'its' : 'their'} own, a borderline finding does not change the overall result. Mention ${one ? 'it' : 'them'} at your eye exam.`
+  }
+  return { heading: one ? 'Borderline finding' : 'Borderline findings', names: conditionNames(b), body }
+}
+
+/** A sentence about a Low result (only fits a Low row). */
+const ABOUT_LOW = /\bLow (result|score|estimate|band)s?\b/
+
+/**
+ * A condition's image limit (conditions guide `imageLimit`) fitted to the
+ * band of its row: on a Possible or Likely row, sentences about a Low result
+ * are left out. Null when nothing is left or there is no limit.
+ */
+export function imageLimitFor(text: string | null | undefined, band: Band): string | null {
+  if (!text || !text.trim()) return null
+  if (band === 'low') return text.trim()
+  const kept = sentencesOf(text.trim()).filter((s) => !ABOUT_LOW.test(s))
+  return kept.length > 0 ? kept.join(' ') : null
 }
 
 /** One-line meaning of each band for a single condition. */

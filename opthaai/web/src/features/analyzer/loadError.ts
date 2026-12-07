@@ -1,11 +1,22 @@
 /**
- * Plain-language text for a failure to load the model manifest (the list of
- * AI models the analyzer downloads). People see a short explanation and a
- * Try again button; the raw browser or validation message is kept for a
- * collapsed "Technical details" section and the console.
+ * Plain-language text for failures to download what the analyzer needs:
+ * - the model manifest (the list of AI models): people see a short
+ *   explanation and a Try again button; the raw browser or validation
+ *   message is kept for a collapsed "Technical details" section and the
+ *   console;
+ * - the AI engine (the inference worker and the WebAssembly runtime), the
+ *   models and the sample images, when the device is offline or the
+ *   connection fails (`downloadFailureKind`).
+ *
+ * The messages say that nothing was uploaded and that images stay on the
+ * device, and ask people to connect and try again. They never ask an offline
+ * reader to reload the page: a reload clears the results kept in memory, and
+ * offline it cannot load the site anyway.
  *
  * By Dr. Saad Islam
  */
+import { AnalysisCancelledError, EngineCrashError, EngineLoadError } from '../../lib/inference.ts'
+import { DOWNLOAD_CONNECTION_FAILED } from '../../lib/runtime.ts'
 
 export type ManifestErrorKind = 'offline' | 'server' | 'invalid' | 'network'
 
@@ -33,9 +44,10 @@ export function manifestErrorKind(error: unknown, online = true): ManifestErrorK
 export const MANIFEST_ERROR_TITLE = 'The AI models could not be loaded'
 
 export const MANIFEST_ERROR_TEXT: Record<ManifestErrorKind, string> = {
-  offline: 'Your device seems to be offline. Connect to the internet, then select Try again.',
+  offline:
+    'You appear to be offline, so the list of AI models could not be loaded. Nothing was uploaded: your images stay on your device. Connect to the internet, then select Try again.',
   network:
-    'Check your internet connection, then select Try again. If it keeps happening, the site may be updating: try again in a few minutes.',
+    'The connection failed while loading the list of AI models. Nothing was uploaded: your images stay on your device. Check your internet connection, then select Try again. If it keeps happening, the site may be updating: try again in a few minutes.',
   server: 'The site could not send the model information just now. Select Try again, or try again in a few minutes.',
   invalid:
     'The model information sent by the site could not be read. This is a problem on our side, not with your device. Try again in a few minutes.',
@@ -46,3 +58,79 @@ export function manifestErrorDetail(error: unknown): string {
   if (error instanceof Error) return error.message || error.name
   return String(error)
 }
+
+// ---------------------------------------------------------------------------
+// Downloads of the AI engine, the models and the sample images
+// ---------------------------------------------------------------------------
+
+/** Why a download failed: the browser reports no connection, or the connection failed on the way. */
+export type DownloadFailureKind = 'offline' | 'network'
+
+/**
+ * Messages of failed downloads, as browsers word them: fetch() ("Failed to
+ * fetch" in Chromium, "NetworkError when attempting to fetch resource." in
+ * Firefox, "Load failed" in Safari), an interrupted response body ("network
+ * error"), a module script that could not be downloaded ("Failed to fetch
+ * dynamically imported module", "error loading dynamically imported module",
+ * "Importing a module script failed."), Chromium net errors, and the worker's
+ * own DOWNLOAD_CONNECTION_FAILED message.
+ */
+const NETWORK_MESSAGE =
+  /Failed to fetch|NetworkError when attempting to fetch|\bnetwork error\b|\bLoad failed\b|network connection was lost|dynamically imported module|Importing a module script failed|net::ERR_|ERR_INTERNET_DISCONNECTED/i
+
+/** True unless the browser reports that the device is offline (unknown counts as online). */
+export function browserOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return `${error.name}: ${error.message}`
+  return String(error)
+}
+
+/**
+ * Whether `error` is a download that failed because the device is offline or
+ * the connection failed, and which of the two (null: some other failure).
+ *
+ * Errors that have nothing to do with the connection are never classified as
+ * one: a stop on purpose (AnalysisCancelledError) and a genuine crash of the
+ * analysis engine (EngineCrashError). Any other failure while the browser
+ * reports that it is offline counts as 'offline': it is almost always the
+ * cause, and the advice (connect, then try again) is right either way.
+ */
+export function downloadFailureKind(error: unknown, online: boolean = browserOnline()): DownloadFailureKind | null {
+  if (error instanceof AnalysisCancelledError || error instanceof EngineCrashError) return null
+  const text = errorText(error)
+  const network =
+    error instanceof EngineLoadError ||
+    (error instanceof Error && error.name === 'EngineLoadError') ||
+    text.includes(DOWNLOAD_CONNECTION_FAILED) ||
+    NETWORK_MESSAGE.test(text)
+  if (!online) return 'offline'
+  return network ? 'network' : null
+}
+
+/** Message for an analysis that could not download the AI engine or a model. */
+export const DOWNLOAD_FAILURE_TEXT: Record<DownloadFailureKind, string> = {
+  offline:
+    'You appear to be offline, so the AI engine and models needed for this analysis could not be downloaded. Nothing was uploaded: your images stay on your device. Connect to the internet, then select Try again.',
+  network:
+    'The connection failed while downloading the AI engine and models needed for this analysis. Nothing was uploaded: your images stay on your device. Check your internet connection, then select Try again.',
+}
+
+/** Message for a sample image that could not be downloaded (shown in the list of files not added). */
+export const SAMPLE_DOWNLOAD_FAILURE_TEXT: Record<DownloadFailureKind, string> = {
+  offline:
+    'You appear to be offline, so this sample image could not be downloaded. Nothing was uploaded: your images stay on your device. Connect to the internet, then select the sample again.',
+  network:
+    'The connection failed while downloading this sample image. Nothing was uploaded: your images stay on your device. Check your internet connection, then select the sample again.',
+}
+
+/** Message for a sample image the site answered with an HTTP error (not a connection problem). */
+export function sampleServerErrorText(status: number): string {
+  return `This sample image could not be downloaded from the site (HTTP ${status}). Select it again in a few minutes.`
+}
+
+/** Message after the reader cancelled the first download of the AI engine and models. */
+export const DOWNLOAD_CANCELLED_TEXT =
+  'Download cancelled before the AI engine and models finished downloading. Nothing was uploaded: your images stay on your device. Select Try again to start the download again.'

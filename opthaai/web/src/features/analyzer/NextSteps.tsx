@@ -1,7 +1,9 @@
 /**
  * Next steps for one result: advice for the overall band (or the urgency
  * advice of a flagged condition that needs care sooner than that), the
- * emergency symptoms note and the "not a diagnosis" disclaimer.
+ * warning signs of every condition at Possible or above whatever the overall
+ * band (symptoms that need same-day or emergency care), the emergency
+ * symptoms note and the "not a diagnosis" disclaimer.
  * By Dr. Saad Islam
  */
 import { Link } from 'react-router-dom'
@@ -33,6 +35,21 @@ export function NextSteps({ step }: { step: NextStep }) {
               <span className="text-navy-950">{step.title}</span>
             </h4>
             <p className="mt-1 text-[0.95rem] leading-7 text-navy-800">{step.body}</p>
+            {step.warnings.length > 0 ? (
+              <div className="mt-3 rounded-lg bg-navy-50 p-3 ring-1 ring-navy-100" data-testid="warning-signs">
+                <p className="text-sm font-semibold text-navy-950">
+                  Warning signs of the flagged condition{step.warnings.length > 1 ? 's' : ''}
+                </p>
+                <p className="text-sm leading-6 text-navy-700">Whatever the overall result, these need same-day or emergency care:</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-navy-800">
+                  {step.warnings.map((w) => (
+                    <li key={w.key} data-key={w.key}>
+                      <span className="font-semibold text-navy-950">{w.name}:</span> {w.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {step.condition ? (
               <p className="no-print mt-1 text-sm">
                 <Link to={step.condition.href} className="font-semibold text-brand-700 underline underline-offset-2">

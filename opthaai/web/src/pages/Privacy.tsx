@@ -8,6 +8,7 @@ import { Container, PageHeader, Section } from '../components/layout/Container.t
 import { IconCpu, IconLock, IconShield, IconTrash } from '../components/ui/icons.tsx'
 import { CONTACT_EMAIL, POLICY_LAST_UPDATED } from '../content/site.ts'
 import { formatBytes, totalDownloadBytes, useManifest } from '../lib/manifest.ts'
+import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
 const SUMMARY = [
@@ -18,11 +19,7 @@ const SUMMARY = [
 ]
 
 export default function Privacy() {
-  usePageMeta({
-    title: 'Privacy',
-    description:
-      'OpthaAI analyzes your eye images on your own device. Images are never uploaded, stored or shared. No cookies, no accounts, no analytics.',
-  })
+  usePageMeta(ROUTE_META['/privacy'])
   const { manifest } = useManifest()
   const size = manifest ? formatBytes(totalDownloadBytes(manifest)) : null
 

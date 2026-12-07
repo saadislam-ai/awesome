@@ -2,13 +2,13 @@
  * Print-only header and footer of the analyzer report (hidden on screen).
  * The header shows the brand, "By Dr. Saad Islam", the date and time the
  * report was printed and the model version; the footer repeats the
- * disclaimers.
+ * disclaimers and that the models are not for children.
  * By Dr. Saad Islam
  */
 import { useEffect, useRef } from 'react'
 import { LogoMark } from '../../components/layout/Logo.tsx'
 import type { Manifest } from '../../lib/manifest.ts'
-import { DISCLAIMER_TEXT, EMERGENCY_LINE, PRIVACY_LINE } from './copy.ts'
+import { CHILDREN_LINE, DISCLAIMER_TEXT, EMERGENCY_LINE, PRIVACY_LINE } from './copy.ts'
 
 function stamp(d = new Date()): string {
   return d.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
@@ -66,6 +66,9 @@ export function PrintFooter() {
       <p className="mt-1">
         <strong>Not a medical device. Not a diagnosis.</strong> {DISCLAIMER_TEXT} Probabilities are independent
         estimates per condition and do not add up to 100%. {PRIVACY_LINE}
+      </p>
+      <p className="mt-1" data-testid="print-children">
+        {CHILDREN_LINE}
       </p>
       <p className="mt-1 font-semibold">OpthaAI (opthaai.com). By Dr. Saad Islam.</p>
     </div>

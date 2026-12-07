@@ -13,6 +13,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar.tsx'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx'
 import { IconAlertTriangle, IconFlask, IconInfo, IconLock, IconPrinter, IconRefresh, IconTrash } from '../../components/ui/icons.tsx'
 import type { GateResult, ModelResult } from '../../lib/inference-protocol.ts'
+import { overallOutcomes } from '../../components/content/modelCard.ts'
 import { formatBytes, modalityLabel, type Manifest } from '../../lib/manifest.ts'
 import { formatPercent } from '../../lib/math.ts'
 import { summarizeResult } from '../../lib/results.ts'
@@ -397,6 +398,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
   const heatmapRef = useRef<HTMLDivElement>(null)
   const reduced = usePrefersReducedMotion()
   const spec = manifest?.models[result.kind]
+  const overall = useMemo(() => overallOutcomes(spec), [spec])
   const gate = item.gate
 
   // New result (for example after changing the image type): reset the heatmap selection.
@@ -457,7 +459,12 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
         </Callout>
       ) : null}
 
-      <ResultSummary summary={summary} abnormalSpec={spec?.tasks.find((t) => t.key === summary.abnormal?.key)} />
+      <ResultSummary
+        summary={summary}
+        abnormalSpec={spec?.tasks.find((t) => t.key === summary.abnormal?.key)}
+        kind={result.kind}
+        overall={overall}
+      />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8 print:grid print:grid-cols-[16rem_minmax(0,1fr)] print:gap-5">
         <div ref={heatmapRef} className="lg:sticky lg:top-24 lg:self-start print:static">

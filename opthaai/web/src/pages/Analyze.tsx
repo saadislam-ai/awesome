@@ -34,6 +34,7 @@ import {
   manifestErrorKind,
 } from '../features/analyzer/loadError.ts'
 import { useManifest, type SampleSpec } from '../lib/manifest.ts'
+import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 import { scrollWhenReady } from '../lib/scroll.ts'
 import { browserSupport } from '../lib/support.ts'
@@ -82,11 +83,7 @@ function ManifestError({ error, onRetry }: { error: Error; onRetry: () => void }
 }
 
 export default function Analyze() {
-  usePageMeta({
-    title: 'Analyze an eye image',
-    description:
-      'Upload a retinal fundus photo or OCT scan and get AI estimates for common eye conditions, computed privately on your device. Not a diagnosis.',
-  })
+  usePageMeta(ROUTE_META['/analyze'])
   const { manifest, loading, error, reload } = useManifest()
   const items = useAnalyzer((s) => s.items)
   const announcement = useAnalyzer((s) => s.announcement)

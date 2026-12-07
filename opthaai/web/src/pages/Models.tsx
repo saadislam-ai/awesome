@@ -1,6 +1,9 @@
 /**
  * Model card, rendered entirely from the manifest. Per model: a summary
- * table, then one section per condition (deep link /models#<kind>-<key>)
+ * table, the overall result (deep link /models#<kind>-overall: the rule, and
+ * how often it was Low, Possible or Likely on test images without and with a
+ * condition, pooled and per dataset; "pending" without manifest numbers),
+ * then one section per condition (deep link /models#<kind>-<key>)
  * with the headline test results in plain words (AUC with its 95 percent
  * range and the datasets it comes from, sensitivity and specificity at the
  * Possible cut-off with their ranges, calibration on test images) and,
@@ -42,15 +45,21 @@ import {
   modelsHref,
   notesFor,
   oneClassNote,
+  overallOutcomes,
   perSourceMetrics,
   pretrainedWeights,
   severitySentence,
   sharePercent,
+  sharePercentCount,
   taskAccuracy,
   testImagesSentence,
   thresholdPercent,
+  countOf,
+  frequencyWords,
   type DatasetNoteRef,
   type ModelDatasetNotes,
+  type OverallGroup,
+  type OverallSource,
   type Rate,
   type SeverityRate,
   type SourceResult,
@@ -422,6 +431,10 @@ function ReadingGuide() {
       `Whether the percentages matched how often the condition was really present on the test images, judged by the calibration intercept (0 is perfect). Between -${lim} and +${lim} we say about right. Below -${lim} the percentages were somewhat too high, and at -${strong} or below much too high: there, of images shown as 10 percent, only about ${example(-CALIBRATION_STRONG_LIMIT)} or fewer had the condition. Above +${lim} they were somewhat too low, and at +${strong} or above much too low: of images shown as 10 percent, about ${example(CALIBRATION_STRONG_LIMIT)} or more had the condition. Like the percentages themselves, this depends on the mix of images in each dataset.`,
     ],
     [
+      'Overall result',
+      'The band at the top of each analysis: the band of the any-abnormality score, raised to Likely when any single condition is Likely. A condition in its Possible band is listed as a borderline finding and does not raise it. Each model\'s section shows how often each overall result came up on its test images.',
+    ],
+    [
       'Experimental',
       'Marked when the data for a condition are thin (few training or test images with the condition, or a single training source), its measured accuracy is lower, or it does clearly worse on any one test dataset, for example by missing more cases there. These results are less reliable, and an experimental condition is never shown as the main finding when a better-supported one is flagged.',
     ],
@@ -599,6 +612,8 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
           </table>
         </div>
 
+        <OverallResultCard kind={kind} spec={spec} notes={notes} />
+
         <h3 className="mt-10 text-xl font-bold tracking-tight">Results per condition</h3>
         <div className="mt-4 space-y-4">
           {ordered.map((t) => (
@@ -634,6 +649,191 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
         ) : null}
       </Container>
     </Section>
+  )
+}
+
+/** What the test images were, per model. */
+const TEST_IMAGES: Record<ModelKind, string> = { fundus: 'test photos', oct: 'test scans' }
+
+/**
+ * The overall result at the top of each analysis: the rule in plain words
+ * (the band of the any-abnormality score, raised to Likely when any single
+ * condition is Likely; a Possible condition is a borderline finding) and why,
+ * then how often it was Low, Possible or Likely on the test images without
+ * and with a condition (manifest `overall`), with the share of Low results
+ * that listed a borderline finding, and the same per test dataset in a
+ * collapsed table. "Pending" when the manifest has no such numbers.
+ */
+function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: ModelSpec; notes: ModelDatasetNotes }) {
+  const o = overallOutcomes(spec)
+  const n = spec.tasks.filter((t) => t.key !== ABNORMAL_KEY).length
+  const hasAbnormal = spec.tasks.some((t) => t.key === ABNORMAL_KEY)
+  const id = `${kind}-overall`
+  const captionId = `${id}-caption`
+  const tests = TEST_IMAGES[kind]
+  const setNotes = o ? notesFor(o.testSets, notes) : []
+  const nc = o?.noCondition
+  const c = o?.condition
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="mt-10 scroll-mt-24" data-testid="overall-result-card">
+      <h3 id={`${id}-title`} className="text-xl font-bold tracking-tight">
+        Overall result
+      </h3>
+      <div className="mt-3 rounded-(--radius-card) border border-navy-100 bg-white p-4 shadow-card sm:p-6">
+        <p className="max-w-3xl text-[0.95rem] leading-7 text-navy-800" data-testid="overall-rule">
+          {hasAbnormal ? (
+            <>
+              The overall result at the top of each analysis is the band of the any-abnormality score, raised to Likely
+              when any single condition is Likely. A condition in its Possible band does not raise it: it is listed as a
+              borderline finding, and its own row still says Possible. Why: each condition&apos;s Possible cut-off is
+              usually set to catch about 90 percent of the images with that condition, so across {n} conditions many
+              images of healthy eyes cross at least one of them.
+              {kind === 'fundus'
+                ? ' An earlier version of the site raised the overall result for those as well, and then most test photos of eyes without any condition came out Possible or Likely: an overall Possible was even more common in eyes without a condition than in eyes with one.'
+                : ''}
+            </>
+          ) : (
+            'This model has no any-abnormality score, so the overall result is the highest band of its conditions.'
+          )}
+        </p>
+        {o && nc && c ? (
+          <>
+            <p className="mt-3 max-w-3xl text-[0.95rem] leading-7 text-navy-800" data-testid="overall-summary">
+              Of the {tests} of eyes without any condition, {frequencyWords(nc.low, nc.n)} were Low ({countOf(nc.low, nc.n)}). Of
+              those with a condition, {frequencyWords(c.likely, c.n)} were Likely ({countOf(c.likely, c.n)}), and{' '}
+              {frequencyWords(c.low, c.n)} were Low ({countOf(c.low, c.n)}), so a Low result does not rule out eye disease.
+            </p>
+            <div
+              className="mt-4 overflow-x-auto rounded-xl border border-navy-100"
+              role="region"
+              aria-labelledby={captionId}
+              tabIndex={0}
+              data-testid="overall-table"
+            >
+              <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+                <caption id={captionId} className="sr-only">
+                  {MODEL_TITLE[kind]}: overall result on test images without and with a condition
+                </caption>
+                <OverallHead first="Test images" />
+                <tbody className="divide-y divide-navy-100 bg-white">
+                  <OverallRow label="Without any condition" g={nc} />
+                  <OverallRow label="With a condition" g={c} />
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 max-w-3xl text-xs leading-5 text-navy-600">
+              Percentages of each row, with the number of images in brackets. Test images of{' '}
+              {o.testSets.length > 0 ? joinList(o.testSets) : 'the test datasets'}, the datasets with images both with and
+              without a condition. &quot;With a condition&quot; means the image has at least one of the conditions (its
+              any-abnormality label). &quot;Low with a borderline finding&quot; is part of Low: Low results that listed at
+              least one condition in its Possible band.
+            </p>
+            <DatasetNotes notes={setNotes} className="mt-2" />
+            {o.perSource.length > 0 ? (
+              <Disclosure variant="plain" className="mt-3 border-t border-navy-100" summary="Each test dataset">
+                <OverallSourceTable kind={kind} sources={o.perSource} />
+              </Disclosure>
+            ) : null}
+          </>
+        ) : (
+          <p className="mt-3 text-[0.95rem] leading-7 text-navy-700" data-testid="overall-pending">
+            How often the overall result was Low, Possible or Likely on test images: <Pending />.
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function OverallHead({ first }: { first: string }) {
+  return (
+    <thead>
+      <tr className="border-b border-navy-100 bg-navy-50 text-xs font-semibold tracking-wide text-navy-700 uppercase">
+        <th scope="col" className="sticky left-0 z-10 bg-navy-50 py-2.5 pr-3 pl-3">
+          {first}
+        </th>
+        <th scope="col" className="px-3 py-2.5">
+          Low
+        </th>
+        <th scope="col" className="px-3 py-2.5">
+          Possible
+        </th>
+        <th scope="col" className="px-3 py-2.5">
+          Likely
+        </th>
+        <th scope="col" className="py-2.5 pr-3 pl-3">
+          Low with a borderline finding
+        </th>
+      </tr>
+    </thead>
+  )
+}
+
+function OverallCells({ g }: { g: OverallGroup }) {
+  return (
+    <>
+      <td className="px-3 py-2.5 align-top whitespace-nowrap tabular-nums">{sharePercentCount(g.low, g.n)}</td>
+      <td className="px-3 py-2.5 align-top whitespace-nowrap tabular-nums">{sharePercentCount(g.possible, g.n)}</td>
+      <td className="px-3 py-2.5 align-top whitespace-nowrap tabular-nums">{sharePercentCount(g.likely, g.n)}</td>
+      <td className="py-2.5 pr-3 pl-3 align-top whitespace-nowrap tabular-nums">
+        {g.lowWithBorderline === null ? <Pending /> : sharePercentCount(g.lowWithBorderline, g.n)}
+      </td>
+    </>
+  )
+}
+
+function OverallRow({ label, g }: { label: string; g: OverallGroup }) {
+  return (
+    <tr data-testid="overall-row">
+      <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
+        <span className="block min-w-[9rem]">
+          {label}
+          <span className="block text-xs font-normal text-navy-600">{formatCount(g.n)} images</span>
+        </span>
+      </th>
+      <OverallCells g={g} />
+    </tr>
+  )
+}
+
+function OverallSourceTable({ kind, sources }: { kind: ModelKind; sources: OverallSource[] }) {
+  return (
+    <div
+      className="mt-1 overflow-x-auto rounded-xl border border-navy-100"
+      role="region"
+      aria-label={`${MODEL_TITLE[kind]}: overall result on each test dataset`}
+      tabIndex={0}
+    >
+      <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+        <OverallHead first="Dataset and images" />
+        <tbody className="divide-y divide-navy-100 bg-white">
+          {sources.flatMap((s) =>
+            (
+              [
+                ['without any condition', s.noCondition],
+                ['with a condition', s.condition],
+              ] as const
+            ).flatMap(([who, g]) =>
+              g
+                ? [
+                    <tr key={`${s.name}-${who}`} data-testid="overall-source-row" data-source={s.name}>
+                      <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
+                        <span className="block min-w-[10rem] max-w-[16rem]">
+                          {s.name}
+                          <span className="block text-xs font-normal text-navy-600">
+                            {formatCount(g.n)} {who}
+                          </span>
+                        </span>
+                      </th>
+                      <OverallCells g={g} />
+                    </tr>,
+                  ]
+                : [],
+            ),
+          )}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

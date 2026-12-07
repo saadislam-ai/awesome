@@ -2,10 +2,11 @@
  * Defensive readers for the optional, loosely typed parts of the manifest
  * shown on the model card (per-condition test results, per-dataset metrics,
  * band outcomes, test calibration, validation cut-offs, dataset image counts
- * and notes, pretrained weights), plus the plain-language wording built from
- * them. Anything missing or malformed reads as null (or an empty list) so the
- * UI can show "pending" instead of crashing, or printing NaN or "undefined",
- * on an older (stub) or future manifest.
+ * and notes, pretrained weights, the overall result's test outcomes), plus
+ * the plain-language wording built from them. Anything missing or malformed
+ * reads as null (or an empty list) so the UI can show "pending" instead of
+ * crashing, or printing NaN or "undefined", on an older (stub) or future
+ * manifest.
  * By Dr. Saad Islam
  */
 import type { DatasetSpec, Interval, Manifest, ModelKind, ModelSpec, TaskSpec } from '../../lib/manifest.ts'
@@ -837,4 +838,116 @@ export function specificityFloorConditions(manifest: Pick<Manifest, 'models'>): 
 /** True when any task of the model has at least one measured metric. */
 export function hasAnyMetrics(spec: ModelSpec): boolean {
   return spec.tasks.some((t) => num(t.metrics?.auc) !== null)
+}
+
+// ---------------------------------------------------------------------------
+// Overall result: how often it was Low, Possible or Likely on test images
+// ---------------------------------------------------------------------------
+
+/** Test images of one group (without or with a condition) per overall band. */
+export interface OverallGroup {
+  n: number
+  low: number
+  possible: number
+  likely: number
+  /** Low results that listed at least one borderline (Possible) condition; null when not given. */
+  lowWithBorderline: number | null
+}
+
+export interface OverallSource {
+  name: string
+  noCondition: OverallGroup | null
+  condition: OverallGroup | null
+}
+
+/**
+ * Test outcomes of the overall result (`models.<m>.overall`, written by
+ * training/evaluate.py `overall_outcomes()`): pooled over `testSets` and per
+ * dataset. "Without a condition" and "with a condition" follow each test
+ * image's any-abnormality label.
+ */
+export interface OverallOutcomes {
+  /** The rule in words, as the manifest gives it. */
+  rule: string | null
+  testSets: string[]
+  noCondition: OverallGroup
+  condition: OverallGroup
+  perSource: OverallSource[]
+}
+
+/** One group's counts; null unless the band counts are whole numbers that add up to `n` (> 0). */
+function overallGroup(v: unknown): OverallGroup | null {
+  const o = obj(v)
+  if (!o) return null
+  const n = count(o.n)
+  const low = count(o.low)
+  const possible = count(o.possible)
+  const likely = count(o.likely)
+  if (n === null || low === null || possible === null || likely === null || n === 0) return null
+  if (low + possible + likely !== n) return null
+  const border = count(o.low_with_borderline)
+  return { n, low, possible, likely, lowWithBorderline: border !== null && border <= low ? border : null }
+}
+
+/**
+ * The overall result's test outcomes of a model, or null when the manifest
+ * has none (older and stub manifests) or they are malformed: then nothing is
+ * shown, never invented numbers.
+ */
+export function overallOutcomes(spec: Pick<ModelSpec, 'overall'> | null | undefined): OverallOutcomes | null {
+  const o = obj(spec?.overall)
+  if (!o) return null
+  const noCondition = overallGroup(o.no_condition)
+  const condition = overallGroup(o.condition)
+  if (!noCondition || !condition) return null
+  const ps = obj(o.per_source)
+  const perSource = ps
+    ? Object.entries(ps).flatMap(([name, raw]) => {
+        const e = obj(raw)
+        const a = overallGroup(e?.no_condition)
+        const b = overallGroup(e?.condition)
+        return a || b ? [{ name, noCondition: a, condition: b }] : []
+      })
+    : []
+  return { rule: str(o.rule), testSets: strList(o.test_sets), noCondition, condition, perSource }
+}
+
+/**
+ * How often `k` of `n` happened, in words a lay reader can picture: "about 8
+ * in 10", "about 9 in 100", "more than 9 in 10", "fewer than 1 in 100",
+ * "none" or "all". Never rounds to all or none when it is not. Null when the
+ * counts make no sense (n is 0, or k is outside 0..n).
+ */
+export function frequencyWords(k: number, n: number): string | null {
+  if (!(n > 0) || !(k >= 0) || k > n || !Number.isFinite(k) || !Number.isFinite(n)) return null
+  if (k === 0) return 'none'
+  if (k === n) return 'all'
+  const r = k / n
+  if (r >= 0.95) return 'more than 9 in 10'
+  if (r >= 0.095) return `about ${Math.round(r * 10)} in 10`
+  if (r >= 0.01) return `about ${Math.round(r * 100)} in 100`
+  return 'fewer than 1 in 100'
+}
+
+/** "2,171 of 2,724". */
+export function countOf(k: number, n: number): string {
+  return `${formatCount(k)} of ${formatCount(n)}`
+}
+
+/**
+ * A group of eyes with how often, and the counts: "about 8 in 10 eyes
+ * without any condition (2,171 of 2,724)", "none of the eyes with a
+ * condition (0 of 750)". Null when the counts make no sense.
+ */
+export function eyesPhrase(k: number, n: number, who: string): string | null {
+  const words = frequencyWords(k, n)
+  if (!words) return null
+  const of = countOf(k, n)
+  if (words === 'none' || words === 'all') return `${words} of the ${who} (${of})`
+  return `${words} ${who} (${of})`
+}
+
+/** The share as a percentage with one decimal and the count, for tables: "79.7% (2,171)". */
+export function sharePercentCount(k: number, n: number): string {
+  return n > 0 ? `${formatMetric(k / n, 'percent')} (${formatCount(k)})` : 'pending'
 }
