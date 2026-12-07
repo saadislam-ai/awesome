@@ -26,6 +26,13 @@ import { BAND_RANK, type Band } from './math.ts'
 
 /** The overall rule in words (the `rule` of the manifest's `overall` entry and of the JSON report). */
 export const OVERALL_RULE = 'abnormal band, raised to likely when any condition is likely'
+/** The rule in words for a model without an `abnormal` task. */
+export const OVERALL_RULE_NO_ABNORMAL = 'highest condition band'
+
+/** The rule that set this summary's overall band, in words. */
+export function overallRuleOf(summary: Pick<ResultSummary, 'abnormal'>): string {
+  return summary.abnormal ? OVERALL_RULE : OVERALL_RULE_NO_ABNORMAL
+}
 
 export interface ResultSummary {
   /** The "any abnormality" summary task, if the model has one. */

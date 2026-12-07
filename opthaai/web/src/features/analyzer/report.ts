@@ -11,7 +11,7 @@
 import { experimentalReasonText } from '../../components/content/modelCard.ts'
 import type { TaskResult } from '../../lib/inference-protocol.ts'
 import type { Manifest, TaskSpec } from '../../lib/manifest.ts'
-import { OVERALL_RULE, summarizeResult } from '../../lib/results.ts'
+import { overallRuleOf, summarizeResult } from '../../lib/results.ts'
 import { CHILDREN_LINE, DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
 import { round4, type AnalyzerItem } from './model.ts'
 
@@ -41,7 +41,10 @@ export interface ReportFinding {
 
 export interface ReportOverall {
   band: string
-  /** "abnormal band, raised to likely when any condition is likely". */
+  /**
+   * "abnormal band, raised to likely when any condition is likely", or
+   * "highest condition band" for a model without an "abnormal" score.
+   */
   rule: string
   /** Band of the "abnormal" score on its own; null when the model has no such score. */
   any_abnormality_band: string | null
@@ -184,7 +187,7 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
       overall_band: summary.overallBand,
       overall_result: {
         band: summary.overallBand,
-        rule: OVERALL_RULE,
+        rule: overallRuleOf(summary),
         any_abnormality_band: summary.abnormal?.band ?? null,
         raised_by: summary.raisedByCondition ? summary.likely.map(finding) : [],
         borderline: summary.borderline.map(finding),

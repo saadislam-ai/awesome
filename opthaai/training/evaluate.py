@@ -281,12 +281,21 @@ def overall_outcomes(tz, ty, ts, tasks, recs):
     """How often test images without and with a condition (the abnormal label) get each overall result.
 
     Pooled over the datasets that have both (as the headline metrics), plus each dataset on its own.
-    "low_with_borderline" counts overall Low results that list at least one Possible condition."""
+    "low_with_borderline" counts overall Low results that list at least one Possible condition.
+
+    "borderline_by_condition" gives, per condition and pooled over the same datasets, how often an
+    overall Low result listed that condition as a borderline finding: in images without any condition
+    (abnormal label 0) and in images with that condition (its own label 1). The pooled count above is
+    dominated by a few conditions (cataract, glaucoma); for others (optic disc edema, for one) a Low
+    result with that borderline finding is far more common in eyes that have the condition, so the
+    website quotes these numbers for the condition it names, never the pooled one."""
     ai = tasks.index("abnormal")
     y = ty[:, ai]
     known = y >= 0
     inf = informative(ts[known], y[known])
-    ov, border = overall_band(task_bands(tz, tasks, recs), tasks)
+    b = task_bands(tz, tasks, recs)
+    ov, border = overall_band(b, tasks)
+    pool = known & np.isin(ts, inf)
 
     def counts(mask):
         res = {}
@@ -299,8 +308,16 @@ def overall_outcomes(tz, ty, ts, tasks, recs):
             res[name] = e
         return res
 
+    by_cond = {}
+    for j, t in enumerate(tasks):
+        if j == ai:
+            continue
+        low_t = (ov == 0) & (b[:, j] == 1)
+        by_cond[t] = {name: {"n": int(m.sum()), "low_with_borderline": int((m & low_t).sum())}
+                      for name, m in (("no_condition", pool & (y == 0)), ("condition", pool & (ty[:, j] == 1)))}
     out = {"rule": "abnormal band, raised to likely when any condition is likely",
-           "test_sets": [SOURCE_NAMES.get(s, s) for s in inf], **counts(known & np.isin(ts, inf)),
+           "test_sets": [SOURCE_NAMES.get(s, s) for s in inf], **counts(pool),
+           "borderline_by_condition": by_cond,
            "per_source": {SOURCE_NAMES.get(s, s): counts(known & (ts == s)) for s in inf}}
     return out
 

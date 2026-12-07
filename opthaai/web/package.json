@@ -5,6 +5,9 @@
   "description": "OpthaAI: free in-browser AI screening aid for retinal fundus photos and OCT scans. By Dr. Saad Islam.",
   "author": "Dr. Saad Islam",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "prepare-ort": "node scripts/prepare-ort.mjs",
     "predev": "npm run prepare-ort",

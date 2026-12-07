@@ -8,7 +8,7 @@
  *
  * By Dr. Saad Islam
  */
-import { eyesPhrase, joinList, sharedScale, type OverallOutcomes } from '../../components/content/modelCard.ts'
+import { compareBorderline, countOf, formatCount, frequencyWords, joinList, sharedScale, type OverallOutcomes } from '../../components/content/modelCard.ts'
 import { conditionContent, conditionHref, type UrgencyLevel } from '../../content/conditions.ts'
 import type { GradeResult, TaskResult } from '../../lib/inference-protocol.ts'
 import type { ModelKind } from '../../lib/manifest.ts'
@@ -163,17 +163,23 @@ export function conditionNames(tasks: readonly Pick<TaskResult, 'name' | 'experi
 }
 
 /**
- * Recommended next step for a result. Starts from the overall band. When the
- * overall result is Possible or Likely, it is replaced by the guide's urgency
- * advice when a flagged condition needs care sooner than the band advice
- * says (for example a retinal detachment needs same-day care, and diabetic
- * retinopathy a check within weeks): the advice is then never softer than the
- * urgency of the headline finding. Flagged non-experimental conditions count;
- * experimental ones count when Likely or when they are the headline finding.
+ * Recommended next step for a result. Starts from the overall band. It is
+ * replaced by the guide's urgency advice when a flagged condition needs care
+ * sooner than the band advice says (for example a retinal detachment needs
+ * same-day care, and diabetic retinopathy a check within weeks): the advice
+ * is then never softer than the urgency of the headline finding. Flagged
+ * non-experimental conditions count; experimental ones count when Likely or
+ * when they are the headline finding.
  *
- * When the overall result is Low, a condition can only be borderline
- * (Possible): it does not change the advice, which stays the routine one and
- * asks to mention the borderline findings at the next routine eye exam.
+ * This holds on a Low result too. There a flagged condition can only be
+ * borderline (Possible): it does not raise the overall band, but it keeps its
+ * own urgency, because on the test images a Low result with some borderline
+ * findings (optic disc edema, for one) was several times more common in eyes
+ * with that condition than in eyes without any condition. A borderline
+ * optic disc swelling therefore still asks for a doctor the same or the next
+ * day. Borderline findings whose guide urgency is routine are left to the
+ * next routine eye exam (experimental ones that do not count: the next eye
+ * exam).
  *
  * Whatever the overall band, every condition at Possible or above keeps its
  * warning signs (`warnings`): the symptoms that the guide sends to same-day
@@ -193,8 +199,7 @@ export function nextStepFor(
 ): NextStep {
   const band = summary.overallBand
   const bandRank = URGENCY_RANK[BAND_URGENCY[band]]
-  const counted =
-    band === 'low' ? [] : summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
+  const counted = summary.flagged.filter((task) => !task.experimental || task.band === 'likely' || task.key === summary.headline?.key)
   let best: { task: TaskResult; level: Exclude<UrgencyLevel, 'routine'>; text: string } | null = null
   for (const task of counted) {
     const urgency = urgencyOf(kind, task, grade)
@@ -211,18 +216,28 @@ export function nextStepFor(
       best = { task, level: urgency.level, text: urgency.text }
     }
   }
+  const low = band === 'low'
   const step: NextStep = best
     ? {
         band,
         title: CONDITION_TITLE[best.level],
-        body: `Flagged: ${best.task.name}, ${formatPercent(best.task.p, best.task.thresholds)} (${BAND_LABEL[best.task.band]}${best.task.experimental ? ', experimental estimate' : ''}). ${best.text} Bring this report with you, and do not start, stop or change any treatment based on this result.`,
+        body: `${low ? 'Borderline finding' : 'Flagged'}: ${best.task.name}, ${formatPercent(best.task.p, best.task.thresholds)} (${BAND_LABEL[best.task.band]}${best.task.experimental ? ', experimental estimate' : ''}).${
+          low ? ' The overall result is Low, but this condition reached its own Possible cut-off, so its own advice applies.' : ''
+        } ${best.text} Bring this report with you, and do not start, stop or change any treatment based on this result.`,
         condition: { key: best.task.key, name: best.task.name, level: best.level, href: conditionHref(kind, best.task.key) },
         warnings: [],
       }
     : { ...NEXT_STEP[band], band, condition: null, warnings: [] }
-  if (band === 'low' && summary.borderline.length > 0) {
-    const one = summary.borderline.length === 1
-    step.body = `${step.body} Mention the borderline finding${one ? '' : 's'} (${conditionNames(summary.borderline)}) at your next routine eye exam.`
+  const others = low ? summary.borderline.filter((task) => task.key !== best?.task.key) : []
+  if (others.length > 0) {
+    const one = others.length === 1
+    if (best) {
+      step.body = `${step.body} Also mention the other borderline finding${one ? '' : 's'} (${conditionNames(others)}) at that visit.`
+    } else {
+      // Only borderline findings that do not count (experimental, not the headline) can have a guide urgency above routine here.
+      const routine = others.every((task) => (urgencyOf(kind, task, grade)?.level ?? 'routine') === 'routine')
+      step.body = `${step.body} Mention the borderline finding${one ? '' : 's'} (${conditionNames(others)}) at your next ${routine ? 'routine ' : ''}eye exam.`
+    }
   }
   if (kind === 'fundus' && band === 'low') step.body = `${step.body} ${MILD_DR_NOTE}`
   // Warning signs of every flagged condition, in order of concern (summarizeResult), without repeats.
@@ -248,8 +263,26 @@ export function nextStepFor(
 
 /** What the test images were, per model. */
 const TEST_IMAGES: Record<ModelKind, string> = { fundus: 'test photos', oct: 'test scans' }
-const WITHOUT = 'eyes without any condition'
-const WITH = 'eyes with a condition'
+/** One test image, per model. */
+const IMAGES: Record<ModelKind, string> = { fundus: 'photos', oct: 'scans' }
+/**
+ * The two groups of test images, by the graders' labels. Counts are of
+ * images, not of people or eyes (some datasets have both eyes of a person,
+ * or several scans), and in some datasets the graders looked for diabetic
+ * retinopathy only (the Models page says which).
+ */
+const WITHOUT = 'graded as showing no condition'
+const WITH = 'graded as showing a condition'
+
+/**
+ * A group with how often, and the counts: "about 8 in 10 of those graded as
+ * showing no condition (2,171 of 2,724)", "none of those graded as showing a
+ * condition (0 of 750)". Null when the counts make no sense.
+ */
+function groupPhrase(k: number, n: number, who: string, per: 10 | 100 = 10): string | null {
+  const words = frequencyWords(k, n, per)
+  return words ? `${words} of those ${who} (${countOf(k, n)})` : null
+}
 
 /**
  * Why the overall result is Likely while the any-abnormality score is lower:
@@ -264,9 +297,10 @@ export function raisedByText(summary: Pick<ResultSummary, 'abnormal' | 'likely' 
 }
 
 /**
- * How often the overall band came up on the test images of eyes without and
- * with a condition, from the manifest (`models.<m>.overall`). Null without
- * those numbers: nothing is ever invented.
+ * How often the overall band came up on the test images without and with a
+ * condition (by the graders' labels), from the manifest
+ * (`models.<m>.overall`). Null without those numbers: nothing is ever
+ * invented.
  */
 export function overallFrequencyText(kind: ModelKind, band: Band, outcomes: OverallOutcomes | null | undefined): string | null {
   if (!outcomes) return null
@@ -275,8 +309,8 @@ export function overallFrequencyText(kind: ModelKind, band: Band, outcomes: Over
   const where = `In our ${TEST_IMAGES[kind]}`
   const k = { low: [nc.low, c.low], possible: [nc.possible, c.possible], likely: [nc.likely, c.likely] }[band]
   const per = sharedScale([k[0], nc.n], [k[1], c.n])
-  const healthy = eyesPhrase(k[0], nc.n, WITHOUT, per)
-  const ill = eyesPhrase(k[1], c.n, WITH, per)
+  const healthy = groupPhrase(k[0], nc.n, WITHOUT, per)
+  const ill = groupPhrase(k[1], c.n, WITH, per)
   if (!healthy || !ill) return null
   if (band === 'low') {
     // The message above already says that a Low result does not rule out eye disease.
@@ -288,27 +322,55 @@ export function overallFrequencyText(kind: ModelKind, band: Band, outcomes: Over
   return `${where}, a Likely result came up for ${ill} and for ${healthy}.`
 }
 
-/**
- * How common a Low result with at least one borderline finding was in eyes
- * without any condition (`no_condition.low_with_borderline` of
- * `no_condition.n`), and that it also came up in eyes with a condition
- * (`condition.low_with_borderline`). Null without the first number, or when
- * it is 0.
- */
-export function borderlineFrequencyText(kind: ModelKind, outcomes: OverallOutcomes | null | undefined): string | null {
-  const nc = outcomes?.noCondition
-  const c = outcomes?.condition
-  if (!nc || nc.lowWithBorderline === null || nc.lowWithBorderline === 0) return null
-  const phrase = eyesPhrase(nc.lowWithBorderline, nc.n, WITHOUT)
-  if (!phrase) return null
-  const lead = nc.lowWithBorderline / nc.n >= 0.2 ? 'Borderline findings are common in eyes without any condition' : 'Borderline findings also come up in eyes without any condition'
-  const ill = c && c.lowWithBorderline !== null && c.lowWithBorderline > 0 ? eyesPhrase(c.lowWithBorderline, c.n, WITH) : null
-  return `${lead}: in our ${TEST_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding${ill ? `, and so did ${ill}` : ''}.`
+/** "about 8 in 100, 14 of 170", or "none, 0 of 81". */
+function wordsAndCount(k: number, n: number, per: 10 | 100): string {
+  return `${frequencyWords(k, n, per) ?? ''}, ${countOf(k, n)}`
 }
 
-/** Said when the manifest has no overall numbers (stub or older models). */
+/**
+ * What a Low result with this borderline finding meant on the test images,
+ * from that condition's own numbers (`overall.borderline_by_condition`),
+ * never the pooled ones: how often it came up in test images graded as
+ * showing this condition and in those graded as showing no condition. When
+ * it was more common with the condition (`compareBorderline`; optic disc
+ * edema: about 8 in 100 against about 1 in 100), it says so and that it
+ * should be checked; when about as common (glaucoma: 113 of 720 against 416
+ * of 2,724), that it cannot tell the two apart; otherwise that it also came
+ * up with the condition and does not rule it out. Null without numbers for
+ * this condition.
+ */
+export function borderlineConditionText(
+  kind: ModelKind,
+  task: Pick<TaskResult, 'key' | 'name' | 'experimental'>,
+  outcomes: OverallOutcomes | null | undefined,
+): string | null {
+  const b = outcomes?.byCondition[task.key]
+  if (!b) return null
+  const name = nameWithExperimental(task.name, task.experimental)
+  const where = `in our ${TEST_IMAGES[kind]}`
+  const img = IMAGES[kind]
+  const k0 = b.noCondition.lowWithBorderline
+  const n0 = b.noCondition.n
+  const k1 = b.condition.lowWithBorderline
+  const n1 = b.condition.n
+  if (k0 === 0 && k1 === 0) return `${name}: ${where}, a Low result with this borderline finding did not come up, so there are no numbers for it.`
+  const per = sharedScale([k1, n1], [k0, n0])
+  const how = compareBorderline(b)
+  if (how === 'more') {
+    return `${name}: ${where}, a Low result with this borderline finding was more common in ${img} graded as showing this condition (${wordsAndCount(k1, n1, per)}) than in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}), so it should be checked.`
+  }
+  if (how === 'similar') {
+    return `${name}: ${where}, a Low result with this borderline finding came up about as often in ${img} graded as showing this condition (${wordsAndCount(k1, n1, per)}) as in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}), so it cannot tell the two apart and does not rule the condition out.`
+  }
+  if (k1 === 0) {
+    return `${name}: ${where}, a Low result with this borderline finding came up in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}) and in none of the ${formatCount(n1)} graded as showing this condition, but that does not rule the condition out.`
+  }
+  return `${name}: ${where}, a Low result with this borderline finding came up in ${img} graded as showing no condition (${wordsAndCount(k0, n0, per)}), but also in ${img} graded as showing this condition (${wordsAndCount(k1, n1, per)}), so it does not rule the condition out.`
+}
+
+/** Said when the manifest has no numbers for a borderline condition (stub or older models). */
 const BORDERLINE_GENERIC =
-  "Borderline findings are common, also in eyes without any condition, because each condition's Possible cut-off is set low enough to catch most cases."
+  "Each condition's Possible cut-off is set low enough to catch most cases, so borderline findings come up in eyes without any condition, but also in eyes that have the condition."
 
 export interface BorderlineNote {
   /** "Borderline finding" or "Borderline findings". */
@@ -321,10 +383,11 @@ export interface BorderlineNote {
 /**
  * The borderline findings of a result (conditions in their Possible band,
  * which do not raise the overall band) with what they mean. On a Low result:
- * that they do not change it, how common they are in eyes without any
- * condition, and that they also came up in eyes with a condition (manifest
- * numbers when available), and to mention them at the next routine eye exam
- * (sooner with a warning sign).
+ * that the overall result stays Low, what a Low result with each of these
+ * borderline findings meant on the test images (that condition's own
+ * manifest numbers, `borderlineConditionText`; a general sentence for those
+ * without numbers), and that the next step says when to have them checked
+ * (a borderline finding keeps its condition's urgency, `nextStepFor`).
  * Null when there are none.
  */
 export function borderlineNote(
@@ -340,8 +403,10 @@ export function borderlineNote(
     : 'They reached their own Possible cut-offs but not their Likely cut-offs'
   let body: string
   if (summary.overallBand === 'low') {
-    const freq = outcomes ? borderlineFrequencyText(kind, outcomes) : BORDERLINE_GENERIC
-    body = `${reached}, so the overall result stays Low.${freq ? ` ${freq}` : ''} Mention ${one ? 'it' : 'them'} at your next routine eye exam, and see someone sooner if your vision changes or you notice any of the warning signs listed below.`
+    const known = b.map((task) => borderlineConditionText(kind, task, outcomes))
+    const parts = known.filter((t): t is string => t !== null)
+    if (known.some((t) => t === null)) parts.push(BORDERLINE_GENERIC)
+    body = `${reached}, so the overall result stays Low. ${parts.join(' ')} The next step below says when to have ${one ? 'it' : 'them'} checked.`
   } else {
     body = `${reached}. On ${one ? 'its' : 'their'} own, a borderline finding does not change the overall result. Mention ${one ? 'it' : 'them'} at your eye exam.`
   }

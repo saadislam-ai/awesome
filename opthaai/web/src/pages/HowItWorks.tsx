@@ -13,12 +13,13 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import {
+  borderlineMoreCommonWithCondition,
   countOf,
   experimentalReasonText,
-  eyesPhrase,
   frequencyWords,
   joinList,
   overallOutcomes,
+  sharedScale,
   specificityFloorConditions,
   thresholdPercent,
 } from '../components/content/modelCard.ts'
@@ -253,10 +254,14 @@ export default function HowItWorks() {
           healthy eyes would get Possible or Likely, and an overall Possible would then tell you very little.
         </p>
         <p>
-          Borderline findings are common in healthy eyes, but they also come up in eyes with a condition, and a Low
-          result does not rule out eye disease. Mention a borderline finding at your next routine eye exam. Its warning
-          signs, listed with the next steps, still apply: symptoms such as a sudden loss of vision need same-day or
-          emergency care whatever the result says.
+          Borderline findings come up in many images that the graders found no condition in, but also in eyes with a
+          condition, and a Low result does not rule out eye disease. What a borderline finding means depends on the
+          condition: for some, a Low result with that borderline finding was more common in test images with the
+          condition than in those without any condition. So a borderline finding keeps its
+          own advice from the conditions guide: a borderline optic disc swelling still needs a doctor the same or the
+          next day, and only borderline findings that need no quicker check are left to the next routine eye exam. Its
+          warning signs, listed with the next steps, still apply: symptoms such as a sudden loss of vision need
+          same-day or emergency care whatever the result says.
           <OverallNumbers manifest={manifest} />
         </p>
       </Step>
@@ -433,10 +438,12 @@ function SpecificityFloorList({ manifest }: { manifest: Manifest | null }) {
 }
 
 /**
- * How often the overall result was Low on test images without any condition,
- * how often it was Low with a borderline finding, and that a Low result with
- * a borderline finding also came up in eyes with a condition, per model
- * (manifest `overall`). Nothing when the manifest has no such numbers.
+ * How often the overall result was Low on test images graded as showing no
+ * condition, how often it was Low with a borderline finding, and that a Low
+ * result with a borderline finding also came up in images graded as showing
+ * a condition, per model (manifest `overall`); then the conditions for which
+ * a Low result with that borderline finding was more common with the
+ * condition. Nothing when the manifest has no such numbers.
  */
 function OverallNumbers({ manifest }: { manifest: Manifest | null }) {
   if (!manifest) return null
@@ -445,23 +452,31 @@ function OverallNumbers({ manifest }: { manifest: Manifest | null }) {
     if (!o) return []
     const nc = o.noCondition
     const c = o.condition
-    const low = frequencyWords(nc.low, nc.n)
+    // All shares of one model on one scale, so that they can be compared.
+    const said: Array<[number, number]> = [[nc.low, nc.n]]
+    if (nc.lowWithBorderline) said.push([nc.lowWithBorderline, nc.n])
+    if (c.lowWithBorderline) said.push([c.lowWithBorderline, c.n])
+    const per = sharedScale(...said)
+    const low = frequencyWords(nc.low, nc.n, per)
     if (!low) return []
-    const border = nc.lowWithBorderline ? frequencyWords(nc.lowWithBorderline, nc.n) : null
-    const ill = c.lowWithBorderline ? eyesPhrase(c.lowWithBorderline, c.n, 'eyes with a condition') : null
+    const border = nc.lowWithBorderline ? frequencyWords(nc.lowWithBorderline, nc.n, per) : null
+    const ill = c.lowWithBorderline ? frequencyWords(c.lowWithBorderline, c.n, per) : null
     const what = kind === 'oct' ? 'OCT test scans' : 'fundus test photos'
+    const pointers = borderlineMoreCommonWithCondition(manifest.models[kind]).map((t) => t.name)
     return [
-      `On the ${what} of eyes without any condition, the overall result was Low for ${low} (${countOf(nc.low, nc.n)})${
+      `Of the ${what} graded as showing no condition, the overall result was Low for ${low} (${countOf(nc.low, nc.n)})${
         border && nc.lowWithBorderline ? `, and Low with at least one borderline finding for ${border} (${countOf(nc.lowWithBorderline, nc.n)})` : ''
-      }.${ill ? ` A Low result with a borderline finding also came up for ${ill}.` : ''}`,
+      }.${ill && c.lowWithBorderline ? ` A Low result with a borderline finding also came up for ${ill} of those graded as showing a condition (${countOf(c.lowWithBorderline, c.n)}).` : ''}${
+        pointers.length > 0 ? ` It was more common with the condition than without any condition for ${joinList(pointers)}.` : ''
+      }`,
     ]
   })
   if (parts.length === 0) return null
   return (
     <>
       {' '}
-      {parts.join(' ')} The <Link to="/models#fundus-overall">Models page</Link> gives every overall result, for eyes
-      with and without a condition, and for each test dataset.
+      {parts.join(' ')} The <Link to="/models#fundus-overall">Models page</Link> gives every overall result, for each
+      condition as a borderline finding, and for each test dataset.
     </>
   )
 }

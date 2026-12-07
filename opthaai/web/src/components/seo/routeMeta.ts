@@ -94,3 +94,16 @@ export function canonicalUrl(pathname: string): string {
   const clean = pathname.replace(/\/+$/, '')
   return `${SITE_URL}${clean || '/'}`
 }
+
+/**
+ * The canonical URL for the address in the browser, or null when it is not
+ * one of the site's pages (the 404 page has none, like dist/404.html). A
+ * variant of a page's address (other letter case, trailing slash) gets that
+ * page's own canonical URL: the router ignores case, so /Analyze shows the
+ * Analyze page, but only /analyze is indexed.
+ */
+export function canonicalFor(pathname: string): string | null {
+  const clean = (pathname.replace(/\/+$/, '') || '/').toLowerCase()
+  const route = Object.keys(ROUTE_META).find((r) => r.toLowerCase() === clean)
+  return route ? canonicalUrl(route) : null
+}

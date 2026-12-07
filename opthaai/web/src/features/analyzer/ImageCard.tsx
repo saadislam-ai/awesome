@@ -33,6 +33,7 @@ import {
   type ModalitySource,
 } from './model.ts'
 import { nextStepFor } from './advice.ts'
+import { needsReload } from './loadError.ts'
 import { NextSteps } from './NextSteps.tsx'
 import { ResultSummary } from './ResultSummary.tsx'
 import { analyzerStore, useAnalyzer } from './store.ts'
@@ -373,6 +374,12 @@ function ErrorState({ item }: { item: AnalyzerItem }) {
     <Callout tone="danger" title="This image could not be analyzed">
       <p data-testid="item-error">{item.error}</p>
       <div className="mt-3 flex flex-wrap gap-2">
+        {needsReload(item.error) ? (
+          // The site was updated since this page was opened: only a reload helps (results are kept until then).
+          <Button size="sm" variant="secondary" leftIcon={<IconRefresh size={16} />} onClick={() => window.location.reload()} data-testid="reload-page">
+            Reload page
+          </Button>
+        ) : null}
         {item.retryable ? (
           <Button size="sm" variant="secondary" leftIcon={<IconRefresh size={16} />} onClick={() => retryAndKeepFocus(item.id)}>
             Try again

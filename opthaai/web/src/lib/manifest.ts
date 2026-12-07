@@ -249,6 +249,12 @@ export interface DatasetSpec {
   use?: string
   /** A caveat about the dataset, e.g. that it was split per image because it has no patient IDs. */
   note?: string
+  /**
+   * Set when the graders looked for one condition only, e.g. "diabetic
+   * retinopathy" for DR grading sets: there an image "without any condition"
+   * only had no DR found.
+   */
+  graded_only_for?: string
   [extra: string]: unknown
 }
 
@@ -297,6 +303,15 @@ export interface OverallOutcomesSpec {
   no_condition?: OverallGroupCounts | null
   condition?: OverallGroupCounts | null
   per_source?: Record<string, { no_condition?: OverallGroupCounts | null; condition?: OverallGroupCounts | null }> | null
+  /**
+   * Per condition key, pooled over `test_sets`: of the images without any
+   * condition and of the images with this condition (`n`), how many got a
+   * Low overall result that listed this condition as a borderline finding.
+   */
+  borderline_by_condition?: Record<
+    string,
+    { no_condition?: { n?: number | null; low_with_borderline?: number | null } | null; condition?: { n?: number | null; low_with_borderline?: number | null } | null }
+  > | null
   [extra: string]: unknown
 }
 

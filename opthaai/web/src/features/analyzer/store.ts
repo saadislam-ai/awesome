@@ -36,8 +36,12 @@ import {
   DOWNLOAD_CANCELLED_TEXT,
   DOWNLOAD_FAILURE_TEXT,
   downloadFailureKind,
+  isMissingFileError,
+  mayBeSiteUpdate,
   SAMPLE_DOWNLOAD_FAILURE_TEXT,
   sampleServerErrorText,
+  SITE_UPDATED_TEXT,
+  siteWasUpdated,
 } from './loadError.ts'
 import {
   BUSY_STATUSES,
@@ -135,6 +139,16 @@ export function friendlyError(e: unknown, file?: FileCheck, online: boolean = br
       message: 'The AI engine could not be started. Check your internet connection and try again.',
       retryable: true,
       resetEngine: true,
+    }
+  }
+  if (isMissingFileError(e)) {
+    // Not found: with content-hashed file names this is almost always a page
+    // opened before the site was updated, not the reader's connection.
+    const status = msg.match(/HTTP (\d{3})/)?.[1]
+    return {
+      message: `The AI model could not be found on the site (HTTP ${status}). The site may have been updated since this page was opened: save or print any results you want to keep (a reload clears them), then reload the page.`,
+      retryable: true,
+      resetEngine: false,
     }
   }
   if (/fetch|network|Failed to load|HTTP/i.test(msg)) {
@@ -504,7 +518,10 @@ export class AnalyzerStore {
       const parts = [`overall result ${BAND_LABEL[summary.overallBand]}`]
       if (summary.abnormal) parts.push(`any abnormality ${formatPercent(summary.abnormal.p, summary.abnormal.thresholds)}`)
       if (summary.headline) {
-        parts.push(`most notable finding ${summary.headline.name}, ${formatPercent(summary.headline.p, summary.headline.thresholds)} (${BAND_LABEL[summary.headline.band]})`)
+        // The same labels as the card (ResultSummary): borderline and experimental.
+        const h = summary.headline
+        const tags = [BAND_LABEL[h.band], ...(h.band === 'possible' ? ['borderline'] : []), ...(h.experimental ? ['experimental'] : [])]
+        parts.push(`most notable finding ${h.name}, ${formatPercent(h.p, h.thresholds)} (${tags.join(', ')})`)
       }
       this.announce(`Analysis complete for "${item.name}": ${parts.join('; ')}.`)
     } catch (e) {
@@ -521,7 +538,13 @@ export class AnalyzerStore {
         e instanceof ImageDecodeError && e.reason === 'unreadable'
           ? await checkFile(start.file, start.name).catch(() => undefined)
           : undefined
-      const err = friendlyError(e, check)
+      let err = friendlyError(e, check)
+      // Online, and the engine or a model could not be downloaded or was not
+      // found: if the site was deployed again since this page was opened, the
+      // files of this page's version are gone and only a reload helps.
+      if (mayBeSiteUpdate(e) && (await siteWasUpdated())) {
+        err = { message: SITE_UPDATED_TEXT, retryable: false, resetEngine: true }
+      }
       if (err.resetEngine) {
         // onnxruntime keeps a failed backend start (for example a dropped
         // runtime download) inside the worker, so every later run would fail

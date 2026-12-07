@@ -8,7 +8,17 @@
  */
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { countOf, eyesPhrase, frequencyWords, overallOutcomes, sharedScale, type OverallOutcomes } from '../components/content/modelCard.ts'
+import {
+  borderlineMoreCommonWithCondition,
+  countOf,
+  formatCount,
+  frequencyWords,
+  joinList,
+  limitedGrading,
+  overallOutcomes,
+  sharedScale,
+  type OverallOutcomes,
+} from '../components/content/modelCard.ts'
 import type { Manifest } from '../lib/manifest.ts'
 
 export interface FaqContext {
@@ -27,47 +37,89 @@ function outcomesOf(manifest: Pick<Manifest, 'models'> | null | undefined): { fu
   return { fundus: overallOutcomes(manifest?.models?.fundus), oct: overallOutcomes(manifest?.models?.oct) }
 }
 
+/** One test image, per model. */
+const IMAGES = { fundus: 'photos', oct: 'scans' } as const
+
 /**
- * "For fundus photos, about 5 in 10 test images of eyes without any condition
- * (1,306 of 2,724) got a Low result with at least one borderline finding,
- * and so did about 9 in 100 test images of eyes with a condition (457 of
- * 4,984)."
+ * "For fundus photos, borderline findings were common: about 48 in 100 test
+ * photos graded as showing no condition (1,306 of 2,724) got a Low result with
+ * at least one borderline finding, and so did about 9 in 100 of those graded
+ * as showing a condition (457 of 4,984)." "Common" only from 20 percent up,
+ * per model (OCT: 58 of 297 is not).
  */
 function borderlineShares(o: ReturnType<typeof outcomesOf>): string[] {
   return (['fundus', 'oct'] as const).flatMap((kind) => {
     const nc = o[kind]?.noCondition
     if (!nc || nc.lowWithBorderline === null) return []
-    const phrase = eyesPhrase(nc.lowWithBorderline, nc.n, 'test images of eyes without any condition')
     const c = o[kind]?.condition
-    const ill = c && c.lowWithBorderline ? eyesPhrase(c.lowWithBorderline, c.n, 'test images of eyes with a condition') : null
-    return phrase ? [`For ${MODEL_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding${ill ? `, and so did ${ill}` : ''}.`] : []
+    // Both shares on one scale.
+    const per = c && c.lowWithBorderline !== null ? sharedScale([nc.lowWithBorderline, nc.n], [c.lowWithBorderline, c.n]) : 10
+    const share = frequencyWords(nc.lowWithBorderline, nc.n, per)
+    if (!share) return []
+    const lead = nc.lowWithBorderline / nc.n >= 0.2 ? 'borderline findings were common' : 'borderline findings came up less often'
+    const ill = c && c.lowWithBorderline !== null ? frequencyWords(c.lowWithBorderline, c.n, per) : null
+    return [
+      `For ${MODEL_IMAGES[kind]}, ${lead}: ${share} test ${IMAGES[kind]} graded as showing no condition (${countOf(nc.lowWithBorderline, nc.n)}) got a Low result with at least one borderline finding${
+        c && ill && c.lowWithBorderline ? `, and so did ${ill} of those graded as showing a condition (${countOf(c.lowWithBorderline, c.n)})` : ''
+      }.`,
+    ]
   })
 }
 
 /**
- * "For fundus photos of eyes without any condition, the overall result was
- * Low for about 8 in 10 (2,171 of 2,724), Possible for about 11 in 100 (309
- * of 2,724) and Likely for about 9 in 100 (244 of 2,724)."
+ * "For fundus photos that was the case for Glaucoma (suspect), ... and Optic
+ * disc edema." The conditions for which a Low result with that borderline
+ * finding was more common in test images with the condition than in those
+ * without any condition (manifest `overall.borderline_by_condition`).
+ */
+function borderlinePointers(manifest: Pick<Manifest, 'models'> | null | undefined): string[] {
+  return (['fundus', 'oct'] as const).flatMap((kind) => {
+    const names = borderlineMoreCommonWithCondition(manifest?.models?.[kind]).map((t) => t.name)
+    return names.length > 0 ? [`For ${MODEL_IMAGES[kind]} that was the case for ${joinList(names)}.`] : []
+  })
+}
+
+/**
+ * "For fundus photos graded as showing no condition, the overall result was
+ * Low for about 80 in 100 (2,171 of 2,724), Possible for about 11 in 100 (309
+ * of 2,724) and Likely for about 9 in 100 (244 of 2,724)." All three on one
+ * scale, so that one sentence never mixes "in 10" and "in 100".
  */
 function healthyShares(o: ReturnType<typeof outcomesOf>): string[] {
   return (['fundus', 'oct'] as const).flatMap((kind) => {
     const nc = o[kind]?.noCondition
     if (!nc) return []
-    // Possible and Likely on one scale, so that close shares do not read as different.
-    const per = sharedScale([nc.possible, nc.n], [nc.likely, nc.n])
-    const w = (k: number, p: 10 | 100 = 10) => frequencyWords(k, nc.n, p)
+    // Low, Possible and Likely on one scale, so that close shares do not read as different.
+    const per = sharedScale([nc.possible, nc.n], [nc.likely, nc.n]) === 100 || nc.low / nc.n < 0.2 ? 100 : 10
+    const w = (k: number) => frequencyWords(k, nc.n, per)
     return [
-      `For ${MODEL_IMAGES[kind]} of eyes without any condition, the overall result was Low for ${w(nc.low)} (${countOf(nc.low, nc.n)}), Possible for ${w(nc.possible, per)} (${countOf(nc.possible, nc.n)}) and Likely for ${w(nc.likely, per)} (${countOf(nc.likely, nc.n)}).`,
+      `For ${MODEL_IMAGES[kind]} graded as showing no condition, the overall result was Low for ${w(nc.low)} (${countOf(nc.low, nc.n)}), Possible for ${w(nc.possible)} (${countOf(nc.possible, nc.n)}) and Likely for ${w(nc.likely)} (${countOf(nc.likely, nc.n)}).`,
     ]
   })
 }
 
-/** "For fundus photos of eyes with a condition, the overall result was Low for about 1 in 10 (655 of 4,984)." */
+/** "For fundus photos graded as showing a condition, the overall result was still Low for about 13 in 100 (655 of 4,984)." */
 function missedShares(o: ReturnType<typeof outcomesOf>): string[] {
   return (['fundus', 'oct'] as const).flatMap((kind) => {
     const c = o[kind]?.condition
     const words = c ? frequencyWords(c.low, c.n) : null
-    return c && words ? [`For ${MODEL_IMAGES[kind]} of eyes with a condition, the overall result was still Low for ${words} (${countOf(c.low, c.n)}).`] : []
+    return c && words ? [`For ${MODEL_IMAGES[kind]} graded as showing a condition, the overall result was still Low for ${words} (${countOf(c.low, c.n)}).`] : []
+  })
+}
+
+/**
+ * "In APTOS 2019, IDRiD and Messidor-2 the graders looked only for diabetic
+ * retinopathy, so there "no condition" means no diabetic retinopathy (1,431 of
+ * the 2,724 fundus photos graded as showing no condition)."
+ */
+function gradingLimits(manifest: Pick<Manifest, 'models'> | null | undefined, o: ReturnType<typeof outcomesOf>): string[] {
+  return (['fundus', 'oct'] as const).flatMap((kind) => {
+    const nc = o[kind]?.noCondition
+    if (!nc) return []
+    return limitedGrading(manifest?.models?.[kind]).map(
+      (g) =>
+        `In ${joinList(g.sets)} the graders looked only for ${g.gradedFor}, so there "no condition" means no ${g.gradedFor} (${formatCount(g.noCondition)} of the ${formatCount(nc.n)} ${MODEL_IMAGES[kind]} graded as showing no condition).`,
+    )
   })
 }
 
@@ -80,8 +132,10 @@ export interface FaqItem {
 export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): FaqItem[] {
   const outcomes = outcomesOf(manifest)
   const borderline = borderlineShares(outcomes)
+  const pointers = borderlinePointers(manifest)
   const healthy = healthyShares(outcomes)
   const missed = missedShares(outcomes)
+  const limits = gradingLimits(manifest, outcomes)
   return [
     {
       id: 'faq-diagnosis',
@@ -255,12 +309,20 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
           </p>
           <p className="mt-3">
             {borderline.length > 0
-              ? `Borderline findings are common in eyes without any condition, as the test images showed, but they also come up in eyes with a condition. ${borderline.join(' ')}`
+              ? borderline.join(' ')
               : 'How often this happened on test images is shown once the trained models are installed.'}{' '}
-            So mention a borderline finding on a Low result at your next routine eye exam. A Low result does not rule
-            out eye disease, and the warning signs listed with your next steps still apply: a sudden loss of vision,
-            flashes, new floaters, a curtain or shadow over your vision, or a sudden dark or distorted spot in your
-            central vision need emergency care immediately.
+            But what a borderline finding means depends on the condition. For some conditions, a Low result with that
+            borderline finding was more common in test images with the condition than in those without any condition,
+            so it points towards the condition rather than away from it.{pointers.length > 0 ? ` ${pointers.join(' ')}` : ''}{' '}
+            The result card gives the numbers for the condition it names.
+          </p>
+          <p className="mt-3">
+            So follow the next step shown with your result: a borderline finding keeps its own advice from the{' '}
+            <Link to="/conditions">conditions guide</Link>, so a borderline optic disc swelling, for example, still
+            needs a doctor the same or the next day, while a borderline finding that needs no quicker check can wait
+            for your next routine eye exam. A Low result does not rule out eye disease, and the warning signs listed
+            with your next steps still apply: a sudden loss of vision, flashes, new floaters, a curtain or shadow over
+            your vision, or a sudden dark or distorted spot in your central vision need emergency care immediately.
           </p>
         </>
       ),
@@ -272,9 +334,10 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
         <>
           <p>
             {healthy.length > 0
-              ? `These numbers come from test images that the models never saw during training. ${healthy.join(' ')}`
-              : 'These numbers are shown once the trained models are installed.'}{' '}
-            So a Possible or Likely result can be a false alarm, and an eye examination is the way to find out.
+              ? `These numbers come from test images that the models never saw during training, by the graders' labels. ${healthy.join(' ')}`
+              : 'These numbers are shown once the trained models are installed.'}
+            {limits.length > 0 ? ` ${limits.join(' ')}` : ''} So a Possible or Likely result can be a false alarm, and an
+            eye examination is the way to find out.
           </p>
           <p className="mt-3">
             It also misses disease.{missed.length > 0 ? ` ${missed.join(' ')}` : ''} Individual conditions are flagged

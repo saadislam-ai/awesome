@@ -116,9 +116,24 @@ Possible was more common in eyes without a condition than in eyes with one.
 Whatever the overall band, every condition at Possible or above keeps its
 condition-specific warning signs (symptoms that need same-day or emergency
 care, for example a curtain over the vision for a retinal detachment), and
-the headline rule above still applies. On a Low result, borderline findings
-are worth mentioning at the next routine eye exam; the website says how
-common they are in eyes without any condition.
+the headline rule above still applies. A borderline finding also keeps its
+own advice from the conditions guide when it sets the next step (the same
+conditions count as on a Possible result: non-experimental ones, and an
+experimental one that is the headline): on a Low result a borderline optic
+disc swelling still asks for a doctor the same or the next day, a
+borderline diabetic retinopathy for a check within a few weeks. Only
+borderline findings whose guide urgency is routine are left to the next
+routine eye exam. The reason is in the test data: for some conditions (optic
+disc edema: 14 of 170 test photos with it, against 33 of 2,724 without any
+condition) a Low result with that borderline finding is far more common in
+eyes that have the condition, so it is not reassuring. The result card
+quotes, for each borderline finding it names, that condition's own numbers
+(`borderline_by_condition`), never the pooled share of Low results with any
+borderline finding. It calls a borderline finding more common with the
+condition only from 1.25 times the share without any condition
+(`BORDERLINE_MORE_COMMON_RATIO` in `web/src/components/content/modelCard.ts`);
+closer shares (glaucoma: 113 of 720 against 416 of 2,724) are described as
+about as common, so that the borderline finding cannot tell the two apart.
 
 `models.<m>.overall` (optional; absent in the stub and older manifests) holds
 the test outcomes of this rule, copied unchanged from `<model>_metrics.json`
@@ -131,12 +146,24 @@ by `make_manifest.py`:
   low_with_borderline }`, the number of test images and how many got each
   overall band; `low_with_borderline` counts the Low results that listed at
   least one borderline (Possible) condition;
-* `per_source`: the same two entries for each dataset.
+* `borderline_by_condition` (optional): per condition key, `{ no_condition:
+  { n, low_with_borderline }, condition: { n, low_with_borderline } }`,
+  pooled over the same `test_sets`: of the images without any condition
+  (`abnormal` label 0) and of the images with that condition (its own label
+  1), how many got a Low overall result that listed this condition as a
+  borderline finding;
+* `per_source`: the `no_condition` and `condition` entries for each dataset.
 
-The website quotes how often each overall result came up in eyes without and
-with a condition (result card, Models page, FAQ) only from these numbers,
-with the counts; without them it shows nothing or "pending", never invented
-numbers.
+"Without any condition" follows the graders' labels. Datasets graded for one
+condition only carry `graded_only_for` (for example `"diabetic
+retinopathy"` for APTOS 2019, EyePACS, IDRiD and Messidor-2, whose grade 0
+images count as without any condition) and a `note`; the website says so
+next to the overall numbers.
+
+The website quotes how often each overall result came up in test images
+without and with a condition (result card, Models page, FAQ) only from these
+numbers, with the counts; without them it shows nothing or "pending", never
+invented numbers.
 
 ### Heatmaps (class activation maps)
 
@@ -238,6 +265,8 @@ no crop, no aspect preservation), replicate to 3 channels, normalise.
                    "test_sets": ["Messidor-2"],
                    "no_condition": { "n": 100, "low": 80, "possible": 11, "likely": 9, "low_with_borderline": 48 },
                    "condition": { "n": 200, "low": 26, "possible": 19, "likely": 155, "low_with_borderline": 18 },
+                   "borderline_by_condition": { "dr": { "no_condition": { "n": 100, "low_with_borderline": 6 },
+                                                        "condition": { "n": 150, "low_with_borderline": 4 } } },
                    "per_source": { "Messidor-2": { "no_condition": {}, "condition": {} } } },
       "datasets": [ { "name": "ODIR-5K", "license": "...", "url": "...", "images": 0, "use": "train/test" } ] },
     "oct": { "...": "same shape without grade" }

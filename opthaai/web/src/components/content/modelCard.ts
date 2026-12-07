@@ -860,6 +860,22 @@ export interface OverallSource {
   condition: OverallGroup | null
 }
 
+/** Of `n` test images of one group, `lowWithBorderline` got a Low overall result that listed this condition as borderline. */
+export interface BorderlineCount {
+  n: number
+  lowWithBorderline: number
+}
+
+/**
+ * For one condition (`overall.borderline_by_condition.<key>`): how often a
+ * Low overall result listed it as a borderline finding, in test images
+ * without any condition and in test images with this condition.
+ */
+export interface ConditionBorderline {
+  noCondition: BorderlineCount
+  condition: BorderlineCount
+}
+
 /**
  * Test outcomes of the overall result (`models.<m>.overall`, written by
  * training/evaluate.py `overall_outcomes()`): pooled over `testSets` and per
@@ -873,6 +889,16 @@ export interface OverallOutcomes {
   noCondition: OverallGroup
   condition: OverallGroup
   perSource: OverallSource[]
+  /** Per condition key; empty when the manifest does not give them. */
+  byCondition: Record<string, ConditionBorderline>
+}
+
+/** `{ n, low_with_borderline }` with whole counts, n > 0 and the count at most n; else null. */
+function borderlineCount(v: unknown): BorderlineCount | null {
+  const o = obj(v)
+  const n = count(o?.n)
+  const k = count(o?.low_with_borderline)
+  return n !== null && k !== null && n > 0 && k <= n ? { n, lowWithBorderline: k } : null
 }
 
 /** One group's counts; null unless the band counts are whole numbers that add up to `n` (> 0). */
@@ -909,41 +935,51 @@ export function overallOutcomes(spec: Pick<ModelSpec, 'overall'> | null | undefi
         return a || b ? [{ name, noCondition: a, condition: b }] : []
       })
     : []
-  return { rule: str(o.rule), testSets: strList(o.test_sets), noCondition, condition, perSource }
+  const byCondition: Record<string, ConditionBorderline> = {}
+  for (const [key, raw] of Object.entries(obj(o.borderline_by_condition) ?? {})) {
+    const a = borderlineCount(obj(raw)?.no_condition)
+    const b = borderlineCount(obj(raw)?.condition)
+    if (a && b) byCondition[key] = { noCondition: a, condition: b }
+  }
+  return { rule: str(o.rule), testSets: strList(o.test_sets), noCondition, condition, perSource, byCondition }
 }
+
+/** Largest relative error allowed when a share is said per 10 ("about 1 in 10" for 13 percent would be 23 percent off). */
+const PER_10_MAX_ERROR = 0.15
 
 /**
  * How often `k` of `n` happened, in words a lay reader can picture: "about 8
- * in 10", "about 9 in 100", "more than 9 in 10", "fewer than 1 in 100",
- * "none" or "all". Never rounds to all or none when it is not. Null when the
- * counts make no sense (n is 0, or k is outside 0..n). `per` 100 always
- * counts per 100 ("about 11 in 100"), for comparing two small shares.
+ * in 10", "about 13 in 100", "more than 9 in 10", "fewer than 1 in 100",
+ * "none" or "all". Never rounds to all or none when it is not. Said per 10
+ * only from 20 percent up and when the rounding is off by at most 15 percent
+ * of the share (so 13 percent is "about 13 in 100", never "about 1 in 10",
+ * and 25 percent "about 25 in 100"); otherwise per 100. Null when the counts
+ * make no sense (n is 0, or k is outside 0..n). `per` 100 always counts per
+ * 100 ("about 11 in 100"), for comparing two small shares.
  */
 export function frequencyWords(k: number, n: number, per: 10 | 100 = 10): string | null {
   if (!(n > 0) || !(k >= 0) || k > n || !Number.isFinite(k) || !Number.isFinite(n)) return null
   if (k === 0) return 'none'
   if (k === n) return 'all'
   const r = k / n
-  if (per === 100) {
-    if (r >= 0.995) return 'more than 99 in 100'
-    return r >= 0.01 ? `about ${Math.round(r * 100)} in 100` : 'fewer than 1 in 100'
+  if (per === 10) {
+    if (r >= 0.95) return 'more than 9 in 10'
+    const tens = Math.round(r * 10)
+    if (r >= 0.2 && Math.abs(tens / 10 - r) / r <= PER_10_MAX_ERROR) return `about ${tens} in 10`
   }
-  if (r >= 0.95) return 'more than 9 in 10'
-  if (r >= 0.095) return `about ${Math.round(r * 10)} in 10`
-  if (r >= 0.01) return `about ${Math.round(r * 100)} in 100`
-  return 'fewer than 1 in 100'
+  if (r >= 0.995) return 'more than 99 in 100'
+  return r >= 0.01 ? `about ${Math.round(r * 100)} in 100` : 'fewer than 1 in 100'
 }
 
 /**
- * The scale for two shares said in one sentence: per 100 when both are small
- * and one of them would be said per 100 anyway, so that close numbers are not
- * read as different ("about 11 in 100 ... and about 9 in 100", not "about 1
- * in 10 ... and about 9 in 100"); otherwise per 10.
+ * The scale for shares said together (two or more, as [count, total]): per
+ * 100 when any is under 20 percent (and so said per 100 anyway), so that
+ * shares that are compared are never said on different scales ("about 80 in
+ * 100 ... but also about 13 in 100", "about 22 in 100 ... about 9 in 100",
+ * never "about 2 in 10 ... about 9 in 100"); otherwise per 10.
  */
-export function sharedScale(a: readonly [number, number], b: readonly [number, number]): 10 | 100 {
-  const ra = a[1] > 0 ? a[0] / a[1] : 0
-  const rb = b[1] > 0 ? b[0] / b[1] : 0
-  return ra < 0.2 && rb < 0.2 && (ra < 0.095 || rb < 0.095) ? 100 : 10
+export function sharedScale(...shares: ReadonlyArray<readonly [number, number]>): 10 | 100 {
+  return shares.some(([k, n]) => (n > 0 ? k / n : 0) < 0.2) ? 100 : 10
 }
 
 /** "2,171 of 2,724". */
@@ -967,4 +1003,83 @@ export function eyesPhrase(k: number, n: number, who: string, per: 10 | 100 = 10
 /** The share as a percentage with one decimal and the count, for tables: "79.7% (2,171)". */
 export function sharePercentCount(k: number, n: number): string {
   return n > 0 ? `${formatMetric(k / n, 'percent')} (${formatCount(k)})` : 'pending'
+}
+
+/**
+ * Test datasets of the overall result whose graders looked for one condition
+ * only (manifest dataset field `graded_only_for`, e.g. the diabetic
+ * retinopathy grading sets APTOS 2019, IDRiD and Messidor-2): there "without
+ * any condition" means only that this condition was not found. Grouped by
+ * that condition, with the number of pooled test images without any
+ * condition that come from these datasets. Empty without such datasets or
+ * without overall numbers.
+ */
+export interface LimitedGrading {
+  /** "diabetic retinopathy". */
+  gradedFor: string
+  /** Result names of the datasets ("APTOS 2019"). */
+  sets: string[]
+  /** Test images without any condition from these datasets. */
+  noCondition: number
+}
+
+export function limitedGrading(spec: Pick<ModelSpec, 'overall' | 'datasets'> | null | undefined): LimitedGrading[] {
+  const o = overallOutcomes(spec)
+  if (!o || !spec) return []
+  const datasets = Array.isArray(spec.datasets) ? spec.datasets.filter((d) => obj(d) !== null) : []
+  const groups = new Map<string, LimitedGrading>()
+  for (const s of o.perSource) {
+    if (o.testSets.length > 0 && !o.testSets.includes(s.name)) continue
+    const what = str(datasetForSource(s.name, datasets)?.graded_only_for)
+    if (!what) continue
+    const g = groups.get(what) ?? { gradedFor: what, sets: [], noCondition: 0 }
+    g.sets.push(s.name)
+    g.noCondition += s.noCondition?.n ?? 0
+    groups.set(what, g)
+  }
+  return [...groups.values()]
+}
+
+/**
+ * A Low result with a borderline finding counts as more common in test
+ * images with that condition only from this many times its share in images
+ * without any condition. Smaller differences are within the noise of these
+ * test sets (glaucoma: 113 of 720 against 416 of 2,724, 15.7 against 15.3
+ * percent) and are described as about as common, never as pointing towards
+ * the condition.
+ */
+export const BORDERLINE_MORE_COMMON_RATIO = 1.25
+
+/**
+ * How a Low result with this borderline finding compared between test images
+ * with the condition and test images without any condition: 'more' (at least
+ * `BORDERLINE_MORE_COMMON_RATIO` times as common with the condition),
+ * 'similar' (within that ratio either way), 'less', or 'none' (it came up in
+ * neither group).
+ */
+export function compareBorderline(b: ConditionBorderline): 'more' | 'similar' | 'less' | 'none' {
+  const k0 = b.noCondition.lowWithBorderline
+  const k1 = b.condition.lowWithBorderline
+  if (k0 === 0 && k1 === 0) return 'none'
+  const r0 = k0 / b.noCondition.n
+  const r1 = k1 / b.condition.n
+  if (k1 > 0 && r1 >= r0 * BORDERLINE_MORE_COMMON_RATIO) return 'more'
+  if (k1 > 0 && r1 * BORDERLINE_MORE_COMMON_RATIO >= r0) return 'similar'
+  return 'less'
+}
+
+/**
+ * The conditions of a model for which a Low result with that condition as a
+ * borderline finding was more common in test images with the condition than
+ * in test images without any condition (`overall.borderline_by_condition`,
+ * `compareBorderline` 'more'), in the model's task order: for these a
+ * borderline finding points towards the condition rather than away from it.
+ */
+export function borderlineMoreCommonWithCondition(spec: Pick<ModelSpec, 'overall' | 'tasks'> | null | undefined): TaskSpec[] {
+  const o = overallOutcomes(spec)
+  if (!o || !spec || !Array.isArray(spec.tasks)) return []
+  return spec.tasks.filter((t) => {
+    const b = o.byCondition[t.key]
+    return !!b && compareBorderline(b) === 'more'
+  })
 }

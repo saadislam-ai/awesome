@@ -1,9 +1,11 @@
 /**
  * Next steps for one result: advice for the overall band (or the urgency
- * advice of a flagged condition that needs care sooner than that), the
- * warning signs of every condition at Possible or above whatever the overall
- * band (symptoms that need same-day or emergency care), the emergency
- * symptoms note and the "not a diagnosis" disclaimer.
+ * advice of a flagged condition that needs care sooner than that, also when
+ * it is a borderline finding on a Low result: then the icon is not the
+ * reassuring Low check mark), the warning signs of every condition at
+ * Possible or above whatever the overall band (symptoms that need same-day
+ * or emergency care; on a Low result they belong to borderline findings),
+ * the emergency symptoms note and the "not a diagnosis" disclaimer.
  * By Dr. Saad Islam
  */
 import { Link } from 'react-router-dom'
@@ -15,7 +17,10 @@ import { DISCLAIMER_TEXT, EMERGENCY_LINE } from './copy.ts'
 
 export function NextSteps({ step }: { step: NextStep }) {
   const band = step.band
-  const s = BAND_STYLES[band]
+  // A borderline finding's own urgency on a Low result: never the green check mark.
+  const iconBand = band === 'low' && step.condition ? 'possible' : band
+  const s = BAND_STYLES[iconBand]
+  const flagged = band === 'low' ? 'borderline finding' : 'flagged condition'
   return (
     <section
       aria-label="Next steps"
@@ -31,14 +36,15 @@ export function NextSteps({ step }: { step: NextStep }) {
           <div className="min-w-0">
             <p className="text-sm font-semibold tracking-wide text-navy-700 uppercase">Next step</p>
             <h4 className={cn('mt-0.5 flex items-start gap-1.5 text-lg leading-snug font-semibold', s.text)}>
-              <BandIcon band={band} size={18} className="mt-[0.2em] shrink-0" />
+              <BandIcon band={iconBand} size={18} className="mt-[0.2em] shrink-0" />
               <span className="text-navy-950">{step.title}</span>
             </h4>
             <p className="mt-1 text-[0.95rem] leading-7 text-navy-800">{step.body}</p>
             {step.warnings.length > 0 ? (
               <div className="mt-3 rounded-lg bg-navy-50 p-3 ring-1 ring-navy-100" data-testid="warning-signs">
                 <p className="text-sm font-semibold text-navy-950">
-                  Warning signs of the flagged condition{step.warnings.length > 1 ? 's' : ''}
+                  Warning signs of the {flagged}
+                  {step.warnings.length > 1 ? 's' : ''}
                 </p>
                 <p className="text-sm leading-6 text-navy-700">Whatever the overall result, these need same-day or emergency care:</p>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-navy-800">

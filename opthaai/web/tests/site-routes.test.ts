@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error: plain JavaScript build script without type declarations.
 import { appRoutes, renderPage, routeFile } from '../scripts/prerender-routes.mjs'
-import { canonicalUrl, HOME_TITLE, NOT_FOUND_META, pageTitle, ROUTE_META } from '../src/components/seo/routeMeta.ts'
+import { canonicalFor, canonicalUrl, HOME_TITLE, NOT_FOUND_META, pageTitle, ROUTE_META } from '../src/components/seo/routeMeta.ts'
 import { ALL_CONDITIONS, CONDITIONS_CONTENT_UPDATED } from '../src/content/conditions.ts'
 import { CHILDREN_LIMIT_SHORT } from '../src/content/site.ts'
 import { siteHeadersFromVercel } from '../vite.config.ts'
@@ -43,6 +43,31 @@ describe('route meta data', () => {
     expect(routes.length).toBeGreaterThanOrEqual(8)
     expect([...routes].sort()).toEqual(Object.keys(ROUTE_META).sort())
     expect(Object.keys(PAGE_FILE).sort()).toEqual([...routes].sort())
+  })
+
+  it('lists in ROUTES exactly the pages the router renders, so each gets its HTML file', () => {
+    // Without the old catch-all rewrite, a <Route> missing from ROUTES would get no HTML file and be served as
+    // 404.html (HTTP 404, noindex) while React still renders the page.
+    const app = read('src/App.tsx')
+    const rendered = [...app.matchAll(/<Route\s+(index\b|path="([^"]*)")/g)]
+      .map((m) => (m[1] === 'index' ? '/' : `/${m[2]}`))
+      .filter((p) => p !== '/*' && p !== '/index.html')
+    expect(rendered.length).toBeGreaterThanOrEqual(8)
+    expect([...rendered].sort()).toEqual([...routes].sort())
+    // Every route element is in that list (a <Route> with only an element is a layout, not a page).
+    expect(app.match(/<Route\s+(index|path=)/g)?.length).toBe(rendered.length + 2)
+  })
+
+  it('gives a page its canonical URL and an unknown address none', () => {
+    expect(canonicalFor('/')).toBe('https://opthaai.com/')
+    expect(canonicalFor('/analyze')).toBe('https://opthaai.com/analyze')
+    expect(canonicalFor('/analyze/')).toBe('https://opthaai.com/analyze')
+    // The router ignores case: /Analyze shows the Analyze page, indexed only as /analyze.
+    expect(canonicalFor('/Analyze')).toBe('https://opthaai.com/analyze')
+    expect(canonicalFor('/HOW-IT-WORKS')).toBe('https://opthaai.com/how-it-works')
+    expect(canonicalFor('/this-does-not-exist')).toBeNull()
+    expect(canonicalFor('/analyze/extra')).toBeNull()
+    expect(read('src/components/seo/RouteMeta.tsx')).toMatch(/canonicalFor\(pathname\)[\s\S]*\.remove\(\)/)
   })
 
   it('gives every page its own title and a description of a sensible length, without dashes', () => {
@@ -149,6 +174,19 @@ describe('vercel.json static routing', () => {
       expect(pageRule.test(p), p).toBe(false)
     }
     expect(noCache).toContain('/(.*)\\.html')
+  })
+
+  it('revalidates sample images often, since they keep their names when replaced', () => {
+    const rule = vercel.headers.find((r) => r.source === '/samples/(.*)')
+    const cache = rule?.headers.find((h) => h.key === 'Cache-Control')?.value ?? ''
+    expect(cache).toMatch(/must-revalidate/)
+    expect(Number(/max-age=(\d+)/.exec(cache)?.[1])).toBeLessThanOrEqual(300)
+    expect(cache).not.toMatch(/immutable/)
+  })
+
+  it('names the Node version the build needs (the prerender step loads TypeScript directly)', () => {
+    const pkg = JSON.parse(read('package.json')) as { engines?: { node?: string } }
+    expect(pkg.engines?.node).toBe('>=22.18')
   })
 })
 

@@ -22,6 +22,13 @@ browser does:
   ("borderline": keys, non-experimental first, highest probability first).
   Without an "abnormal" task the overall band is the highest condition band.
 
+The same is done for the test-only images listed in
+WEB_DIR/tests/fixtures/extra-samples.json (if present; "file" relative to
+WEB_DIR), written under "extra_samples": photos whose overall result is Low
+with a borderline finding, which no gallery sample has. The e2e test uploads
+them like a reader would, so the gate must be confident about their
+modality.
+
 Writes WEB_DIR/tests/fixtures/sample-expectations.json with the manifest
 version and model file names. The e2e test (web/tests/e2e.mjs) loads each
 sample through the real page and compares. With trained models it fails
@@ -150,14 +157,21 @@ def main():
                  "manifest has another version or other model files. Bands: Low < screen <= Possible < high <= Likely."),
         "samples": {},
     }
-    for s in man.get("samples", []):
-        path = safe_join(public, s["file"])
+    extra_path = os.path.join(web, "tests", "fixtures", "extra-samples.json")
+    extra = json.load(open(extra_path))["samples"] if os.path.exists(extra_path) else []
+    jobs = [("samples", public, s) for s in man.get("samples", [])] + [("extra_samples", web, s) for s in extra]
+    if extra:
+        out["extra_samples"] = {}
+    for group, base, s in jobs:
+        path = safe_join(base, s["file"])
         img = P.load_rgb(path)
         g = gate.run(P.normalize(P.gate_canvas(img)), [gate_spec.get("output", "logits")])
         probs = softmax(next(iter(g.values())))
         top = int(np.argmax(probs))
         label, conf = labels[top], float(probs[top])
         suggested = label if label in ("fundus", "oct") and conf >= min_conf else None
+        if group == "extra_samples" and (suggested != s["modality"] or conf < min_conf + BAND_MARGIN):
+            sys.exit(f"{s['file']}: the gate is not clearly confident that this is {s['modality']} ({label} {conf:.3f})")
         kind = suggested or s["modality"]
         spec = man["models"][kind]
         canvas = P.fundus_canvas(img) if kind == "fundus" else P.oct_canvas(img)
@@ -185,7 +199,9 @@ def main():
             gp = softmax(res[spec["outputs"]["grade"]])
             entry["dr_grade"] = {"labels": spec["grade"]["labels"], "probabilities": [round(float(v), 6) for v in gp],
                                  "most_likely": spec["grade"]["labels"][int(np.argmax(gp))]}
-        out["samples"][s["file"]] = entry
+        if group == "extra_samples":
+            entry["next_step_urgency"] = s.get("next_step_urgency")
+        out[group][s["file"]] = entry
         flagged = ", ".join(f"{k} {v['p']:.3f} {v['band']}" for k, v in tasks.items() if v["band"] != "low") or "none"
         border = ", ".join(entry["summary"]["borderline"]) or "none"
         print(f"{s['file']}: gate {label} {conf:.3f} -> {kind}; summary {entry['summary']['band']}; "

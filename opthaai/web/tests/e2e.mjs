@@ -12,8 +12,15 @@
  *  - checks result cards: summary, condition lists, DR severity block,
  *    heatmap canvas (with pixels), heatmap selector and opacity slider;
  *  - checks the Auto / Fundus / OCT override, paste, remove, a rejected TIFF,
- *    the JSON download, the print layout and the Home to /analyze sample flow
- *    on a phone-sized viewport (keyboard operated file chooser too);
+ *    the JSON download, the print layout (also printed from a scrolled page:
+ *    the "By Dr. Saad Islam" running footer must be on every PDF page, read
+ *    with pdftotext, for the report and the conditions guide) and the Home
+ *    to /analyze sample flow on a phone-sized viewport (keyboard operated
+ *    file chooser too);
+ *  - simulates a new deployment while /analyze is open (the engine chunk
+ *    answers 404 and the start page loads another entry script): the card
+ *    must say that the site was updated and offer a reload, not blame the
+ *    connection;
  *  - fails on any console error, page error or failed request;
  *  - saves screenshots (desktop and mobile);
  *  - with trained models (served manifest not a stub) and a matching
@@ -23,9 +30,15 @@
  *    the detected image type, the band of every condition, the overall band
  *    (abnormal band raised to Likely by a Likely condition; Possible
  *    conditions are borderline findings, named on a Low card), the
- *    borderline findings and the "Any abnormality" band against the Python
- *    results, the "not for children" line, and the
- *    probabilities of the JSON report (within the file's band_margin, 0.01).
+ *    borderline findings (named on every card; on a Low card with their own
+ *    per-condition test numbers, never the pooled share) and the "Any
+ *    abnormality" band against the Python results, the Likely condition that
+ *    raised the overall band (summary-disagreement), the "not for children"
+ *    line, and the probabilities of the JSON report (within the file's
+ *    band_margin, 0.01). The test-only photos of
+ *    tests/fixtures/extra-samples.json (Low with a borderline finding, which
+ *    no gallery sample has) are uploaded and checked the same way, plus the
+ *    urgency of their next step (a borderline finding keeps its own).
  *    A probability within that margin of a threshold may take either
  *    neighbouring band. With trained models a missing file, or one made for
  *    another manifest version or other model files, FAILS (the "forgot to
@@ -46,7 +59,7 @@
  *
  * By Dr. Saad Islam
  */
-import { spawn, execSync } from 'node:child_process'
+import { spawn, execSync, execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
@@ -234,6 +247,48 @@ async function ensureAnalyzedAs(page, name, kind) {
   return how
 }
 
+/** The text of each page of a PDF (pdftotext), or null when pdftotext is not installed. */
+function pdfPageTexts(path) {
+  try {
+    const text = execFileSync('pdftotext', ['-layout', path, '-'], { encoding: 'utf8' })
+    return text.split('\f').filter((t, i, all) => i < all.length - 1 || t.trim() !== '')
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return null
+    throw e
+  }
+}
+
+/**
+ * Prints the page from scroll position `y` and checks that every printed page
+ * carries the running footer byline ("By Dr. Saad Islam"), and that the scroll
+ * position comes back afterwards. Chromium places the fixed footer at the
+ * scroll offset of the page when printing starts, so the layout scrolls to
+ * the top before printing (Layout.tsx).
+ */
+async function checkScrolledPrint(page, label, y, file) {
+  // No media emulation: page.pdf would otherwise render the emulated screen media, not print.
+  await page.emulateMedia({ media: null })
+  await page.evaluate((top) => window.scrollTo({ top, left: 0, behavior: 'instant' }), y)
+  const from = await page.evaluate(() => window.scrollY)
+  const path = join(SHOTS, file)
+  await page.pdf({ path, format: 'A4', printBackground: true })
+  const pages = pdfPageTexts(path)
+  if (!pages) {
+    console.log(`  info ${label}: pdftotext is not installed, the printed pages were not read`)
+    return
+  }
+  const missing = pages.flatMap((t, i) => (/By Dr\. Saad Islam/.test(t) ? [] : [i + 1]))
+  check(
+    from > 0 && pages.length > 1 && missing.length === 0,
+    `${label}: printed from scroll position ${Math.round(from)}, "By Dr. Saad Islam" is on all ${pages.length} pages${missing.length ? ` (missing on page ${missing.join(', ')})` : ''}`,
+  )
+  const back = await page
+    .waitForFunction((top) => Math.abs(window.scrollY - top) < 2, from, { timeout: 5000 })
+    .then(() => true)
+    .catch(() => false)
+  check(back, `${label}: the scroll position is restored after printing`)
+}
+
 /** Fraction of non-transparent, non-black pixels in a canvas and its overlay tag. */
 async function canvasStats(locator) {
   return locator.evaluate((el) => {
@@ -404,11 +459,20 @@ async function checkSamplePredictions(page, manifest) {
   const names = []
   for (const s of samples) {
     if (!exp.samples?.[s.file]) continue
-    names.push([s, await addSampleThroughUi(page, s.file)])
+    names.push([s, await addSampleThroughUi(page, s.file), exp.samples[s.file]])
+  }
+  // Test-only photos (tests/fixtures/extra-samples.json) with a Low result and a borderline finding,
+  // which no gallery sample has: uploaded the way a reader would.
+  const extras = Object.entries(exp.extra_samples ?? {})
+  check(extras.length > 0, `expectations include ${extras.length} test-only photo(s) with a Low result and a borderline finding`)
+  for (const [file, e] of extras) {
+    await page.setInputFiles('[data-testid="file-input"]', join(root, file))
+    const name = file.split('/').pop()
+    await ensureAnalyzedAs(page, name, e.modality)
+    names.push([{ file }, name, e])
   }
 
-  for (const [s, name] of names) {
-    const e = exp.samples[s.file]
+  for (const [, name, e] of names) {
     const c = card(page, name)
     const status = await c.getAttribute('data-status')
     if (status !== 'done') {
@@ -489,6 +553,41 @@ async function checkSamplePredictions(page, manifest) {
       }
     } else if (possibleRows.length > 0) {
       check((await borderBox.count()) === 1, `${name}: ${overall} result lists its ${possibleRows.length} borderline finding(s)`)
+      const named = (await borderBox.count()) ? await borderBox.locator('[data-testid="borderline-names"]').innerText() : ''
+      const missing = possibleRows.filter((k) => !named.includes(baseName(spec, k)))
+      check(missing.length === 0, `${name}: ${overall} result names its borderline finding(s)${missing.length ? `, missing ${missing.join(', ')}` : ''}`)
+    }
+    // On a Low result each borderline finding comes with its own test numbers (overall.borderline_by_condition), never the pooled ones.
+    if (overall === 'low' && possibleRows.length > 0 && (await borderBox.count())) {
+      const body = await borderBox.innerText()
+      const byCond = spec.overall?.borderline_by_condition ?? {}
+      for (const k of possibleRows) {
+        const b = byCond[k]
+        if (!b) continue
+        const own = `${b.condition.low_with_borderline.toLocaleString('en-US')} of ${b.condition.n.toLocaleString('en-US')}`
+        check(body.includes(own), `${name}: borderline ${k} quotes its own test numbers (${own})`)
+      }
+      const pooled = spec.overall?.no_condition?.low_with_borderline
+      check(!(pooled && body.includes(`${pooled.toLocaleString('en-US')} of`)), `${name}: the borderline note does not quote the pooled share of all conditions`)
+      const signs = c.locator('[data-testid="warning-signs"]')
+      if (await signs.count()) check(/Warning signs of the borderline finding/.test(await signs.innerText()), `${name}: warning signs are those of the borderline finding(s)`)
+    }
+    // A Likely condition that raised the overall band is named, and the summary score says "on its own".
+    const disagreement = c.locator('[data-testid="summary-disagreement"]')
+    const raisedBy = e.summary.raised_by ?? []
+    const unambiguous = overallOk.length === 1 && choices.abnormal?.length === 1 && raisedBy.every((k) => choices[k]?.length === 1)
+    if (e.summary.raised_by_condition && unambiguous) {
+      const said = (await disagreement.count()) ? await disagreement.innerText() : ''
+      const missing = raisedBy.filter((k) => !said.includes(baseName(spec, k)))
+      check(said !== '' && missing.length === 0, `${name}: says which Likely condition raised the overall result (${raisedBy.join(', ')})${missing.length ? `, missing ${missing.join(', ')}` : ''}`)
+      check(/on its own/.test(await c.locator('[data-testid="abnormal-score"]').innerText()), `${name}: the summary score is labeled "on its own"`)
+    } else if (!e.summary.raised_by_condition && unambiguous && e.tasks.abnormal) {
+      check((await disagreement.count()) === 0, `${name}: no "raised by" sentence when no condition raised the overall result`)
+    }
+    // Test-only photos: the next step keeps the borderline finding's own urgency (or the routine Low advice).
+    if (e.next_step_urgency !== undefined && overall === e.summary.band && (e.summary.borderline ?? []).every((k) => choices[k]?.length === 1)) {
+      const urgency = await c.locator('[data-testid="next-steps"]').getAttribute('data-urgency')
+      check(urgency === (e.next_step_urgency ?? ''), `${name}: next step urgency "${urgency}" (expected "${e.next_step_urgency ?? ''}")`)
     }
     const expectBorder = e.summary.borderline ?? []
     if (overall === e.summary.band && expectBorder.length > 0 && expectBorder.every((k) => choices[k]?.length === 1)) {
@@ -524,8 +623,7 @@ async function checkSamplePredictions(page, manifest) {
   const path = join(SHOTS, 'e2e-sample-results.json')
   await download.saveAs(path)
   const report = JSON.parse(readFileSync(path, 'utf8'))
-  for (const [s, name] of names) {
-    const e = exp.samples[s.file]
+  for (const [, name, e] of names) {
     const img = report.images.find((i) => i.file_name === name)
     if (!img) {
       check(false, `${name}: in the JSON report`)
@@ -866,6 +964,15 @@ async function main() {
       check(pdf.length > 10_000, `print: PDF rendered (${Math.round(pdf.length / 1024)} KB)`)
       await page.screenshot({ path: join(SHOTS, 'analyze-print-preview.png'), fullPage: true })
       await page.emulateMedia({ media: 'screen' })
+      // Printing from a scrolled page (the normal case) must keep the byline footer on every page.
+      await checkScrolledPrint(page, 'print: report', 1500, 'analyze-report-scrolled.pdf')
+      {
+        const cp = await desktop.newPage()
+        watchErrors(cp, 'conditions print', errors)
+        await cp.goto(`${base}/conditions`, { waitUntil: 'networkidle' })
+        await checkScrolledPrint(cp, 'print: conditions guide', 3000, 'conditions-scrolled.pdf')
+        await cp.close()
+      }
 
       step('Clear all')
       await page.getByTestId('clear-all').click()
@@ -874,6 +981,37 @@ async function main() {
       step('Sample predictions match the Python reference (sample-expectations.json)')
       await checkSamplePredictions(page, manifest)
       await desktop.close()
+
+      // ----------------------------------------------------- a new deployment
+      step('A page opened before a new deployment asks to reload instead of blaming the connection')
+      {
+        // No watchErrors: the 404 below is the point of this step.
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })
+        const sp = await ctx.newPage()
+        await sp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        // The new deployment: this page's engine chunk is gone, and the start page loads another entry script.
+        await sp.route(/\/assets\/inference\.worker-[^/]*\.js(\?.*)?$/, (r) =>
+          r.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Page not found</title>' }),
+        )
+        await sp.route(`${base}/`, async (r) => {
+          const res = await r.fetch()
+          const body = (await res.text()).replace(/\/assets\/index-[^"]+\.js/g, '/assets/index-newdeploy.js')
+          await r.fulfill({ response: res, body })
+        })
+        const first = manifest.samples?.find((x) => x.modality === 'fundus') ?? manifest.samples?.[0]
+        if (first) {
+          const name = await addSampleThroughUi(sp, first.file)
+          const c = card(sp, name)
+          const err = (await c.locator('[data-testid="item-error"]').count()) ? await c.locator('[data-testid="item-error"]').innerText() : ''
+          check(/OpthaAI was updated since this page was opened/.test(err), `stale page: says the site was updated (${err.slice(0, 80) || (await c.getAttribute('data-status'))})`)
+          check(!/internet connection|offline/i.test(err), 'stale page: does not blame the connection')
+          check(/Save or print any results/.test(err), 'stale page: asks to save or print results before reloading')
+          check(await c.getByTestId('reload-page').isVisible(), 'stale page: offers a "Reload page" button')
+          check((await c.getByRole('button', { name: 'Try again' }).count()) === 0, 'stale page: no "Try again" that cannot help')
+          await sp.screenshot({ path: join(SHOTS, 'analyze-site-updated.png'), fullPage: false })
+        }
+        await ctx.close()
+      }
 
       // ------------------------------------------------------------------ mobile
       step('Mobile 390x844: Home sample flow and keyboard file chooser')

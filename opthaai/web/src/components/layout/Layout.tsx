@@ -9,6 +9,14 @@
  * (on a fresh load the browser's own fragment scroll runs before React
  * renders it) and moves focus there, so keyboard users continue from the
  * target and not from the top of the page.
+ *
+ * Printing starts from the top of the page: Chromium places the fixed
+ * running footer at the scroll offset the page had when printing started,
+ * so from a scrolled page it fell off every printed page (and with it the
+ * byline). The page scrolls to the top on `beforeprint` and back on
+ * `afterprint`, with behavior 'instant' because html has scroll-behavior:
+ * smooth (a smooth scroll would not have moved yet when the page is laid out
+ * for print).
  * By Dr. Saad Islam
  */
 import { useEffect, useRef } from 'react'
@@ -47,6 +55,26 @@ export function Layout() {
     window.scrollTo(0, 0)
     mainRef.current?.focus({ preventScroll: true })
   }, [pathname, hash])
+
+  useEffect(() => {
+    let restore: { x: number; y: number } | null = null
+    const before = () => {
+      restore = { x: window.scrollX, y: window.scrollY }
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    }
+    const after = () => {
+      if (!restore) return
+      const { x, y } = restore
+      restore = null
+      window.scrollTo({ top: y, left: x, behavior: 'instant' })
+    }
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+    }
+  }, [])
 
   return (
     <div className="print-page flex min-h-dvh flex-col">

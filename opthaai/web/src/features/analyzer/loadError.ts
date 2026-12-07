@@ -13,6 +13,11 @@
  * reader to reload the page: a reload clears the results kept in memory, and
  * offline it cannot load the site anyway.
  *
+ * One exception, only while online: when the site was deployed again since
+ * the page was opened (`siteWasUpdated`), the files of the page's version
+ * are gone and Try again cannot help, so the message (SITE_UPDATED_TEXT)
+ * asks to save or print any results and reload.
+ *
  * By Dr. Saad Islam
  */
 import { AnalysisCancelledError, EngineCrashError, EngineLoadError } from '../../lib/inference.ts'
@@ -134,3 +139,60 @@ export function sampleServerErrorText(status: number): string {
 /** Message after the reader cancelled the first download of the AI engine and models. */
 export const DOWNLOAD_CANCELLED_TEXT =
   'Download cancelled before the AI engine and models finished downloading. Nothing was uploaded: your images stay on your device. Select Try again to start the download again.'
+
+// ---------------------------------------------------------------------------
+// A new version of the site was deployed while this page was open
+// ---------------------------------------------------------------------------
+
+/**
+ * Shown when the site was deployed again since this page was opened: the
+ * engine and model files of this page's version (content-hashed names) are
+ * gone, so Try again cannot help, only a reload. Only said while the browser
+ * is online and the site's current page no longer loads this page's script
+ * (`siteWasUpdated`), never for an offline reader.
+ */
+export const SITE_UPDATED_TEXT =
+  'OpthaAI was updated since this page was opened, so the files this analysis needs have changed. Nothing was uploaded: your images stay on your device. Save or print any results you want to keep (a reload clears them), then reload the page and add the image again.'
+
+/** True for the message that only a reload can fix (the card then offers a Reload page button). */
+export function needsReload(message: string | null | undefined): boolean {
+  return message === SITE_UPDATED_TEXT
+}
+
+/** A download the site answered with "not found" (HTTP 404 or 410): with content-hashed file names, usually an older page version. */
+export function isMissingFileError(error: unknown): boolean {
+  return /\(HTTP (404|410)\)/.test(errorText(error))
+}
+
+/**
+ * Whether a failed analysis may come from a site update: the engine script
+ * could not be started, a download failed on the way, or a file was not
+ * found. Worth asking `siteWasUpdated` (only while online).
+ */
+export function mayBeSiteUpdate(error: unknown, online: boolean = browserOnline()): boolean {
+  if (!online) return false
+  return isMissingFileError(error) || downloadFailureKind(error, online) === 'network'
+}
+
+/**
+ * Whether the site was deployed again since this page was loaded: the site's
+ * current start page (fetched without the cache) no longer loads this page's
+ * entry script, whose file name carries a content hash. False when it cannot
+ * tell: no entry script (dev server, tests), offline, or any fetch error.
+ */
+export async function siteWasUpdated(
+  fetchImpl: typeof fetch = (...args) => fetch(...args),
+  doc: Pick<Document, 'querySelector'> | undefined = typeof document === 'undefined' ? undefined : document,
+  base: string = import.meta.env.BASE_URL || '/',
+): Promise<boolean> {
+  const entry = doc?.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src')
+  if (!entry) return false
+  try {
+    const res = await fetchImpl(base, { cache: 'no-store' })
+    if (!res.ok) return false
+    const html = await res.text()
+    return /<script\b/i.test(html) && !html.includes(entry)
+  } catch {
+    return false
+  }
+}

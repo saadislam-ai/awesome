@@ -16,9 +16,14 @@ import {
   DOWNLOAD_CANCELLED_TEXT,
   DOWNLOAD_FAILURE_TEXT,
   downloadFailureKind,
+  isMissingFileError,
   MANIFEST_ERROR_TEXT,
+  mayBeSiteUpdate,
+  needsReload,
   SAMPLE_DOWNLOAD_FAILURE_TEXT,
   sampleServerErrorText,
+  SITE_UPDATED_TEXT,
+  siteWasUpdated,
 } from '../src/features/analyzer/loadError.ts'
 import { AnalyzerStore, friendlyError } from '../src/features/analyzer/store.ts'
 import {
@@ -323,5 +328,60 @@ describe('AnalyzerStore.cancelDownloads', () => {
     store.retry(store.getSnapshot().items[0].id)
     await vi.waitFor(() => expect(gateCalls).toBe(2), { timeout: 5000, interval: 5 })
     expect(store.getSnapshot().items[0].status).toBe('gating')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// A page opened before the site was deployed again
+// ---------------------------------------------------------------------------
+
+describe('a page opened before the site was updated', () => {
+  const doc = (src: string | null) => ({
+    querySelector: () => (src ? ({ getAttribute: () => src } as unknown as Element) : null),
+  }) as unknown as Pick<Document, 'querySelector'>
+  const page = (html: string, status = 200) => vi.fn(async () => new Response(html, { status })) as unknown as typeof fetch
+
+  it('tells a new deployment from the same one by the entry script of the start page', async () => {
+    const entry = '/assets/index-abc123.js'
+    expect(await siteWasUpdated(page(`<script type="module" src="/assets/index-def456.js"></script>`), doc(entry))).toBe(true)
+    expect(await siteWasUpdated(page(`<script type="module" crossorigin src="${entry}"></script>`), doc(entry))).toBe(false)
+    // Cannot tell: no entry script (dev server), an error page, an unexpected page, or no connection.
+    expect(await siteWasUpdated(page('<script></script>'), doc(null))).toBe(false)
+    expect(await siteWasUpdated(page('Not found', 404), doc(entry))).toBe(false)
+    expect(await siteWasUpdated(page('plain text'), doc(entry))).toBe(false)
+    const offline = vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    }) as unknown as typeof fetch
+    expect(await siteWasUpdated(offline, doc(entry))).toBe(false)
+    // The start page is fetched without the cache.
+    const f = page(`<script type="module" src="${entry}"></script>`)
+    await siteWasUpdated(f, doc(entry), '/')
+    expect(f).toHaveBeenCalledWith('/', { cache: 'no-store' })
+  })
+
+  it('asks for the update check only online, after a failed engine start, download or a missing file', () => {
+    expect(mayBeSiteUpdate(new EngineLoadError(), true)).toBe(true)
+    expect(mayBeSiteUpdate(new Error('Could not download the fundus model (HTTP 404)'), true)).toBe(true)
+    expect(mayBeSiteUpdate(new Error(`${DOWNLOAD_CONNECTION_FAILED} the fundus model (Failed to fetch)`), true)).toBe(true)
+    expect(mayBeSiteUpdate(new EngineLoadError(), false)).toBe(false)
+    expect(mayBeSiteUpdate(new Error('Could not download the fundus model (HTTP 503)'), true)).toBe(false)
+    expect(mayBeSiteUpdate(new EngineCrashError(), true)).toBe(false)
+    expect(isMissingFileError(new Error('Could not download the fundus model (HTTP 410)'))).toBe(true)
+    expect(isMissingFileError(new Error('Could not download the fundus model (HTTP 500)'))).toBe(false)
+  })
+
+  it('never blames the connection for a missing model file, and asks to save results before a reload', () => {
+    const missing = friendlyError(new Error('Could not download the fundus model (HTTP 404)'), undefined, true)
+    expect(missing.message).toMatch(/could not be found on the site \(HTTP 404\)/)
+    expect(missing.message).toMatch(/may have been updated since this page was opened/)
+    expect(missing.message).toMatch(/save or print any results you want to keep/)
+    expect(missing.message).not.toMatch(/internet connection/)
+    expect(SITE_UPDATED_TEXT).toMatch(/Nothing was uploaded: your images stay on your device/)
+    expect(SITE_UPDATED_TEXT).toMatch(/Save or print any results you want to keep/)
+    expect(SITE_UPDATED_TEXT).toMatch(/reload the page/)
+    for (const m of [SITE_UPDATED_TEXT, missing.message]) expect(m).not.toMatch(LONG_DASH)
+    expect(needsReload(SITE_UPDATED_TEXT)).toBe(true)
+    expect(needsReload(DOWNLOAD_FAILURE_TEXT.network)).toBe(false)
+    expect(needsReload(null)).toBe(false)
   })
 })

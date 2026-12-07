@@ -26,6 +26,7 @@ import {
   calibratedShare,
   calibrationSentence,
   calibrationWords,
+  compareBorderline,
   datasetImages,
   datasetNote,
   datasetUse,
@@ -45,6 +46,7 @@ import {
   modelsHref,
   notesFor,
   oneClassNote,
+  limitedGrading,
   overallOutcomes,
   perSourceMetrics,
   pretrainedWeights,
@@ -54,11 +56,14 @@ import {
   taskAccuracy,
   testImagesSentence,
   thresholdPercent,
+  BORDERLINE_MORE_COMMON_RATIO,
   countOf,
   frequencyWords,
+  sharedScale,
   type DatasetNoteRef,
   type ModelDatasetNotes,
   type OverallGroup,
+  type OverallOutcomes,
   type OverallSource,
   type Rate,
   type SeverityRate,
@@ -674,6 +679,12 @@ function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: Model
   const setNotes = o ? notesFor(o.testSets, notes) : []
   const nc = o?.noCondition
   const c = o?.condition
+  // An overall Possible that is at least as common in eyes without a condition as in eyes with one.
+  const possibleNotInformative = !!nc && !!c && nc.possible / nc.n >= c.possible / c.n
+  // The summary's three shares on one scale.
+  const per = nc && c ? sharedScale([nc.low, nc.n], [c.likely, c.n], [c.low, c.n]) : 10
+  const limited = limitedGrading(spec)
+  const byCondition = o ? spec.tasks.filter((t) => t.key !== ABNORMAL_KEY && o.byCondition[t.key]) : []
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="mt-10 scroll-mt-24" data-testid="overall-result-card">
       <h3 id={`${id}-title`} className="text-xl font-bold tracking-tight">
@@ -691,6 +702,12 @@ function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: Model
               {kind === 'fundus'
                 ? ' An earlier version of the site raised the overall result for those as well, and then most test photos of eyes without any condition came out Possible or Likely: an overall Possible was even more common in eyes without a condition than in eyes with one.'
                 : ''}
+              {o && possibleNotInformative
+                ? ` With the current rule an overall Possible is uncommon in both groups (${frequencyWords(o.noCondition.possible, o.noCondition.n, 100)} images without any condition and ${frequencyWords(o.condition.possible, o.condition.n, 100)} with one), but it is still not more common in eyes with a condition. That is why it is described as uncertain: only an eye exam can tell.`
+                : ''}
+              {' '}A borderline finding keeps its own advice: the next step for a borderline condition that needs prompt
+              care ({kind === 'fundus' ? 'optic disc swelling' : 'wet AMD (choroidal neovascularization)'}, for one) still
+              asks for a check within days or sooner.
             </>
           ) : (
             'This model has no any-abnormality score, so the overall result is the highest band of its conditions.'
@@ -699,9 +716,10 @@ function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: Model
         {o && nc && c ? (
           <>
             <p className="mt-3 max-w-3xl text-[0.95rem] leading-7 text-navy-800" data-testid="overall-summary">
-              Of the {tests} of eyes without any condition, {frequencyWords(nc.low, nc.n)} were Low ({countOf(nc.low, nc.n)}). Of
-              those with a condition, {frequencyWords(c.likely, c.n)} were Likely ({countOf(c.likely, c.n)}), and{' '}
-              {frequencyWords(c.low, c.n)} were Low ({countOf(c.low, c.n)}), so a Low result does not rule out eye disease.
+              Of the {tests} graded as showing no condition, {frequencyWords(nc.low, nc.n, per)} were Low
+              ({countOf(nc.low, nc.n)}). Of those graded as showing a condition, {frequencyWords(c.likely, c.n, per)} were
+              Likely ({countOf(c.likely, c.n)}), and {frequencyWords(c.low, c.n, per)} were Low ({countOf(c.low, c.n)}), so
+              a Low result does not rule out eye disease.
             </p>
             {/* Phones: one card per group (the table would need sideways scrolling); the table from sm up. */}
             <div className="mt-4 grid gap-3 sm:hidden" data-testid="overall-stack">
@@ -729,13 +747,27 @@ function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: Model
             <p className="mt-2 max-w-3xl text-xs leading-5 text-navy-600">
               Percentages of each row, with the number of images in brackets. Test images of{' '}
               {o.testSets.length > 0 ? joinList(o.testSets) : 'the test datasets'}, the datasets with images both with and
-              without a condition. &quot;With a condition&quot; means the image has at least one of the conditions (its
-              any-abnormality label). &quot;Low with a borderline finding&quot; is part of Low: Low results that listed at
-              least one condition in its Possible band.
+              without a condition. &quot;With a condition&quot; means the graders labeled the image with at least one of the
+              conditions (its any-abnormality label); the counts are of images, and some datasets have both eyes of a
+              person or several scans of one eye. &quot;Low with a borderline finding&quot; is part of Low: Low results
+              that listed at least one condition in its Possible band.
+              {limited.map((g) => (
+                <span key={g.gradedFor} data-testid="overall-limited-grading">
+                  {' '}
+                  {joinList(g.sets)} {g.sets.length === 1 ? 'was' : 'were'} graded only for {g.gradedFor}: there
+                  &quot;without any condition&quot; means that no {g.gradedFor} was found, and other conditions were not
+                  looked for ({formatCount(g.noCondition)} of the {formatCount(nc.n)} images without any condition).
+                </span>
+              ))}
             </p>
             <DatasetNotes notes={setNotes} className="mt-2" />
+            {byCondition.length > 0 ? (
+              <Disclosure variant="plain" className="mt-3 border-t border-navy-100" summary="Each condition as a borderline finding">
+                <BorderlineConditionTable kind={kind} tasks={byCondition} outcomes={o} />
+              </Disclosure>
+            ) : null}
             {o.perSource.length > 0 ? (
-              <Disclosure variant="plain" className="mt-3 border-t border-navy-100" summary="Each test dataset">
+              <Disclosure variant="plain" className="border-t border-navy-100" summary="Each test dataset">
                 <OverallSourceTable kind={kind} sources={o.perSource} />
               </Disclosure>
             ) : null}
@@ -823,6 +855,75 @@ function OverallStack({ label, g }: { label: string; g: OverallGroup }) {
         ))}
       </dl>
     </div>
+  )
+}
+
+/**
+ * Per condition (manifest `overall.borderline_by_condition`): how often a
+ * Low overall result listed that condition as a borderline finding, in test
+ * images graded as showing that condition and in those graded as showing no
+ * condition. The result card quotes these numbers for the condition it names.
+ */
+function BorderlineConditionTable({ kind, tasks, outcomes }: { kind: ModelKind; tasks: TaskSpec[]; outcomes: OverallOutcomes }) {
+  return (
+    <>
+      <p className="mt-1 max-w-3xl text-sm leading-6 text-navy-800">
+        How often a Low overall result listed each condition as a borderline finding. Where it was clearly more common in
+        images with that condition than in images without any condition (at least {BORDERLINE_MORE_COMMON_RATIO} times as
+        common), a borderline finding of that condition points towards it rather than away from it, and the result card
+        says so. Where the shares are close, the result card says that it cannot tell the two apart.
+      </p>
+      <p className="mt-1 text-xs text-navy-600 sm:hidden">Scroll the table sideways to see every column.</p>
+      <div
+        className="mt-1 overflow-x-auto rounded-xl border border-navy-100"
+        role="region"
+        aria-label={`${MODEL_TITLE[kind]}: Low results with each condition as a borderline finding`}
+        tabIndex={0}
+        data-testid="borderline-condition-table"
+      >
+        <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-navy-100 bg-navy-50 text-xs font-semibold tracking-wide text-navy-700 uppercase">
+              <th scope="col" className="sticky left-0 z-10 bg-navy-50 py-2.5 pr-3 pl-3">
+                Condition
+              </th>
+              <th scope="col" className="px-3 py-2.5">
+                Images with this condition
+              </th>
+              <th scope="col" className="py-2.5 pr-3 pl-3">
+                Images without any condition
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-navy-100 bg-white">
+            {tasks.map((t) => {
+              const b = outcomes.byCondition[t.key]
+              const more = compareBorderline(b) === 'more'
+              return (
+                <tr key={t.key} data-testid="borderline-condition-row" data-key={t.key} data-more-common-with-condition={more}>
+                  <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
+                    <span className="block min-w-[10rem] max-w-[16rem]">{t.experimental ? `${t.name} (experimental)` : t.name}</span>
+                  </th>
+                  <td className={cn('px-3 py-2.5 align-top whitespace-nowrap tabular-nums', more && 'font-semibold text-navy-950')}>
+                    {sharePercentCount(b.condition.lowWithBorderline, b.condition.n)}
+                    <span className="block text-xs font-normal text-navy-600">of {formatCount(b.condition.n)}</span>
+                  </td>
+                  <td className="py-2.5 pr-3 pl-3 align-top whitespace-nowrap tabular-nums">
+                    {sharePercentCount(b.noCondition.lowWithBorderline, b.noCondition.n)}
+                    <span className="block text-xs font-normal text-navy-600">of {formatCount(b.noCondition.n)}</span>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 mb-3 max-w-3xl text-xs leading-5 text-navy-600">
+        Share of the images in each column that got a Low overall result with this condition as a borderline finding,
+        with the number of images in brackets; pooled over the same test datasets as above. Bold: clearly more common in
+        images with the condition.
+      </p>
+    </>
   )
 }
 

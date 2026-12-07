@@ -131,7 +131,7 @@ src/
   lib/math.ts             sigmoid, softmax, calibration, risk bands
   lib/quality.ts          image quality hints (dark, low contrast, blurry, small field of view)
   lib/cam.ts              heatmap rendering (min-max, bilinear, turbo colormap)
-  lib/results.ts          headline finding and summary rules (overall band never below a flagged condition)
+  lib/results.ts          headline finding and summary rules (overall band: the any-abnormality band, raised to Likely when any condition is Likely; Possible conditions are borderline findings)
   lib/decode.ts           image decoding, run in the inference worker: createImageBitmap, full-resolution tiled canvas reads up to 64 MiP (browser pre-shrink only above that), raw RGB of transparent pixels via WebGL, error reasons
   lib/support.ts          browser support check (WebAssembly SIMD, workers, image decoding) and engine error classes
   lib/runtime.ts          size and file name of the onnxruntime WebAssembly runtime (injected by vite.config.ts)
@@ -148,6 +148,9 @@ src/
 1. Import the Git repository in Vercel.
 2. Set **Root Directory** to `opthaai/web`. Framework preset: Vite. Build command
    `npm run build`, output directory `dist` (both also set in `vercel.json`).
+   The build needs Node 22.18 or later (`engines` in `package.json`, which Vercel
+   follows): `scripts/prerender-routes.mjs` imports `src/components/seo/routeMeta.ts`
+   directly, which relies on Node's built-in TypeScript type stripping.
 3. Add the domain `opthaai.com` (and `www.opthaai.com` redirecting to it).
 
 `vercel.json` turns on `cleanUrls` (with `trailingSlash: false`) and has no
@@ -155,8 +158,11 @@ rewrite: `/analyze` is served from `analyze.html`, `/analyze/` and `/analyze.htm
 redirect to `/analyze` (308), and an unknown path gets `404.html` with status 404
 (the React app still loads there and shows its "Page not found" page). A new route
 in `src/App.tsx` therefore needs an entry in `src/components/seo/routeMeta.ts`;
-the build fails if the two lists differ. File names are matched case
-sensitively, so `/Analyze` gets the 404 file. The headers:
+the build fails if the two lists differ, and `tests/site-routes.test.ts` fails when a
+`<Route path>` is missing from `ROUTES`. File names are matched case
+sensitively, so `/Analyze` gets the 404 file (the router ignores case and still
+shows the Analyze page there, with the canonical URL of `/analyze`; unknown
+addresses get no canonical URL). The headers:
 COOP `same-origin` and COEP `require-corp` (needed for multithreaded WASM), a
 Content-Security-Policy (`'self'`, `blob:`/`data:` images, `'wasm-unsafe-eval'`,
 `worker-src 'self' blob:`), `nosniff`, `Referrer-Policy`, `Permissions-Policy`
@@ -168,7 +174,16 @@ Content-Security-Policy (`'self'`, `blob:`/`data:` images, `'wasm-unsafe-eval'`,
 - content-hashed model files (`/models/<name>-<8 hex>.onnx`): one year, immutable. The page loads
   them by the manifest `file` field without a query string, so an unchanged model stays cached across deploys;
 - any other name under `/models/` (for example the demo stub `gate.onnx`): five minutes, `must-revalidate`
-  (the page adds `?v=<manifest version>` to these names).
+  (the page adds `?v=<manifest version>` to these names);
+- `/samples/*`: five minutes, `must-revalidate` (sample images keep their names when replaced).
+
+Header rules apply whatever the status, so a 404 under `/assets/`, `/ort/` or for a
+hashed model name is sent with the one-year immutable cache too. A tab opened before a
+deploy asks for the old chunk and model names; after an Instant Rollback to a deployment
+that has them, that browser may keep the cached 404 until its cache is cleared. Vercel Skew
+Protection avoids this. Such a tab is told that the site was updated (it compares its own
+entry script with the current start page) and asked to save or print its results and
+reload, instead of being sent to check its connection.
 
 `vite preview` reads the site-wide header rule of `vercel.json`, so the e2e suite runs under the production CSP.
 `vite preview` serves `/analyze` from `analyze.html` too, but answers an unknown path with

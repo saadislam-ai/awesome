@@ -894,5 +894,255 @@
     "borderline": []
    }
   }
+ },
+ "extra_samples": {
+  "tests/fixtures/images/fundus_rfmid_test0569.jpg": {
+   "file_name": "fundus_rfmid_test0569.jpg",
+   "sample_modality": "fundus",
+   "gate": {
+    "label": "fundus",
+    "confidence": 0.893466,
+    "min_confidence": 0.6,
+    "confident": true,
+    "probabilities": {
+     "fundus": 0.893466,
+     "oct": 0.00046,
+     "other": 0.106074
+    }
+   },
+   "modality": "fundus",
+   "modality_source": "gate",
+   "tasks": {
+    "dr": {
+     "p": 0.016765,
+     "band": "low",
+     "logit": -4.16307,
+     "experimental": false
+    },
+    "glaucoma": {
+     "p": 0.210014,
+     "band": "possible",
+     "logit": -1.256808,
+     "experimental": true
+    },
+    "amd": {
+     "p": 0.004744,
+     "band": "low",
+     "logit": -5.491387,
+     "experimental": false
+    },
+    "cataract": {
+     "p": 0.014287,
+     "band": "low",
+     "logit": -4.611594,
+     "experimental": false
+    },
+    "myopia": {
+     "p": 0.037916,
+     "band": "low",
+     "logit": -3.183547,
+     "experimental": false
+    },
+    "hypertensive": {
+     "p": 0.012285,
+     "band": "low",
+     "logit": -4.387046,
+     "experimental": true
+    },
+    "rvo": {
+     "p": 0.000986,
+     "band": "low",
+     "logit": -6.873424,
+     "experimental": true
+    },
+    "disc_edema": {
+     "p": 0.000234,
+     "band": "low",
+     "logit": -7.798265,
+     "experimental": false
+    },
+    "retinal_detachment": {
+     "p": 0.0,
+     "band": "low",
+     "logit": -7.783163,
+     "experimental": true
+    },
+    "retinitis_pigmentosa": {
+     "p": 7e-05,
+     "band": "low",
+     "logit": -7.433398,
+     "experimental": false
+    },
+    "cscr": {
+     "p": 0.0025,
+     "band": "low",
+     "logit": -5.53481,
+     "experimental": true
+    },
+    "macular_scar": {
+     "p": 0.002318,
+     "band": "low",
+     "logit": -5.437057,
+     "experimental": false
+    },
+    "abnormal": {
+     "p": 0.248276,
+     "band": "low",
+     "logit": -1.183322,
+     "experimental": true
+    }
+   },
+   "summary": {
+    "abnormal_band": "low",
+    "band": "low",
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": [
+     "glaucoma"
+    ]
+   },
+   "dr_grade": {
+    "labels": [
+     "No DR",
+     "Mild NPDR",
+     "Moderate NPDR",
+     "Severe NPDR",
+     "Proliferative DR"
+    ],
+    "probabilities": [
+     0.961688,
+     0.019059,
+     0.004355,
+     0.007348,
+     0.00755
+    ],
+    "most_likely": "No DR"
+   },
+   "next_step_urgency": "soon"
+  },
+  "tests/fixtures/images/fundus_rfmid_test0587.jpg": {
+   "file_name": "fundus_rfmid_test0587.jpg",
+   "sample_modality": "fundus",
+   "gate": {
+    "label": "fundus",
+    "confidence": 0.877127,
+    "min_confidence": 0.6,
+    "confident": true,
+    "probabilities": {
+     "fundus": 0.877127,
+     "oct": 0.000541,
+     "other": 0.122332
+    }
+   },
+   "modality": "fundus",
+   "modality_source": "gate",
+   "tasks": {
+    "dr": {
+     "p": 0.011089,
+     "band": "low",
+     "logit": -4.641678,
+     "experimental": false
+    },
+    "glaucoma": {
+     "p": 0.126708,
+     "band": "low",
+     "logit": -1.882236,
+     "experimental": true
+    },
+    "amd": {
+     "p": 0.008654,
+     "band": "low",
+     "logit": -4.723975,
+     "experimental": false
+    },
+    "cataract": {
+     "p": 0.02137,
+     "band": "low",
+     "logit": -4.213683,
+     "experimental": false
+    },
+    "myopia": {
+     "p": 0.127075,
+     "band": "possible",
+     "logit": -1.794972,
+     "experimental": false
+    },
+    "hypertensive": {
+     "p": 0.013624,
+     "band": "low",
+     "logit": -4.282186,
+     "experimental": true
+    },
+    "rvo": {
+     "p": 0.000987,
+     "band": "low",
+     "logit": -6.872825,
+     "experimental": true
+    },
+    "disc_edema": {
+     "p": 0.001581,
+     "band": "low",
+     "logit": -5.86994,
+     "experimental": false
+    },
+    "retinal_detachment": {
+     "p": 0.0,
+     "band": "low",
+     "logit": -6.974314,
+     "experimental": true
+    },
+    "retinitis_pigmentosa": {
+     "p": 0.000188,
+     "band": "low",
+     "logit": -6.6031,
+     "experimental": false
+    },
+    "cscr": {
+     "p": 0.006137,
+     "band": "low",
+     "logit": -4.320591,
+     "experimental": true
+    },
+    "macular_scar": {
+     "p": 0.006186,
+     "band": "low",
+     "logit": -4.54721,
+     "experimental": false
+    },
+    "abnormal": {
+     "p": 0.115222,
+     "band": "low",
+     "logit": -2.333548,
+     "experimental": true
+    }
+   },
+   "summary": {
+    "abnormal_band": "low",
+    "band": "low",
+    "raised_by_condition": false,
+    "raised_by": [],
+    "borderline": [
+     "myopia"
+    ]
+   },
+   "dr_grade": {
+    "labels": [
+     "No DR",
+     "Mild NPDR",
+     "Moderate NPDR",
+     "Severe NPDR",
+     "Proliferative DR"
+    ],
+    "probabilities": [
+     0.967248,
+     0.02259,
+     0.003868,
+     0.002345,
+     0.003948
+    ],
+    "most_likely": "No DR"
+   },
+   "next_step_urgency": null
+  }
  }
 }

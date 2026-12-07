@@ -75,8 +75,18 @@ python make_sample_expectations.py ../web                                       
   band for each made an overall Possible more common in healthy eyes than in
   eyes with disease. `<model>_metrics.json` stores how often each overall band
   came up on test images without and with a condition ("overall", with the
-  Low results that listed a borderline finding), and `make_manifest.py`
-  copies it into the manifest (`models.<m>.overall`).
+  Low results that listed a borderline finding, and per condition in
+  "borderline_by_condition": how often a Low result listed that condition as
+  borderline in images without any condition and in images with that
+  condition), and `make_manifest.py` copies it into the manifest
+  (`models.<m>.overall`; for an older metrics file it recomputes
+  "borderline_by_condition" from `<model>_preds.npz` and checks the rest
+  matches). A borderline finding keeps its condition's own next-step urgency
+  on the website: for optic disc edema, for one, a Low result with it as a
+  borderline finding was far more common in eyes with disc edema than in eyes
+  without any condition. "Without any condition" follows the graders' labels:
+  in the DR grading sets (APTOS 2019, EyePACS, IDRiD, Messidor-2) it means no
+  DR was found, which the manifest marks with `graded_only_for`.
 * **Fair metrics**: calibration, thresholds and headline test metrics use only
   datasets that contain both images with and without the condition, so a
   model cannot score well by recognising which dataset (camera) an image came

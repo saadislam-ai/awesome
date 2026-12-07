@@ -4,8 +4,10 @@
  * is Likely; a condition in its Possible band is a borderline finding and
  * does not raise it) with its plain-language message and, when the manifest
  * has them, how often that result came up on test images of eyes without and
- * with a condition. Then the borderline findings (on a Low result: that they
- * are common in eyes without any condition, with the manifest's number), the
+ * with a condition. Then the borderline findings (on a Low result: what a Low
+ * result with each of them meant on the test images, from that condition's
+ * own manifest numbers, and that the next step says when to have them
+ * checked), the
  * "abnormal" (any abnormality) score on its own clearly labelled row (with
  * the Likely condition that raised the overall band, if any), the most
  * notable flagged condition (non-experimental first), a one-line reminder

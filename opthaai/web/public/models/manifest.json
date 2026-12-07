@@ -2346,6 +2346,128 @@
      "likely": 3856,
      "low_with_borderline": 457
     },
+    "borderline_by_condition": {
+     "dr": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 89
+      },
+      "condition": {
+       "n": 2306,
+       "low_with_borderline": 40
+      }
+     },
+     "glaucoma": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 416
+      },
+      "condition": {
+       "n": 720,
+       "low_with_borderline": 113
+      }
+     },
+     "amd": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 46
+      },
+      "condition": {
+       "n": 81,
+       "low_with_borderline": 0
+      }
+     },
+     "cataract": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 599
+      },
+      "condition": {
+       "n": 184,
+       "low_with_borderline": 16
+      }
+     },
+     "myopia": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 84
+      },
+      "condition": {
+       "n": 529,
+       "low_with_borderline": 25
+      }
+     },
+     "hypertensive": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 221
+      },
+      "condition": {
+       "n": 22,
+       "low_with_borderline": 5
+      }
+     },
+     "rvo": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 1
+      },
+      "condition": {
+       "n": 32,
+       "low_with_borderline": 0
+      }
+     },
+     "disc_edema": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 33
+      },
+      "condition": {
+       "n": 170,
+       "low_with_borderline": 14
+      }
+     },
+     "retinal_detachment": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 2
+      },
+      "condition": {
+       "n": 150,
+       "low_with_borderline": 0
+      }
+     },
+     "retinitis_pigmentosa": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 0
+      },
+      "condition": {
+       "n": 169,
+       "low_with_borderline": 0
+      }
+     },
+     "cscr": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 14
+      },
+      "condition": {
+       "n": 13,
+       "low_with_borderline": 5
+      }
+     },
+     "macular_scar": {
+      "no_condition": {
+       "n": 2724,
+       "low_with_borderline": 149
+      },
+      "condition": {
+       "n": 395,
+       "low_with_borderline": 35
+      }
+     }
+    },
     "per_source": {
      "APTOS 2019": {
       "no_condition": {
@@ -2470,6 +2592,8 @@
      "name": "APTOS 2019 Blindness Detection",
      "license": "Kaggle competition data (Hugging Face mirror bumbledeep/aptos)",
      "url": "https://www.kaggle.com/c/aptos2019-blindness-detection",
+     "graded_only_for": "diabetic retinopathy",
+     "note": "Graded only for diabetic retinopathy: an image with no diabetic retinopathy counts as an image without any condition (for the any-abnormality score and the overall result), although other conditions were not graded.",
      "images": {
       "train": 2422,
       "val": 391,
@@ -2480,6 +2604,8 @@
      "name": "EyePACS (Kaggle Diabetic Retinopathy Detection, subset)",
      "license": "Kaggle competition data (Hugging Face mirror bumbledeep/eyepacs)",
      "url": "https://www.kaggle.com/c/diabetic-retinopathy-detection",
+     "graded_only_for": "diabetic retinopathy",
+     "note": "Graded only for diabetic retinopathy: an image with no diabetic retinopathy counts as an image without any condition (for the any-abnormality score and the overall result), although other conditions were not graded.",
      "images": {
       "train": 4183,
       "val": 721,
@@ -2490,6 +2616,8 @@
      "name": "IDRiD (Indian Diabetic Retinopathy Image Dataset)",
      "license": "CC BY 4.0",
      "url": "https://idrid.grand-challenge.org/",
+     "graded_only_for": "diabetic retinopathy",
+     "note": "Graded only for diabetic retinopathy: an image with no diabetic retinopathy counts as an image without any condition (for the any-abnormality score and the overall result), although other conditions were not graded.",
      "images": {
       "train": 326,
       "val": 63,
@@ -2520,6 +2648,8 @@
      "name": "Messidor-2",
      "license": "Messidor-2 research license (ADCIS); used only for external testing",
      "url": "https://www.adcis.net/en/third-party/messidor2/",
+     "graded_only_for": "diabetic retinopathy",
+     "note": "Graded only for diabetic retinopathy: an image with no diabetic retinopathy counts as an image without any condition (for the any-abnormality score and the overall result), although other conditions were not graded.",
      "images": {
       "train": 0,
       "val": 0,
@@ -3469,6 +3599,68 @@
      "possible": 4,
      "likely": 1020,
      "low_with_borderline": 2
+    },
+    "borderline_by_condition": {
+     "cnv": {
+      "no_condition": {
+       "n": 297,
+       "low_with_borderline": 0
+      },
+      "condition": {
+       "n": 340,
+       "low_with_borderline": 0
+      }
+     },
+     "drusen": {
+      "no_condition": {
+       "n": 297,
+       "low_with_borderline": 48
+      },
+      "condition": {
+       "n": 335,
+       "low_with_borderline": 1
+      }
+     },
+     "dme": {
+      "no_condition": {
+       "n": 297,
+       "low_with_borderline": 9
+      },
+      "condition": {
+       "n": 289,
+       "low_with_borderline": 0
+      }
+     },
+     "erm": {
+      "no_condition": {
+       "n": 297,
+       "low_with_borderline": 1
+      },
+      "condition": {
+       "n": 34,
+       "low_with_borderline": 0
+      }
+     },
+     "rvo": {
+      "no_condition": {
+       "n": 297,
+       "low_with_borderline": 4
+      },
+      "condition": {
+       "n": 16,
+       "low_with_borderline": 0
+      }
+     },
+     "vid": {
+      "no_condition": {
+       "n": 297,
+       "low_with_borderline": 0
+      },
+      "condition": {
+       "n": 9,
+       "low_with_borderline": 0
+      }
+     }
     },
     "per_source": {
      "Kermany 2018 OCT": {

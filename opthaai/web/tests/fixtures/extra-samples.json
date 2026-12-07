@@ -1,0 +1,19 @@
+{
+ "note": "Test-only images for the browser e2e test (tests/e2e.mjs), not shown on the site: RFMiD test photos whose overall result is Low with a borderline finding, which no gallery sample has. training/make_sample_expectations.py writes their expected results into sample-expectations.json (extra_samples). next_step_urgency is the urgency the next step must keep (src/features/analyzer/advice.ts nextStepFor: a borderline finding keeps its own conditions guide urgency), or null for the routine Low advice. By Dr. Saad Islam",
+ "samples": [
+  {
+   "file": "tests/fixtures/images/fundus_rfmid_test0569.jpg",
+   "modality": "fundus",
+   "description": "RFMiD test photo 0569 (graders: tessellation). Low overall result with Glaucoma (suspect, experimental) as the only borderline finding, so it is the headline and its guide urgency (a check within a few weeks) sets the next step.",
+   "next_step_urgency": "soon",
+   "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
+  },
+  {
+   "file": "tests/fixtures/images/fundus_rfmid_test0587.jpg",
+   "modality": "fundus",
+   "description": "RFMiD test photo 0587 (graders: no condition). Low overall result with Pathologic myopia as the only borderline finding; its guide urgency is routine, so the routine Low advice stays.",
+   "next_step_urgency": null,
+   "credit": "RFMiD (Retinal Fundus Multi-disease Image Dataset), CC BY 4.0"
+  }
+ ]
+}

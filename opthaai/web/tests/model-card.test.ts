@@ -663,6 +663,24 @@ describe('the overall result rule on the Models page, How it works and the FAQ',
     // OCT has its own section; the history of the old rule is told for the fundus model only.
     expect(section('oct')).toContain('raised to Likely when any single condition is Likely')
     expect(section('oct')).not.toMatch(/earlier version/)
+    // An overall Possible is still not more common in eyes with a condition: said, with the numbers.
+    expect(f).toContain('With the current rule an overall Possible is uncommon in both groups (about 11 in 100 images without any condition and about 9 in 100 with one)')
+    expect(f).toContain('A borderline finding keeps its own advice')
+    // The datasets graded only for diabetic retinopathy are disclosed, with their share of the images without any condition.
+    expect(f).toMatch(/APTOS 2019, IDRiD and Messidor-2 were graded only for diabetic retinopathy: there "without any condition" means that no diabetic retinopathy was found, and other conditions were not looked for \(1,431 of the 2,724 images without any condition\)/)
+    expect(section('oct')).not.toMatch(/graded only for/)
+    // Each condition as a borderline finding, with the condition's own numbers.
+    expect(f).toContain('Each condition as a borderline finding')
+    const fb = fo!.borderline_by_condition
+    expect(f).toContain(`Optic disc edema ${cell(fb.disc_edema.condition.low_with_borderline, fb.disc_edema.condition.n)}`)
+    expect(html).toMatch(/data-key="disc_edema" data-more-common-with-condition="true"/)
+    expect(html).toMatch(/data-key="cataract" data-more-common-with-condition="false"/)
+    // Glaucoma: 15.7 against 15.3 percent is not "more common with the condition".
+    expect(html).toMatch(/data-key="glaucoma" data-more-common-with-condition="false"/)
+    // "About 13 in 100", never "about 1 in 10", for 655 of 4,984; the three shares of the summary on one scale.
+    expect(f).toContain('about 13 in 100 were Low (655 of 4,984)')
+    expect(f).toContain('about 80 in 100 were Low (2,171 of 2,724)')
+    expect(f).toContain('about 77 in 100 were Likely (3,856 of 4,984)')
     expect(text(html)).not.toMatch(/\bNaN\b|\bundefined\b|\bnull\b/)
   })
 
@@ -687,13 +705,28 @@ describe('the overall result rule on the Models page, How it works and the FAQ',
     const nc = fo!.no_condition
     const n = nc.n.toLocaleString('en-US')
     expect(answer(items, 'faq-borderline')).toContain(`(${nc.low_with_borderline.toLocaleString('en-US')} of ${n}) got a Low result with at least one borderline finding`)
-    expect(answer(items, 'faq-borderline')).toContain('mention a borderline finding on a Low result at your next routine eye exam')
+    // A borderline finding keeps its own advice; "common" is said per model, never for OCT (58 of 297).
+    expect(answer(items, 'faq-borderline')).toContain('a borderline finding keeps its own advice from the conditions guide')
+    expect(answer(items, 'faq-borderline')).toContain('a borderline optic disc swelling, for example, still needs a doctor the same or the next day')
+    expect(answer(items, 'faq-borderline')).toContain('For fundus photos, borderline findings were common:')
+    expect(answer(items, 'faq-borderline')).toContain('For OCT scans, borderline findings came up less often:')
+    expect(answer(items, 'faq-borderline')).not.toMatch(/common in eyes without any condition/)
+    expect(answer(items, 'faq-borderline')).toMatch(/For fundus photos that was the case for [^.]*Optic disc edema/)
+    // Not for glaucoma (113 of 720 against 416 of 2,724: about as common).
+    expect(answer(items, 'faq-borderline')).not.toMatch(/that was the case for [^.]*Glaucoma/)
     expect(answer(items, 'faq-borderline')).toContain(`and so did`)
     expect(answer(items, 'faq-borderline')).toContain(`(${fo!.condition.low_with_borderline.toLocaleString('en-US')} of ${fo!.condition.n.toLocaleString('en-US')})`)
     expect(answer(items, 'faq-borderline')).toContain('A Low result does not rule out eye disease')
     expect(answer(items, 'faq-healthy-flagged')).toContain(`the overall result was Low for`)
     expect(answer(items, 'faq-healthy-flagged')).toContain(`(${nc.low.toLocaleString('en-US')} of ${n})`)
     expect(answer(items, 'faq-healthy-flagged')).toContain(`(${fo!.condition.low.toLocaleString('en-US')} of ${fo!.condition.n.toLocaleString('en-US')})`)
+    // 655 of 4,984 is about 13 in 100, never "about 1 in 10".
+    expect(answer(items, 'faq-healthy-flagged')).toContain('was still Low for about 13 in 100 (655 of 4,984)')
+    expect(answer(items, 'faq-healthy-flagged')).not.toContain('about 1 in 10')
+    // Low, Possible and Likely in one sentence on one scale.
+    expect(answer(items, 'faq-healthy-flagged')).toContain('Low for about 80 in 100 (2,171 of 2,724), Possible for about 11 in 100 (309 of 2,724) and Likely for about 9 in 100 (244 of 2,724)')
+    // The datasets graded for diabetic retinopathy only are named.
+    expect(answer(items, 'faq-healthy-flagged')).toMatch(/In APTOS 2019, IDRiD and Messidor-2 the graders looked only for diabetic retinopathy/)
     // Without the manifest (loading, or a stub): no numbers.
     const pending = faqItems({ totalDownload: null, stub: false })
     expect(answer(pending, 'faq-borderline')).toContain('shown once the trained models are installed')

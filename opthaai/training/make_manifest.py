@@ -14,7 +14,13 @@ Per model, "overall" is copied unchanged from <model>_metrics.json
 top of a result (the band of "abnormal", raised to Likely when any single
 condition is Likely) was Low, Possible or Likely on test images without and
 with a condition, pooled and per test dataset. A model without it in its
-metrics file gets no "overall" field.
+metrics file gets no "overall" field. Metrics files written before
+evaluate.py added "borderline_by_condition" (per condition: how often a Low
+result listed it as a borderline finding, in images without any condition
+and in images with that condition) get it recomputed here from
+CKPT_DIR/<model>_preds.npz with the published calibration and cut-offs; the
+rest of the recomputed "overall" must equal the stored one, or nothing is
+written. The checkpoint folder is only read.
 
 By Dr. Saad Islam
 """
@@ -27,6 +33,7 @@ import os
 import shutil
 import sys
 
+import numpy as np
 import pandas as pd
 
 from models import FUNDUS_TASKS, OCT_TASKS, DR_GRADES, GATE_LABELS
@@ -56,6 +63,13 @@ OCT_INFO = {
     "abnormal": ("Any abnormality", "Overall AI score for signs of any disease or abnormality in the scan."),
 }
 
+# DR grading sets: prepare_data.grade_labels() counts a grade 0 image as "no abnormality", so in these
+# sets "without any condition" means only that no diabetic retinopathy was found.
+DR_ONLY = dict(graded_only_for="diabetic retinopathy",
+               note="Graded only for diabetic retinopathy: an image with no diabetic retinopathy counts as an image "
+                    "without any condition (for the any-abnormality score and the overall result), although other "
+                    "conditions were not graded.")
+
 DATASETS = {
     "fundus": [
         dict(key="odir", name="ODIR-5K (Ocular Disease Intelligent Recognition)", license="MIT (Hugging Face mirror bumbledeep/odir); research data from Peking University and Shanggong Medical Technology",
@@ -63,18 +77,18 @@ DATASETS = {
         dict(key="rfmid", name="RFMiD (Retinal Fundus Multi-disease Image Dataset)", license="CC BY 4.0",
              url="https://riadd.grand-challenge.org/"),
         dict(key="aptos", name="APTOS 2019 Blindness Detection", license="Kaggle competition data (Hugging Face mirror bumbledeep/aptos)",
-             url="https://www.kaggle.com/c/aptos2019-blindness-detection"),
+             url="https://www.kaggle.com/c/aptos2019-blindness-detection", **DR_ONLY),
         dict(key="eyepacs", name="EyePACS (Kaggle Diabetic Retinopathy Detection, subset)", license="Kaggle competition data (Hugging Face mirror bumbledeep/eyepacs)",
-             url="https://www.kaggle.com/c/diabetic-retinopathy-detection"),
+             url="https://www.kaggle.com/c/diabetic-retinopathy-detection", **DR_ONLY),
         dict(key="idrid", name="IDRiD (Indian Diabetic Retinopathy Image Dataset)", license="CC BY 4.0",
-             url="https://idrid.grand-challenge.org/"),
+             url="https://idrid.grand-challenge.org/", **DR_ONLY),
         dict(key="airogs", name="Glaucoma collection: training images pooled from EyePACS-Glaucoma, ODIR, G1020, ORIGA, BEH, PAPILA, HRF, REFUGE, FIVES and others; validation and test images from EyePACS-AIROGS-light",
              license="CC BY 4.0 as published on the Hugging Face mirror Nj-1111/Glaucoma_Dataset (component datasets carry their own terms)",
              url="https://huggingface.co/datasets/Nj-1111/Glaucoma_Dataset"),
         dict(key="peacein", name="Multi-class color fundus collection (INFINITY project, gathered from public sources)", license="Not stated by the publisher",
              url="https://huggingface.co/datasets/Peacein/color-fundus-eye"),
         dict(key="messidor2", name="Messidor-2", license="Messidor-2 research license (ADCIS); used only for external testing",
-             url="https://www.adcis.net/en/third-party/messidor2/"),
+             url="https://www.adcis.net/en/third-party/messidor2/", **DR_ONLY),
     ],
     "oct": [
         dict(key="kermany", name="Kermany et al. 2018, labeled OCT images (v3)", license="CC BY 4.0",
@@ -132,6 +146,24 @@ def experimental_flag(key: str, m: dict, n_train_pos: int, n_sources: int) -> tu
         if e.get("n_pos", 0) >= MIN_SOURCE_POS and e.get("auc_ci") and e["auc_ci"][0] < MIN_SOURCE_AUC_LB:
             reasons.append(f"lower accuracy on {src} images")
     return (len(reasons) > 0, "; ".join(reasons))
+
+
+def overall_with_borderline(ckpt: str, mod: str, tasks: list[str], met: dict) -> dict | None:
+    """The metrics file's "overall", with "borderline_by_condition" added from the test predictions when
+    it is missing (metrics written by an older evaluate.py). Exits when the recomputed numbers differ
+    from the stored ones, so the manifest never mixes two evaluations."""
+    ov = met.get("overall")
+    if ov is None or "borderline_by_condition" in ov:
+        return ov
+    preds = os.path.join(ckpt, f"{mod}_preds.npz")
+    if not os.path.isfile(preds):
+        sys.exit(f"{mod}: overall has no borderline_by_condition and {preds} is missing; run evaluate.py again")
+    from evaluate import overall_outcomes
+    d = np.load(preds, allow_pickle=True)
+    fresh = overall_outcomes(d["test_logits"], d["test_labels"], d["test_source"].astype(str), tasks, met["tasks"])
+    if {k: v for k, v in fresh.items() if k != "borderline_by_condition"} != ov:
+        sys.exit(f"{mod}: overall recomputed from {preds} differs from {mod}_metrics.json; run evaluate.py again")
+    return fresh
 
 
 def sha8(path: str) -> str:
@@ -193,9 +225,11 @@ def main():
             entry["grade"] = {"labels": DR_GRADES, "metrics": met.get("grade", {"qwk": None, "test_sets": []})}
         # How often the overall result (the band of "abnormal", raised to Likely when any
         # condition is Likely) was Low, Possible or Likely on test images without and with a
-        # condition (evaluate.py, overall_outcomes()). Copied unchanged; absent stays absent.
-        if met.get("overall") is not None:
-            entry["overall"] = met["overall"]
+        # condition (evaluate.py, overall_outcomes()). Copied unchanged (borderline_by_condition
+        # recomputed only when an older metrics file lacks it); absent stays absent.
+        overall = overall_with_borderline(ckpt, mod, tasks, met)
+        if overall is not None:
+            entry["overall"] = overall
         ds = []
         for d in DATASETS[mod]:
             sub = idx[idx.source == d["key"]]
