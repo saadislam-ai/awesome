@@ -51,7 +51,7 @@
     {
      "key": "dr",
      "name": "Diabetic retinopathy",
-     "description": "Damage to the retinal blood vessels caused by diabetes, seen as microaneurysms, haemorrhages and exudates.",
+     "description": "Damage to the retinal blood vessels caused by diabetes, seen as microaneurysms, hemorrhages and exudates.",
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
@@ -1129,7 +1129,7 @@
     {
      "key": "rvo",
      "name": "Retinal vein occlusion",
-     "description": "A blocked retinal vein with haemorrhages and swelling in the affected area.",
+     "description": "A blocked retinal vein with hemorrhages and swelling in the affected area.",
      "experimental": true,
      "experimental_reason": "only 101 positive training images; trained on a single data source",
      "calibration": {
@@ -1263,7 +1263,7 @@
     {
      "key": "disc_edema",
      "name": "Optic disc edema",
-     "description": "Swelling of the optic disc, for example from raised pressure around the brain (papilloedema).",
+     "description": "Swelling of the optic disc, for example from raised pressure around the brain (papilledema).",
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
@@ -1974,7 +1974,7 @@
     {
      "key": "abnormal",
      "name": "Any abnormality",
-     "description": "Overall likelihood that the photo shows any disease or abnormality.",
+     "description": "Overall AI score for signs of any disease or abnormality in the photo.",
      "experimental": true,
      "experimental_reason": "misses more cases on ODIR-5K images (sensitivity 78 percent)",
      "calibration": {
@@ -3191,7 +3191,7 @@
     {
      "key": "abnormal",
      "name": "Any abnormality",
-     "description": "Overall likelihood that the scan shows any disease or abnormality.",
+     "description": "Overall AI score for signs of any disease or abnormality in the scan.",
      "experimental": false,
      "experimental_reason": "",
      "calibration": {
@@ -3355,7 +3355,7 @@
  },
  "pretrained": [
   {
-   "name": "ClementP/FundusDRGrading-efficientnet_b0 (fundus backbone initialisation)",
+   "name": "ClementP/FundusDRGrading-efficientnet_b0 (fundus backbone initialization)",
    "license": "MIT",
    "url": "https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b0"
   },

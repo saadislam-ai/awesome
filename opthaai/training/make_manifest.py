@@ -25,19 +25,19 @@ import pandas as pd
 from models import FUNDUS_TASKS, OCT_TASKS, DR_GRADES, GATE_LABELS
 
 FUNDUS_INFO = {
-    "dr": ("Diabetic retinopathy", "Damage to the retinal blood vessels caused by diabetes, seen as microaneurysms, haemorrhages and exudates."),
+    "dr": ("Diabetic retinopathy", "Damage to the retinal blood vessels caused by diabetes, seen as microaneurysms, hemorrhages and exudates."),
     "glaucoma": ("Glaucoma (suspect)", "Signs of glaucomatous optic nerve damage, mainly enlarged cupping of the optic disc."),
     "amd": ("Age-related macular degeneration", "Degeneration of the macula: drusen, pigment changes, atrophy or neovascular scarring."),
     "cataract": ("Cataract / media opacity", "Clouding of the lens or other ocular media that makes the fundus view hazy."),
     "myopia": ("Pathologic myopia", "Degenerative changes from high short-sightedness: tessellation, atrophy around the disc and macula."),
     "hypertensive": ("Hypertensive retinopathy", "Retinal blood vessel changes caused by high blood pressure."),
-    "rvo": ("Retinal vein occlusion", "A blocked retinal vein with haemorrhages and swelling in the affected area."),
-    "disc_edema": ("Optic disc edema", "Swelling of the optic disc, for example from raised pressure around the brain (papilloedema)."),
+    "rvo": ("Retinal vein occlusion", "A blocked retinal vein with hemorrhages and swelling in the affected area."),
+    "disc_edema": ("Optic disc edema", "Swelling of the optic disc, for example from raised pressure around the brain (papilledema)."),
     "retinal_detachment": ("Retinal detachment", "Separation of the retina from the tissue underneath it."),
     "retinitis_pigmentosa": ("Retinitis pigmentosa", "An inherited retinal degeneration with typical dark pigment clumps."),
     "cscr": ("Central serous chorioretinopathy", "A blister of fluid under the central retina."),
     "macular_scar": ("Macular scar", "Scarring of the central retina, for example after inflammation or old neovascular disease."),
-    "abnormal": ("Any abnormality", "Overall likelihood that the photo shows any disease or abnormality."),
+    "abnormal": ("Any abnormality", "Overall AI score for signs of any disease or abnormality in the photo."),
 }
 OCT_INFO = {
     "cnv": ("Choroidal neovascularization (wet AMD)", "Abnormal new blood vessels under the retina with fluid or bleeding, typical of wet AMD."),
@@ -46,7 +46,7 @@ OCT_INFO = {
     "erm": ("Epiretinal membrane", "A thin fibrous layer on the retinal surface that can wrinkle the macula."),
     "rvo": ("Retinal vein occlusion (macular edema)", "Macular swelling caused by a blocked retinal vein."),
     "vid": ("Macular hole / vitreomacular traction", "Diseases of the vitreoretinal interface, such as a macular hole or vitreous traction on the macula."),
-    "abnormal": ("Any abnormality", "Overall likelihood that the scan shows any disease or abnormality."),
+    "abnormal": ("Any abnormality", "Overall AI score for signs of any disease or abnormality in the scan."),
 }
 
 DATASETS = {
@@ -80,7 +80,7 @@ DATASETS = {
 }
 
 PRETRAINED = [
-    dict(name="ClementP/FundusDRGrading-efficientnet_b0 (fundus backbone initialisation)", license="MIT",
+    dict(name="ClementP/FundusDRGrading-efficientnet_b0 (fundus backbone initialization)", license="MIT",
          url="https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b0"),
     dict(name="timm EfficientNet-B0 and MobileNetV3-Small ImageNet weights", license="Apache 2.0",
          url="https://huggingface.co/timm"),
