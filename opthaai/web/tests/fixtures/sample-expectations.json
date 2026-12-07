@@ -16,101 +16,101 @@
    "sample_modality": "fundus",
    "gate": {
     "label": "fundus",
-    "confidence": 0.909329,
+    "confidence": 0.949855,
     "min_confidence": 0.6,
     "confident": true,
     "probabilities": {
-     "fundus": 0.909329,
-     "oct": 0.001878,
-     "other": 0.088793
+     "fundus": 0.949855,
+     "oct": 0.003751,
+     "other": 0.046394
     }
    },
    "modality": "fundus",
    "modality_source": "gate",
    "tasks": {
     "dr": {
-     "p": 0.012044,
+     "p": 0.013247,
      "band": "low",
-     "logit": -4.546186,
+     "logit": -4.436119,
      "experimental": false
     },
     "glaucoma": {
-     "p": 0.097018,
+     "p": 0.02051,
      "band": "low",
-     "logit": -2.192533,
+     "logit": -3.881555,
      "experimental": true
     },
     "amd": {
-     "p": 0.005531,
+     "p": 0.004569,
      "band": "low",
-     "logit": -5.295724,
+     "logit": -5.539292,
      "experimental": false
     },
     "cataract": {
-     "p": 0.091094,
-     "band": "possible",
-     "logit": -2.734105,
+     "p": 0.018205,
+     "band": "low",
+     "logit": -4.372462,
      "experimental": false
     },
     "myopia": {
-     "p": 0.044482,
+     "p": 0.01413,
      "band": "low",
-     "logit": -3.006546,
+     "logit": -4.258461,
      "experimental": false
     },
     "hypertensive": {
-     "p": 0.036624,
+     "p": 0.018419,
      "band": "low",
-     "logit": -3.269735,
+     "logit": -3.975785,
      "experimental": true
     },
     "rvo": {
-     "p": 0.001943,
+     "p": 0.000962,
      "band": "low",
-     "logit": -6.020257,
+     "logit": -6.904859,
      "experimental": true
     },
     "disc_edema": {
-     "p": 0.008793,
+     "p": 0.012875,
      "band": "low",
-     "logit": -4.129824,
+     "logit": -3.740576,
      "experimental": false
     },
     "retinal_detachment": {
      "p": 0.0,
      "band": "low",
-     "logit": -5.919923,
+     "logit": -6.402064,
      "experimental": true
     },
     "retinitis_pigmentosa": {
-     "p": 0.000306,
+     "p": 0.00024,
      "band": "low",
-     "logit": -6.191221,
+     "logit": -6.396066,
      "experimental": false
     },
     "cscr": {
-     "p": 0.010164,
+     "p": 0.006555,
      "band": "low",
-     "logit": -3.635978,
+     "logit": -4.231364,
      "experimental": true
     },
     "macular_scar": {
-     "p": 0.004175,
+     "p": 0.008822,
      "band": "low",
-     "logit": -4.904046,
+     "logit": -4.224369,
      "experimental": false
     },
     "abnormal": {
-     "p": 0.103142,
+     "p": 0.097393,
      "band": "low",
-     "logit": -2.487202,
+     "logit": -2.565978,
      "experimental": true
     }
    },
    "summary": {
     "abnormal_band": "low",
-    "band": "possible",
-    "raised_by_condition": true
+    "band": "low",
+    "raised_by_condition": false
    },
    "dr_grade": {
     "labels": [
@@ -121,11 +121,11 @@
      "Proliferative DR"
     ],
     "probabilities": [
-     0.975348,
-     0.014236,
-     0.003521,
-     0.002717,
-     0.004179
+     0.971213,
+     0.013336,
+     0.00305,
+     0.00448,
+     0.007922
     ],
     "most_likely": "No DR"
    }
