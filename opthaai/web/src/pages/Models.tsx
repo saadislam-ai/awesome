@@ -27,12 +27,14 @@ import {
   datasetNote,
   datasetUse,
   experimentalReasons,
+  experimentalReasonText,
   formatAucRange,
   formatCount,
   formatPercentRange,
   gateMetrics,
   gradeMetrics,
   hasAnyMetrics,
+  headlineSeveritySplit,
   hasDatasetNotes,
   joinList,
   modelsAnchor,
@@ -42,6 +44,7 @@ import {
   oneClassNote,
   perSourceMetrics,
   pretrainedWeights,
+  severitySentence,
   sharePercent,
   taskAccuracy,
   testImagesSentence,
@@ -49,6 +52,7 @@ import {
   type DatasetNoteRef,
   type ModelDatasetNotes,
   type Rate,
+  type SeverityRate,
   type SourceResult,
   type TaskAccuracy,
 } from '../components/content/modelCard.ts'
@@ -102,7 +106,9 @@ export default function Models() {
       <PageHeader
         eyebrow="Model card"
         title="Models and accuracy"
-        lead="How well each condition was detected on test images, in plain words, with the full numbers one click away. Every number on this page is read from the published model manifest, the same file the analyzer uses. Results that are not available yet are shown as pending."
+        lead={`How well each condition was detected on test images, in plain words, with the full numbers one click away. Every number on this page is read from the published model manifest, the same file the analyzer uses.${
+          manifest && hasPendingResults(manifest) ? ' Results that are not available yet are shown as pending.' : ''
+        }`}
       >
         {manifest ? (
           <div className="flex flex-wrap gap-2">
@@ -173,6 +179,11 @@ function ManifestLoadError({ error, onRetry }: { error: Error; onRetry: () => vo
       </div>
     </Callout>
   )
+}
+
+/** True when any condition of either model has no test AUC yet (demo models, or a model still being tested). */
+function hasPendingResults(manifest: Manifest): boolean {
+  return manifest.stub || (['fundus', 'oct'] as const).some((k) => !hasAnyMetrics(manifest.models[k]) || manifest.models[k].tasks.some((t) => t.metrics?.auc == null))
 }
 
 /** Everything below the page header for a loaded manifest (exported for tests). */
@@ -384,7 +395,7 @@ function ReadingGuide() {
     ],
     [
       'Cut-offs (thresholds)',
-      'Each condition has two cut-offs, chosen on its validation images. Possible starts at a level that still catches at least about 90 percent of the validation images with the condition (about 90 percent sensitivity). Likely starts where about 95 percent of the images without the condition stay below it (about 95 percent specificity). So that the band never contradicts the number, 50 percent or more is never Low, 90 percent or more is always Likely, and Likely always means at least 50 percent. Conditions with too few validation images use 30 and 70 percent.',
+      'Each condition has two cut-offs, chosen on its validation images. Possible usually starts at a level that still catches at least about 90 percent of the validation images with the condition (about 90 percent sensitivity). If that would flag more than 1 in 5 of the validation images without the condition, Possible is raised until at least 80 percent of them stay Low (80 percent specificity); that condition then catches fewer cases, and its details say so. Likely starts where about 95 percent of the images without the condition stay below it (about 95 percent specificity). So that the band never contradicts the number, 50 percent or more is never Low, 90 percent or more is always Likely, and Likely always means at least 50 percent. Conditions with too few validation images use 30 and 70 percent.',
     ],
     [
       'Headline numbers',
@@ -443,6 +454,8 @@ function ExperimentalNote({ task, compact }: { task: TaskSpec; compact?: boolean
   if (!task.experimental) return null
   const reasons = experimentalReasons(task)
   if (compact) {
+    // One sentence, later reasons in lower case: "Only 95 training images with the condition; trained on a single data source".
+    const reasonText = experimentalReasonText(task)
     return (
       <>
         <span className="mt-1 block">
@@ -450,7 +463,7 @@ function ExperimentalNote({ task, compact }: { task: TaskSpec; compact?: boolean
             Experimental
           </Badge>
         </span>
-        {reasons.length ? <span className="mt-1 block text-xs font-normal text-violet-900">{reasons.join('; ')}</span> : null}
+        {reasonText ? <span className="mt-1 block text-xs font-normal text-violet-900">{reasonText}</span> : null}
       </>
     )
   }
@@ -589,7 +602,7 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
         <h3 className="mt-10 text-xl font-bold tracking-tight">Results per condition</h3>
         <div className="mt-4 space-y-4">
           {ordered.map((t) => (
-            <TaskAccuracyCard key={t.key} kind={kind} task={t} notes={notes} />
+            <TaskAccuracyCard key={t.key} kind={kind} task={t} notes={notes} datasets={spec.datasets} />
           ))}
         </div>
 
@@ -644,8 +657,20 @@ function AccuracyStat({ label, value, range, meaning }: { label: string; value: 
  * next to the badge, and the details (each dataset, each band, calibration,
  * cut-offs) in a collapsed section. Target of /models#<kind>-<key>.
  */
-function TaskAccuracyCard({ kind, task, notes }: { kind: ModelKind; task: TaskSpec; notes: ModelDatasetNotes }) {
+function TaskAccuracyCard({
+  kind,
+  task,
+  notes,
+  datasets,
+}: {
+  kind: ModelKind
+  task: TaskSpec
+  notes: ModelDatasetNotes
+  datasets: DatasetSpec[]
+}) {
   const a = taskAccuracy(task)
+  // Diabetic retinopathy by severity (dr and abnormal): the pooled sensitivity hides how often mild DR is missed.
+  const severity = headlineSeveritySplit(task, Array.isArray(datasets) ? datasets : [])
   const status = accuracyStatus(a)
   const isAbnormal = task.key === ABNORMAL_KEY
   const id = modelsAnchor(kind, task.key)
@@ -699,6 +724,12 @@ function TaskAccuracyCard({ kind, task, notes }: { kind: ModelKind; task: TaskSp
               meaning="Of the test images without the condition, the share correctly shown as Low."
             />
           </dl>
+          {severity ? (
+            <p className="mt-3 text-[0.95rem] leading-7 text-navy-800" data-testid="severity-sentence">
+              <strong className="font-semibold">By severity:</strong> {severitySentence(severity)} The pooled sensitivity
+              above mixes both, so it overstates how often early disease is found.
+            </p>
+          ) : null}
           {cal ? (
             <p className="mt-3 text-[0.95rem] leading-7 text-navy-800" data-testid="calibration-sentence">
               {cal}
@@ -786,6 +817,9 @@ function TaskDetails({ task, a, notes, shown }: { task: TaskSpec; a: TaskAccurac
                 : a.testSets.length > 1
                   ? ` The headline numbers combine ${joinList(a.testSets)}.`
                   : ''}
+              {a.sources.some((s) => s.mild || s.referable)
+                ? ' On datasets graded for diabetic retinopathy severity, the sensitivity is also given separately for mild (early) diabetic retinopathy and for moderate or worse diabetic retinopathy, the stage that needs referral.'
+                : ''}
             </p>
             <SourceTable task={task} sources={a.sources} />
             <DatasetNotes notes={tableNotes} className="mt-2" />
@@ -904,6 +938,16 @@ function CutoffText({ task, a, noted }: { task: TaskSpec; a: TaskAccuracy; noted
       {v?.floorApplied ? (
         <p>The Possible cut-off was raised to 5 percent, which still caught at least 90 percent of the validation images with the condition.</p>
       ) : null}
+      {v?.specFloorApplied ? (
+        <p data-testid="specificity-floor">
+          The Possible cut-off was raised so that at least 80 percent of the validation images without the condition stay
+          Low (80 percent specificity): at the usual cut-off, which catches about 90 percent of the images with the
+          condition, more than 1 in 5 of those without it would have been flagged. So it catches fewer of the images
+          with the condition
+          {sens !== 'pending' ? ` (${sens} of them on the validation images)` : ''}, and a Low result rules this
+          condition out less well than for most others.
+        </p>
+      ) : null}
       {v?.allSources ? (
         <p>
           Too few validation images came from datasets with both kinds of image, so every labelled validation image was
@@ -957,6 +1001,19 @@ function RateCell({ r, applies }: { r: Rate; applies: boolean }) {
   )
 }
 
+/** "Mild DR: 28.1% of 270 (23.1% to 33.8%)" under a dataset's sensitivity; nothing without the rate. */
+function SeverityLine({ label, r }: { label: string; r: SeverityRate | null }) {
+  if (!r || r.value === null) return null
+  const range = formatPercentRange(r.ci)
+  return (
+    <span className="mt-1 block min-w-[9rem] text-xs leading-5 text-navy-700" data-testid="severity-rate">
+      {label}: <span className="font-medium text-navy-900 tabular-nums">{formatMetric(r.value, 'percent')}</span>
+      {r.n !== null ? ` of ${formatCount(r.n)}` : ''}
+      {range ? ` (${range})` : ''}
+    </span>
+  )
+}
+
 /** Results per test dataset; one-class datasets show only the measure that applies, with a short note. */
 function SourceTable({ task, sources }: { task: TaskSpec; sources: SourceResult[] }) {
   return (
@@ -1003,6 +1060,8 @@ function SourceTable({ task, sources }: { task: TaskSpec; sources: SourceResult[
                 </td>
                 <td className="px-3 py-2.5 align-top">
                   <RateCell r={s.sensitivity} applies={s.measures === 'both' || s.measures === 'sensitivity'} />
+                  <SeverityLine label="Mild DR" r={s.mild} />
+                  <SeverityLine label="Moderate or worse DR" r={s.referable} />
                 </td>
                 <td className="px-3 py-2.5 align-top">
                   <RateCell r={s.specificity} applies={s.measures === 'both' || s.measures === 'specificity'} />

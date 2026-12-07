@@ -132,6 +132,24 @@ function calibrationStats(v: unknown): CalibrationStats | null {
 /** Which measure a test dataset can give: both classes, or only one. */
 export type SourceMeasures = 'both' | 'sensitivity' | 'specificity' | 'none'
 
+/**
+ * Sensitivity on the images of one diabetic retinopathy severity
+ * (`sensitivity_mild` / `sensitivity_referable` of a DR-graded dataset):
+ * the rate, its 95 percent range and how many such images there were.
+ */
+export interface SeverityRate {
+  value: number | null
+  ci: Interval | null
+  n: number | null
+}
+
+function severityRate(m: Record<string, unknown>, name: 'mild' | 'referable'): SeverityRate | null {
+  const value = num(m[`sensitivity_${name}`])
+  const n = count(m[`n_${name}`])
+  if (value === null && n === null) return null
+  return { value, ci: interval(m[`sensitivity_${name}_ci`]), n }
+}
+
 export interface SourceResult {
   /** Dataset name as the manifest gives it (short form, e.g. "OCTDL"). */
   name: string
@@ -145,6 +163,10 @@ export interface SourceResult {
   auc: number | null
   aucCi: Interval | null
   calibration: CalibrationStats | null
+  /** DR-graded datasets only: sensitivity on images with mild DR (grade 1). */
+  mild: SeverityRate | null
+  /** DR-graded datasets only: sensitivity on images with moderate or worse DR (grade 2 or more, needs referral). */
+  referable: SeverityRate | null
 }
 
 /** Test images in one band and how many of them had the condition. */
@@ -167,6 +189,13 @@ export interface ValidationSummary {
   defaults: boolean
   /** The Possible cut-off was raised to 5 percent. */
   floorApplied: boolean
+  /**
+   * The Possible cut-off was raised to the 80 percent validation
+   * specificity point, because at the usual cut-off fewer than 80 percent of
+   * the validation images without the condition would have stayed Low.
+   * It then catches fewer than 90 percent of those with the condition.
+   */
+  specFloorApplied: boolean
   sensitivity: number | null
   specificity: number | null
   sensitivityAtLikely: number | null
@@ -229,6 +258,8 @@ function sourceResults(metrics: Record<string, unknown> | null, testSets: string
         auc: num(m.auc),
         aucCi: interval(m.auc_ci),
         calibration: calibrationStats(m.test_calibration),
+        mild: severityRate(m, 'mild'),
+        referable: severityRate(m, 'referable'),
       },
     ]
   })
@@ -259,6 +290,7 @@ function validationSummary(v: unknown): ValidationSummary | null {
     allSources: o.calibration_sources === 'all',
     defaults: !op,
     floorApplied: op?.screen_floor_applied === true,
+    specFloorApplied: op?.specificity_floor_applied === true,
     sensitivity: num(op?.sensitivity),
     specificity: num(op?.specificity),
     sensitivityAtLikely: num(op?.sensitivity_high),
@@ -386,6 +418,93 @@ export function testImagesSentence(a: Pick<TaskAccuracy, 'nPos' | 'nNeg' | 'test
   if (a.nPos === null || a.nNeg === null || a.nPos + a.nNeg === 0) return null
   const from = a.testSets.length ? ` from ${joinList(a.testSets)}` : ''
   return `Measured on ${formatCount(a.nPos + a.nNeg)} test images${from}: ${formatCount(a.nPos)} with the condition and ${formatCount(a.nNeg)} without.`
+}
+
+// ---------------------------------------------------------------------------
+// Diabetic retinopathy by severity (datasets graded on the 5-step scale)
+// ---------------------------------------------------------------------------
+
+/** Sensitivity of a task for mild and for moderate or worse diabetic retinopathy on one test dataset. */
+export interface SeveritySplit {
+  source: string
+  /**
+   * External: no training or validation images came from this dataset, so it
+   * played no part in training or in choosing the cut-offs (Messidor-2).
+   */
+  external: boolean
+  /** The task's AUC on this dataset. */
+  auc: number | null
+  mild: SeverityRate & { value: number }
+  referable: SeverityRate & { value: number }
+}
+
+/**
+ * The test datasets on which a task's sensitivity is given separately for
+ * mild and for moderate or worse diabetic retinopathy (the `dr` and
+ * `abnormal` tasks on DR-graded datasets), in the order of the results.
+ * `datasets` (`models.<m>.datasets`) tells which of them are external.
+ */
+export function severitySplits(task: TaskSpec, datasets: readonly DatasetSpec[] = []): SeveritySplit[] {
+  const a = taskAccuracy(task)
+  const validation = new Set(a.validation?.sources ?? [])
+  return a.sources.flatMap((s) => {
+    const mild = s.mild?.value ?? null
+    const referable = s.referable?.value ?? null
+    if (!s.mild || !s.referable || mild === null || referable === null) return []
+    const d = datasetForSource(s.name, datasets)
+    const c = d ? datasetImages(d) : null
+    const external = !validation.has(s.name) && !!c && c.train === 0 && (c.val ?? 0) === 0
+    return [{ source: s.name, external, auc: s.auc, mild: { ...s.mild, value: mild }, referable: { ...s.referable, value: referable } }]
+  })
+}
+
+/**
+ * The split to quote in one sentence: an external dataset first (the
+ * fairest test), then the one with the most images with mild DR. Null when
+ * the task has none.
+ */
+export function headlineSeveritySplit(task: TaskSpec, datasets: readonly DatasetSpec[] = []): SeveritySplit | null {
+  const splits = severitySplits(task, datasets)
+  return [...splits].sort((x, y) => Number(y.external) - Number(x.external) || (y.mild.n ?? 0) - (x.mild.n ?? 0))[0] ?? null
+}
+
+/** A rate as a whole percentage: 0.2815 gives "28%". */
+function wholePercent(v: number): string {
+  return `${Math.round(v * 100)}%`
+}
+
+/** "the external Messidor-2 test set" or "the IDRiD test images". */
+export function severitySetName(split: Pick<SeveritySplit, 'source' | 'external'>): string {
+  return split.external ? `the external ${split.source} test set` : `the ${split.source} test images`
+}
+
+/**
+ * For the Models page: "On the external Messidor-2 test set (not used for
+ * training or for choosing the cut-offs), 89% of the images with moderate or
+ * worse diabetic retinopathy, the stage that needs referral, were shown as
+ * Possible or Likely, but only 28% of those with mild (early) diabetic
+ * retinopathy."
+ */
+export function severitySentence(split: SeveritySplit): string {
+  const where = split.external
+    ? `On the external ${split.source} test set (not used for training or for choosing the cut-offs)`
+    : `On the ${split.source} test images`
+  const lower = split.mild.value < split.referable.value - 0.1
+  return `${where}, ${wholePercent(split.referable.value)} of the images with moderate or worse diabetic retinopathy, the stage that needs referral, were shown as Possible or Likely, ${lower ? 'but only' : 'and'} ${wholePercent(split.mild.value)} of those with mild (early) diabetic retinopathy.`
+}
+
+/**
+ * For a diabetic retinopathy result shown as Low: how often mild DR was
+ * missed, and that a Low result does not replace diabetic eye screening.
+ */
+export function severityCaveat(split: SeveritySplit): string {
+  const lead =
+    split.mild.value < 0.5
+      ? 'Mild (early) diabetic retinopathy is often missed'
+      : split.mild.value < split.referable.value - 0.1
+        ? 'Mild (early) diabetic retinopathy is missed more often than more advanced disease'
+        : 'Mild (early) diabetic retinopathy can be missed'
+  return `${lead}: on ${severitySetName(split)}, ${wholePercent(split.mild.value)} of the photos with mild diabetic retinopathy were flagged, against ${wholePercent(split.referable.value)} of those with moderate or worse disease. A Low result does not rule out early diabetic retinopathy, so keep up your regular diabetic eye screening.`
 }
 
 /**
