@@ -1,0 +1,220 @@
+/**
+ * Site pages: route meta data (src/components/seo/routeMeta.ts) shared by the
+ * pages and the per-route HTML files (scripts/prerender-routes.mjs), the
+ * hosting rules that serve those files (vercel.json), the conditions guide
+ * sources and limits, the print-only running footer, and the children limit
+ * and privacy wording.
+ *
+ * The built files themselves are checked by tests/static-routes.mjs (after a
+ * build).
+ *
+ * By Dr. Saad Islam
+ */
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+// @ts-expect-error: plain JavaScript build script without type declarations.
+import { appRoutes, renderPage, routeFile } from '../scripts/prerender-routes.mjs'
+import { canonicalUrl, HOME_TITLE, NOT_FOUND_META, pageTitle, ROUTE_META } from '../src/components/seo/routeMeta.ts'
+import { ALL_CONDITIONS, CONDITIONS_CONTENT_UPDATED } from '../src/content/conditions.ts'
+import { CHILDREN_LIMIT_SHORT } from '../src/content/site.ts'
+import { siteHeadersFromVercel } from '../vite.config.ts'
+
+/** En and em dash, built from char codes so this file has none. */
+const LONG_DASH = new RegExp(String.fromCharCode(0x5b, 0x2013, 0x2014, 0x5d))
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+/** Page component of each route. */
+const PAGE_FILE: Record<string, string> = {
+  '/': 'src/pages/Home.tsx',
+  '/analyze': 'src/pages/Analyze.tsx',
+  '/how-it-works': 'src/pages/HowItWorks.tsx',
+  '/models': 'src/pages/Models.tsx',
+  '/conditions': 'src/pages/Conditions.tsx',
+  '/privacy': 'src/pages/Privacy.tsx',
+  '/disclaimer': 'src/pages/Disclaimer.tsx',
+  '/about': 'src/pages/About.tsx',
+}
+
+describe('route meta data', () => {
+  const routes: string[] = appRoutes(read('src/App.tsx'))
+
+  it('has an entry for exactly the routes of src/App.tsx', () => {
+    expect(routes.length).toBeGreaterThanOrEqual(8)
+    expect([...routes].sort()).toEqual(Object.keys(ROUTE_META).sort())
+    expect(Object.keys(PAGE_FILE).sort()).toEqual([...routes].sort())
+  })
+
+  it('gives every page its own title and a description of a sensible length, without dashes', () => {
+    const entries = Object.entries(ROUTE_META) as Array<[string, { title?: string; description: string }]>
+    const titles = entries.map(([, m]) => pageTitle(m.title))
+    expect(new Set(titles).size).toBe(titles.length)
+    for (const [path, m] of entries) {
+      expect(m.description.length, path).toBeGreaterThan(50)
+      expect(m.description.length, path).toBeLessThan(260)
+      expect(JSON.stringify(m), path).not.toMatch(LONG_DASH)
+    }
+  })
+
+  it('is what each page sets in the browser', () => {
+    for (const [path, file] of Object.entries(PAGE_FILE)) {
+      const src = read(file).replace(/\s+/g, ' ')
+      if (src.includes(`ROUTE_META['${path}']`)) continue
+      // Pages that keep their own strings must use the same ones.
+      const m = ROUTE_META[path as keyof typeof ROUTE_META] as { title?: string; description: string }
+      if (path === '/') {
+        expect(src, file).toMatch(/usePageMeta\(\{\}\)/)
+        continue
+      }
+      expect(src, `${file}: title`).toContain(`title: '${m.title}'`)
+      expect(src, `${file}: description`).toContain(`'${m.description}'`)
+    }
+    expect(read('src/pages/NotFound.tsx')).toContain('usePageMeta(NOT_FOUND_META)')
+  })
+
+  it('builds titles and canonical URLs', () => {
+    expect(pageTitle()).toBe(HOME_TITLE)
+    expect(pageTitle('Privacy')).toBe('Privacy | OpthaAI')
+    expect(canonicalUrl('/')).toBe('https://opthaai.com/')
+    expect(canonicalUrl('/analyze/')).toBe('https://opthaai.com/analyze')
+    expect(routeFile('/')).toBe('index.html')
+    expect(routeFile('/how-it-works')).toBe('how-it-works.html')
+  })
+})
+
+describe('per-route HTML (scripts/prerender-routes.mjs)', () => {
+  const index = read('index.html')
+
+  it('rewrites the title, description, canonical, Open Graph and Twitter tags', () => {
+    const html: string = renderPage(index, {
+      url: 'https://opthaai.com/analyze',
+      title: 'Say "hi" & <go> | OpthaAI',
+      description: 'A "quoted" & <escaped> description',
+    })
+    expect(html).toContain('<title>Say "hi" &amp; &lt;go&gt; | OpthaAI</title>')
+    expect(html).toContain('<meta name="description" content="A &quot;quoted&quot; &amp; &lt;escaped&gt; description" />')
+    expect(html).toContain('<link rel="canonical" href="https://opthaai.com/analyze" />')
+    expect(html).toContain('<meta property="og:url" content="https://opthaai.com/analyze" />')
+    expect(html).toContain('<meta property="og:title" content="Say &quot;hi&quot; &amp; &lt;go&gt; | OpthaAI" />')
+    expect(html).toContain('<meta name="twitter:description" content="A &quot;quoted&quot; &amp; &lt;escaped&gt; description" />')
+    expect(html.match(/<link rel="canonical"/g)).toHaveLength(1)
+    // Everything else is the app shell, unchanged.
+    expect(html).toContain('<div id="root"></div>')
+    expect(html).toContain('<script type="module" src="/src/main.tsx"></script>')
+  })
+
+  it('marks the 404 page noindex, without canonical URL or og:url', () => {
+    const html: string = renderPage(index, {
+      title: pageTitle(NOT_FOUND_META.title),
+      description: NOT_FOUND_META.description,
+      notFound: true,
+    })
+    expect(html).toContain('<meta name="robots" content="noindex" />')
+    expect(html).not.toMatch(/rel="canonical"|og:url/)
+    expect(html).toContain('<title>Page not found | OpthaAI</title>')
+  })
+
+  it('fails loudly when index.html lacks a tag it rewrites', () => {
+    expect(() => renderPage(index.replace(/<link rel="canonical"[^>]*>/, ''), { url: 'x', title: 't', description: 'd' })).toThrow(
+      /canonical/,
+    )
+  })
+})
+
+describe('vercel.json static routing', () => {
+  const vercel = JSON.parse(read('vercel.json')) as {
+    cleanUrls?: boolean
+    trailingSlash?: boolean
+    rewrites?: unknown
+    headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>
+  }
+
+  it('serves /route from route.html, without a catch-all rewrite, so unknown paths get 404.html', () => {
+    expect(vercel.cleanUrls).toBe(true)
+    expect(vercel.trailingSlash).toBe(false)
+    expect(vercel.rewrites).toBeUndefined()
+  })
+
+  it('keeps every security header and sends no-cache for pages only', () => {
+    const site = siteHeadersFromVercel(vercel)
+    expect(site['Cross-Origin-Opener-Policy']).toBe('same-origin')
+    expect(site['Cross-Origin-Embedder-Policy']).toBe('require-corp')
+    const noCache = vercel.headers
+      .filter((r) => r.headers.some((h) => h.key === 'Cache-Control' && h.value === 'no-cache'))
+      .map((r) => r.source)
+    // The page rule is a plain regular expression in path-to-regexp syntax (one unnamed group).
+    const pageRule = new RegExp(`^${noCache.find((s) => s.startsWith('/((?!'))}$`)
+    for (const p of ['/', '/analyze', '/how-it-works', '/this-does-not-exist']) expect(pageRule.test(p), p).toBe(true)
+    for (const p of ['/assets/index-abc.js', '/models/manifest.json', '/ort/x.wasm', '/samples/a.jpg', '/404.html']) {
+      expect(pageRule.test(p), p).toBe(false)
+    }
+    expect(noCache).toContain('/(.*)\\.html')
+  })
+})
+
+describe('conditions guide sources and limits', () => {
+  const ALLOWED = /^https:\/\/(www\.)?(nei\.nih\.gov|aao\.org|nhs\.uk|rnib\.org\.uk|medlineplus\.gov|msdmanuals\.com|who\.int)\//
+
+  it('lists 1 to 3 public sources per condition from recognised organizations', () => {
+    for (const c of ALL_CONDITIONS) {
+      const s = c.sources ?? []
+      expect(s.length, c.key).toBeGreaterThanOrEqual(1)
+      expect(s.length, c.key).toBeLessThanOrEqual(3)
+      expect(new Set(s.map((x) => x.url)).size, c.key).toBe(s.length)
+      for (const x of s) {
+        expect(x.url, c.key).toMatch(ALLOWED)
+        expect(x.publisher && x.title, c.key).toBeTruthy()
+        expect(JSON.stringify(x), c.key).not.toMatch(LONG_DASH)
+      }
+    }
+  })
+
+  it('says for every condition what one image cannot show and what a Low result does not rule out', () => {
+    for (const c of ALL_CONDITIONS) {
+      expect(c.imageLimit, c.key).toBeTruthy()
+      expect(c.imageLimit!.length, c.key).toBeGreaterThan(60)
+    }
+    const newer = ['amd', 'myopia', 'rvo', 'retinitis_pigmentosa', 'macular_scar', 'cnv', 'drusen', 'dme']
+    for (const c of ALL_CONDITIONS.filter((x) => newer.includes(x.key) && !(x.modality === 'oct' && x.key === 'rvo'))) {
+      expect(c.imageLimit, c.key).toMatch(/Low result does not rule out/)
+    }
+  })
+
+  it('shows the last update and claims no medical review', () => {
+    expect(CONDITIONS_CONTENT_UPDATED).toBe('December 2026')
+    const page = read('src/pages/Conditions.tsx').replace(/\s+/g, ' ')
+    expect(page).toContain('Content last updated: {CONDITIONS_CONTENT_UPDATED}')
+    expect(page).toContain('<ExternalLink href={s.url}>')
+    expect(page).toContain('have not reviewed this guide')
+    expect(page).not.toMatch(/medically reviewed|reviewed by (an? )?(doctor|ophthalmologist|clinician)/i)
+  })
+})
+
+describe('print, children and privacy wording', () => {
+  it('repeats the byline at the bottom of every printed page without covering content', () => {
+    const css = read('src/index.css')
+    const print = css.slice(css.indexOf('@media print'))
+    expect(print).toMatch(/\.print-running-footer \{[^}]*position: fixed;[^}]*bottom: 0;/)
+    expect(print).toMatch(/\.print-page \{[^}]*padding-bottom: \d+mm;[^}]*box-decoration-break: clone;/)
+    const layout = read('src/components/layout/Layout.tsx')
+    expect(layout).toContain('className="print-page')
+    expect(layout).toMatch(/print-running-footer[\s\S]*By Dr\. Saad Islam[\s\S]*opthaai\.com[\s\S]*Educational screening aid, not a diagnosis/)
+  })
+
+  it('states the children limit on the analyzer, in the FAQ wording', () => {
+    expect(CHILDREN_LIMIT_SHORT).toMatch(/not validated for children/)
+    expect(CHILDREN_LIMIT_SHORT).toMatch(/babies born prematurely/)
+    expect(CHILDREN_LIMIT_SHORT).not.toMatch(/trained (only )?on (images of )?adults/i)
+    expect(read('src/pages/Analyze.tsx')).toContain('{CHILDREN_LIMIT_SHORT}')
+  })
+
+  it('names the host and its request logs, and has plain contact wording without an address', () => {
+    const page = read('src/pages/Privacy.tsx').replace(/\s+/g, ' ')
+    expect(page).toContain('hosted by Vercel')
+    expect(page).toMatch(/IP address, the browser type, the time and the page or file requested/)
+    expect(page).toContain('images are never uploaded')
+    expect(page).toContain('A contact address is not yet available')
+    expect(page).toMatch(/ask an eye care professional/)
+    expect(read('src/content/site.ts')).toMatch(/CONTACT_EMAIL: string \| null = null/)
+  })
+})

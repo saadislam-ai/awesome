@@ -157,11 +157,44 @@
   }
 }
 
+/* Print-only running footer (components/layout/Layout.tsx): hidden on screen. */
+.print-running-footer {
+  display: none;
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
   body {
     color: #000;
+  }
+
+  /* "By Dr. Saad Islam", opthaai.com and the screening aid notice at the
+     bottom of every printed page: a fixed element is repeated on each page
+     (Chromium, Firefox). The shell's bottom padding is repeated on every page
+     too (box-decoration-break: clone), so the footer sits in that space and
+     never covers content. */
+  .print-page {
+    padding-bottom: 11mm;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .print-running-footer {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 4mm;
+    border-top: 0.5pt solid #97b2d0;
+    background: #fff;
+    padding-top: 1.5mm;
+    font-size: 8pt;
+    line-height: 1.25;
+    color: #213855;
   }
 }

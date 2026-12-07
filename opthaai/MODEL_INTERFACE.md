@@ -97,6 +97,47 @@ show them as the headline finding unless no non-experimental task is above
 The task with key `abnormal` is the overall "any abnormality" score. Show it as
 the summary at the top of the result, not in the per-disease list.
 
+### Overall result
+
+The band at the top of a result is the **overall result**: the band of the
+`abnormal` task, raised to Likely when any single condition (experimental or
+not) is Likely (`training/evaluate.py`, `overall_band()`; the website's
+`web/src/lib/results.ts` follows the same rule). A condition in the Possible
+band does **not** raise it: it is shown as a *borderline finding*, named in
+the summary, and its own row still says Possible. Without an `abnormal` task
+the overall band is the highest condition band.
+
+Why: every condition's Possible cut-off targets about 90 percent sensitivity,
+so with a dozen conditions most healthy eyes cross at least one of them. When
+every Possible condition raised the overall band, most fundus test photos of
+eyes without any condition came out Possible or Likely, and an overall
+Possible was more common in eyes without a condition than in eyes with one.
+
+Whatever the overall band, every condition at Possible or above keeps its
+condition-specific warning signs (symptoms that need same-day or emergency
+care, for example a curtain over the vision for a retinal detachment), and
+the headline rule above still applies. On a Low result, borderline findings
+are worth mentioning at the next routine eye exam; the website says how
+common they are in eyes without any condition.
+
+`models.<m>.overall` (optional; absent in the stub and older manifests) holds
+the test outcomes of this rule, copied unchanged from `<model>_metrics.json`
+by `make_manifest.py`:
+
+* `rule`: `"abnormal band, raised to likely when any condition is likely"`;
+* `test_sets`: the datasets with images both with and without a condition
+  (by the `abnormal` label), pooled in `no_condition` and `condition`;
+* `no_condition`, `condition`: `{ n, low, possible, likely,
+  low_with_borderline }`, the number of test images and how many got each
+  overall band; `low_with_borderline` counts the Low results that listed at
+  least one borderline (Possible) condition;
+* `per_source`: the same two entries for each dataset.
+
+The website quotes how often each overall result came up in eyes without and
+with a condition (result card, Models page, FAQ) only from these numbers,
+with the counts; without them it shows nothing or "pending", never invented
+numbers.
+
 ### Heatmaps (class activation maps)
 
 `cam[0, i]` is a `h x w` grid of logits for task `i` (its spatial mean equals
@@ -193,6 +234,11 @@ no crop, no aspect preservation), replicate to 3 channels, normalise.
                      "specificity": 0.8, "n_pos": 100, "n_neg": 900,
                      "test_sets": ["Messidor-2"] } } ],
       "grade": { "labels": ["No DR", "..."], "metrics": { "qwk": 0.8, "test_sets": [] } },
+      "overall": { "rule": "abnormal band, raised to likely when any condition is likely",
+                   "test_sets": ["Messidor-2"],
+                   "no_condition": { "n": 100, "low": 80, "possible": 11, "likely": 9, "low_with_borderline": 48 },
+                   "condition": { "n": 200, "low": 26, "possible": 19, "likely": 155, "low_with_borderline": 18 },
+                   "per_source": { "Messidor-2": { "no_condition": {}, "condition": {} } } },
       "datasets": [ { "name": "ODIR-5K", "license": "...", "url": "...", "images": 0, "use": "train/test" } ] },
     "oct": { "...": "same shape without grade" }
   },
@@ -200,4 +246,5 @@ no crop, no aspect preservation), replicate to 3 channels, normalise.
 }
 ```
 
-Metrics may be `null` in the stub; the UI must handle that ("pending").
+Metrics may be `null` in the stub, and `overall` may be absent; the UI must
+handle that ("pending").

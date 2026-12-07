@@ -8,7 +8,7 @@
  *
  * By Dr. Saad Islam
  */
-import { eyesPhrase, joinList, type OverallOutcomes } from '../../components/content/modelCard.ts'
+import { eyesPhrase, joinList, sharedScale, type OverallOutcomes } from '../../components/content/modelCard.ts'
 import { conditionContent, conditionHref, type UrgencyLevel } from '../../content/conditions.ts'
 import type { GradeResult, TaskResult } from '../../lib/inference-protocol.ts'
 import type { ModelKind } from '../../lib/manifest.ts'
@@ -273,36 +273,37 @@ export function overallFrequencyText(kind: ModelKind, band: Band, outcomes: Over
   const nc = outcomes.noCondition
   const c = outcomes.condition
   const where = `In our ${TEST_IMAGES[kind]}`
+  const k = { low: [nc.low, c.low], possible: [nc.possible, c.possible], likely: [nc.likely, c.likely] }[band]
+  const per = sharedScale([k[0], nc.n], [k[1], c.n])
+  const healthy = eyesPhrase(k[0], nc.n, WITHOUT, per)
+  const ill = eyesPhrase(k[1], c.n, WITH, per)
+  if (!healthy || !ill) return null
   if (band === 'low') {
-    const healthy = eyesPhrase(nc.low, nc.n, WITHOUT)
-    const missed = eyesPhrase(c.low, c.n, WITH)
-    if (!healthy || !missed) return null
+    // The message above already says that a Low result does not rule out eye disease.
     return c.low > 0
-      ? `${where}, a Low result came up for ${healthy}, but also for ${missed}, so a Low result does not rule out eye disease.`
-      : `${where}, a Low result came up for ${healthy} and for ${missed}. A Low result still does not rule out eye disease.`
+      ? `${where}, a Low result came up for ${healthy}, but also for ${ill}.`
+      : `${where}, a Low result came up for ${healthy} and for ${ill}. A Low result still does not rule out eye disease.`
   }
-  if (band === 'possible') {
-    const healthy = eyesPhrase(nc.possible, nc.n, WITHOUT)
-    const ill = eyesPhrase(c.possible, c.n, WITH)
-    return healthy && ill ? `${where}, a Possible result came up for ${healthy} and for ${ill}.` : null
-  }
-  const ill = eyesPhrase(c.likely, c.n, WITH)
-  const healthy = eyesPhrase(nc.likely, nc.n, WITHOUT)
-  return ill && healthy ? `${where}, a Likely result came up for ${ill} and for ${healthy}.` : null
+  if (band === 'possible') return `${where}, a Possible result came up for ${healthy} and for ${ill}.`
+  return `${where}, a Likely result came up for ${ill} and for ${healthy}.`
 }
 
 /**
  * How common a Low result with at least one borderline finding was in eyes
  * without any condition (`no_condition.low_with_borderline` of
- * `no_condition.n`). Null without that number, or when it is 0.
+ * `no_condition.n`), and that it also came up in eyes with a condition
+ * (`condition.low_with_borderline`). Null without the first number, or when
+ * it is 0.
  */
 export function borderlineFrequencyText(kind: ModelKind, outcomes: OverallOutcomes | null | undefined): string | null {
   const nc = outcomes?.noCondition
+  const c = outcomes?.condition
   if (!nc || nc.lowWithBorderline === null || nc.lowWithBorderline === 0) return null
   const phrase = eyesPhrase(nc.lowWithBorderline, nc.n, WITHOUT)
   if (!phrase) return null
   const lead = nc.lowWithBorderline / nc.n >= 0.2 ? 'Borderline findings are common in eyes without any condition' : 'Borderline findings also come up in eyes without any condition'
-  return `${lead}: in our ${TEST_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding.`
+  const ill = c && c.lowWithBorderline !== null && c.lowWithBorderline > 0 ? eyesPhrase(c.lowWithBorderline, c.n, WITH) : null
+  return `${lead}: in our ${TEST_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding${ill ? `, and so did ${ill}` : ''}.`
 }
 
 /** Said when the manifest has no overall numbers (stub or older models). */
@@ -321,8 +322,9 @@ export interface BorderlineNote {
  * The borderline findings of a result (conditions in their Possible band,
  * which do not raise the overall band) with what they mean. On a Low result:
  * that they do not change it, how common they are in eyes without any
- * condition (manifest numbers when available), and that they are worth
- * mentioning at the next routine eye exam rather than a reason to worry.
+ * condition, and that they also came up in eyes with a condition (manifest
+ * numbers when available), and to mention them at the next routine eye exam
+ * (sooner with a warning sign).
  * Null when there are none.
  */
 export function borderlineNote(
@@ -339,7 +341,7 @@ export function borderlineNote(
   let body: string
   if (summary.overallBand === 'low') {
     const freq = outcomes ? borderlineFrequencyText(kind, outcomes) : BORDERLINE_GENERIC
-    body = `${reached}, so the overall result stays Low.${freq ? ` ${freq}` : ''} ${one ? 'It is' : 'They are'} worth mentioning at your next routine eye exam rather than a reason to worry.`
+    body = `${reached}, so the overall result stays Low.${freq ? ` ${freq}` : ''} Mention ${one ? 'it' : 'them'} at your next routine eye exam, and see someone sooner if your vision changes or you notice any of the warning signs listed below.`
   } else {
     body = `${reached}. On ${one ? 'its' : 'their'} own, a borderline finding does not change the overall result. Mention ${one ? 'it' : 'them'} at your eye exam.`
   }

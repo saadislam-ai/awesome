@@ -630,3 +630,98 @@ describe('the installed (real) manifest', () => {
     expect(src('../MODEL_INTERFACE.md')).toContain('sensitivity_mild')
   })
 })
+
+describe('the overall result rule on the Models page, How it works and the FAQ', () => {
+  const real = validateManifest(JSON.parse(readFileSync('public/models/manifest.json', 'utf8')))
+  const fo = real.models.fundus.overall as Record<string, any> | undefined
+
+  it('is in the installed manifest with counts that add up', () => {
+    expect(fo).toBeTruthy()
+    for (const g of [fo!.no_condition, fo!.condition]) expect(g.low + g.possible + g.likely).toBe(g.n)
+  })
+
+  it('shows the rule, the table of overall results and each dataset on the Models page', async () => {
+    const ModelCard = await load<FunctionComponent<{ manifest: Manifest }>>('../src/pages/Models.tsx', 'ModelCard')
+    const { MemoryRouter } = await import('react-router-dom')
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ModelCard, { manifest: real })))
+    const section = (kind: string) => text(new RegExp(`id="${kind}-overall"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '')
+    const f = section('fundus')
+    expect(f).toContain('the band of the any-abnormality score, raised to Likely when any single condition is Likely')
+    expect(f).toContain('A condition in its Possible band does not raise it: it is listed as a borderline finding')
+    expect(f).toMatch(/most test photos of eyes without any condition came out Possible or Likely/)
+    const nc = fo!.no_condition
+    const c = fo!.condition
+    const cell = (k: number, n: number) => `${formatMetric(k / n, 'percent')} (${k.toLocaleString('en-US')})`
+    expect(f).toContain(`Without any condition ${nc.n.toLocaleString('en-US')} images ${cell(nc.low, nc.n)} ${cell(nc.possible, nc.n)} ${cell(nc.likely, nc.n)} ${cell(nc.low_with_borderline, nc.n)}`)
+    expect(f).toContain(`With a condition ${c.n.toLocaleString('en-US')} images ${cell(c.low, c.n)} ${cell(c.possible, c.n)} ${cell(c.likely, c.n)}`)
+    for (const set of fo!.test_sets as string[]) expect(f).toContain(set)
+    expect(f).toContain('Each test dataset')
+    expect(html.match(/data-testid="overall-source-row"/g)?.length).toBeGreaterThanOrEqual(2 * Object.keys(fo!.per_source).length)
+    // Phones get the same numbers as small cards (the table is hidden below the sm breakpoint).
+    expect(html.match(/data-testid="overall-stack-group"/g)).toHaveLength(4)
+    expect(f).toContain(`Without any condition (${nc.n.toLocaleString('en-US')} images) Low ${cell(nc.low, nc.n)} Possible ${cell(nc.possible, nc.n)}`)
+    // OCT has its own section; the history of the old rule is told for the fundus model only.
+    expect(section('oct')).toContain('raised to Likely when any single condition is Likely')
+    expect(section('oct')).not.toMatch(/earlier version/)
+    expect(text(html)).not.toMatch(/\bNaN\b|\bundefined\b|\bnull\b/)
+  })
+
+  it('shows "pending" without manifest numbers (stub manifest)', async () => {
+    const ModelCard = await load<FunctionComponent<{ manifest: Manifest }>>('../src/pages/Models.tsx', 'ModelCard')
+    const { MemoryRouter } = await import('react-router-dom')
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ModelCard, { manifest: stub })))
+    expect(html.match(/data-testid="overall-pending"/g)).toHaveLength(2)
+    expect(html).not.toContain('data-testid="overall-table"')
+    expect(text(html)).not.toMatch(/\bNaN\b|\bundefined\b/)
+  })
+
+  it('answers the borderline and healthy-eye questions in the FAQ with the manifest numbers, or says they are pending', async () => {
+    const faqItems = await load<(c: Record<string, unknown>) => { id: string; question: string; answer: unknown }[]>('../src/content/faq.tsx', 'faqItems')
+    const { MemoryRouter } = await import('react-router-dom')
+    const answer = (items: { id: string; answer: unknown }[], id: string) =>
+      text(renderToStaticMarkup(createElement(MemoryRouter, null, items.find((i) => i.id === id)?.answer as never)))
+    const items = faqItems({ totalDownload: null, stub: false, manifest: real })
+    expect(items.find((i) => i.id === 'faq-borderline')?.question).toBe('My result says Low but lists a borderline finding. What does that mean?')
+    expect(items.find((i) => i.id === 'faq-healthy-flagged')?.question).toBe('How often does the site flag healthy eyes?')
+    expect(new Set(items.map((i) => i.id)).size).toBe(items.length)
+    const nc = fo!.no_condition
+    const n = nc.n.toLocaleString('en-US')
+    expect(answer(items, 'faq-borderline')).toContain(`(${nc.low_with_borderline.toLocaleString('en-US')} of ${n}) got a Low result with at least one borderline finding`)
+    expect(answer(items, 'faq-borderline')).toContain('mention a borderline finding on a Low result at your next routine eye exam')
+    expect(answer(items, 'faq-borderline')).toContain(`and so did`)
+    expect(answer(items, 'faq-borderline')).toContain(`(${fo!.condition.low_with_borderline.toLocaleString('en-US')} of ${fo!.condition.n.toLocaleString('en-US')})`)
+    expect(answer(items, 'faq-borderline')).toContain('A Low result does not rule out eye disease')
+    expect(answer(items, 'faq-healthy-flagged')).toContain(`the overall result was Low for`)
+    expect(answer(items, 'faq-healthy-flagged')).toContain(`(${nc.low.toLocaleString('en-US')} of ${n})`)
+    expect(answer(items, 'faq-healthy-flagged')).toContain(`(${fo!.condition.low.toLocaleString('en-US')} of ${fo!.condition.n.toLocaleString('en-US')})`)
+    // Without the manifest (loading, or a stub): no numbers.
+    const pending = faqItems({ totalDownload: null, stub: false })
+    expect(answer(pending, 'faq-borderline')).toContain('shown once the trained models are installed')
+    expect(answer(pending, 'faq-healthy-flagged')).toContain('shown once the trained models are installed')
+    expect(answer(pending, 'faq-healthy-flagged')).not.toMatch(/\d/)
+    const stubItems = faqItems({ totalDownload: null, stub: true, manifest: stub })
+    expect(answer(stubItems, 'faq-borderline')).not.toMatch(/\d of \d/)
+  })
+
+  it('never says that a Possible condition raises the overall result', () => {
+    const src = (f: string) => readFileSync(f, 'utf8').replace(/\s+/g, ' ')
+    const files = [
+      'src/pages/HowItWorks.tsx',
+      'src/pages/Models.tsx',
+      'src/content/faq.tsx',
+      'src/lib/results.ts',
+      'src/features/analyzer/ResultSummary.tsx',
+      'src/features/analyzer/advice.ts',
+      'src/features/analyzer/report.ts',
+      '../MODEL_INTERFACE.md',
+    ]
+    for (const f of files) {
+      const s = src(f)
+      expect(s, f).not.toMatch(/never lower than the band of a flagged/i)
+      expect(s, f).not.toMatch(/reached its own Possible or Likely cut-off/)
+      expect(s, f).not.toMatch(/highest of the "?abnormal"? band and the bands of the flagged/i)
+    }
+    expect(src('src/pages/HowItWorks.tsx')).toContain('raised to Likely when any single condition is Likely')
+    expect(src('../MODEL_INTERFACE.md')).toContain('raised to Likely when any single condition')
+  })
+})

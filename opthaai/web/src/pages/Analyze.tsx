@@ -15,7 +15,8 @@ import { Button } from '../components/ui/Button.tsx'
 import { Callout } from '../components/ui/Callout.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { Spinner } from '../components/ui/Spinner.tsx'
-import { IconAlertTriangle, IconCheckCircle, IconLock } from '../components/ui/icons.tsx'
+import { IconAlertTriangle, IconCheckCircle, IconInfo, IconLock } from '../components/ui/icons.tsx'
+import { CHILDREN_LIMIT_SHORT, CHILDREN_LIMIT_TITLE } from '../content/site.ts'
 import { DropZone } from '../features/analyzer/DropZone.tsx'
 import { ImageCard } from '../features/analyzer/ImageCard.tsx'
 import { ModelDownloadPanel } from '../features/analyzer/ModelDownloadPanel.tsx'
@@ -228,6 +229,13 @@ export default function Analyze() {
                 ) : null}
               </div>
             )}
+
+            <p className="flex items-start gap-2 text-sm leading-6 text-navy-700" data-testid="children-limit">
+              <IconInfo size={18} className="mt-0.5 shrink-0 text-navy-500" />
+              <span>
+                <strong className="font-semibold text-navy-900">{CHILDREN_LIMIT_TITLE}</strong> {CHILDREN_LIMIT_SHORT}
+              </span>
+            </p>
 
             <div className="sm:hidden">
               <MedicalDisclaimer />

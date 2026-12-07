@@ -22,6 +22,15 @@ export const AUDIENCE_FOR: string[] = [
   'Anyone curious about how medical AI can run privately in a web browser',
 ]
 
+/**
+ * Short form of the children limit, shown next to the upload area on
+ * /analyze (same facts as AUDIENCE_NOT_FOR and the FAQ "Can it be used for
+ * children?").
+ */
+export const CHILDREN_LIMIT_TITLE = 'Not for children.'
+export const CHILDREN_LIMIT_SHORT =
+  "The models were not validated for children, so their results for children, including babies born prematurely, are not reliable. For a child's eyes or vision, see a pediatric eye care professional."
+
 export const AUDIENCE_NOT_FOR: string[] = [
   'Emergencies: sudden vision loss, flashes, a shower of new floaters, a curtain or shadow over your vision, a sudden dark or distorted spot in your central vision, or eye pain need emergency care now',
   'Children, including babies born prematurely: the training images come mostly from adult screening and eye clinic populations, and the models were not validated for children, so results for them are not reliable',

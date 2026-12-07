@@ -21,7 +21,10 @@
  *    training/make_sample_expectations.py for the same manifest version):
  *    loads every manifest sample with the /analyze sample buttons and checks
  *    the detected image type, the band of every condition, the overall band
- *    and the "Any abnormality" band against the Python results, and the
+ *    (abnormal band raised to Likely by a Likely condition; Possible
+ *    conditions are borderline findings, named on a Low card), the
+ *    borderline findings and the "Any abnormality" band against the Python
+ *    results, the "not for children" line, and the
  *    probabilities of the JSON report (within the file's band_margin, 0.01).
  *    A probability within that margin of a threshold may take either
  *    neighbouring band. With trained models a missing file, or one made for
@@ -293,12 +296,19 @@ function bandsNear(p, t, margin) {
   return BAND_ORDER.slice(lo, hi + 1)
 }
 
-/** Overall band of lib/results.ts: abnormal band, raised by flagged conditions (experimental ones only when nothing else is flagged). */
+/**
+ * Overall band of lib/results.ts and training/evaluate.py overall_band(): the
+ * "abnormal" band, raised to Likely when any condition (experimental or not)
+ * is Likely. A Possible condition is a borderline finding and does not raise
+ * it. Without an "abnormal" task: the highest condition band.
+ */
 function overallBandOf(tasks, bands) {
-  let overall = bands.abnormal ?? 'low'
-  const diseases = tasks.filter((t) => t.key !== 'abnormal' && bands[t.key] && bands[t.key] !== 'low')
-  const main = diseases.filter((t) => !t.experimental)
-  for (const t of main.length > 0 ? main : diseases) {
+  const diseases = tasks.filter((t) => t.key !== 'abnormal' && bands[t.key])
+  if (tasks.some((t) => t.key === 'abnormal') && bands.abnormal) {
+    return diseases.some((t) => bands[t.key] === 'likely') ? 'likely' : bands.abnormal
+  }
+  let overall = 'low'
+  for (const t of diseases) {
     if (BAND_ORDER.indexOf(bands[t.key]) > BAND_ORDER.indexOf(overall)) overall = bands[t.key]
   }
   return overall
@@ -326,6 +336,9 @@ function overallBandsNear(tasks, choices) {
 }
 
 const pct = (p) => `${(p * 100).toFixed(1)}%`
+
+/** Condition name without its last bracket ("Glaucoma (suspect)" -> "Glaucoma"): experimental names gain ", experimental" inside it. */
+const baseName = (spec, key) => (spec.tasks.find((t) => t.key === key)?.name ?? key).replace(/\s*\([^)]*\)$/, '')
 
 /** Adds a manifest sample through the /analyze sample gallery and waits for its result. */
 async function addSampleThroughUi(page, file) {
@@ -458,7 +471,32 @@ async function checkSamplePredictions(page, manifest) {
 
     const overall = await c.locator('[data-testid="result-summary"]').getAttribute('data-band')
     const overallOk = overallBandsNear(spec.tasks, choices)
+    check(overallOk.includes(e.summary.band), `${name}: expected overall band ${e.summary.band} is reachable within the band margin`)
     check(overallOk.includes(overall), `${name}: overall band ${overall} (Python: ${e.summary.band}${overallOk.length > 1 ? `, accepted ${overallOk.join('/')}` : ''})`)
+    if (overallOk.length === 1) check(overall === e.summary.band, `${name}: overall band equals the Python overall band ${e.summary.band}`)
+    // Borderline findings (Possible conditions) never raise the overall band; on a Low card they are named in the summary.
+    const possibleRows = Object.entries(ui)
+      .filter(([, b]) => b === 'possible')
+      .map(([k]) => k)
+    const borderBox = c.locator('[data-testid="borderline-findings"]')
+    if (overall === 'low') {
+      if (possibleRows.length === 0) {
+        check((await borderBox.count()) === 0, `${name}: Low result without Possible conditions has no borderline note`)
+      } else {
+        const named = (await borderBox.count()) ? await borderBox.locator('[data-testid="borderline-names"]').innerText() : ''
+        const missing = possibleRows.filter((k) => !named.includes(baseName(spec, k)))
+        check(missing.length === 0, `${name}: Low result names its ${possibleRows.length} borderline finding(s)${missing.length ? `, missing ${missing.join(', ')}` : ''}`)
+      }
+    } else if (possibleRows.length > 0) {
+      check((await borderBox.count()) === 1, `${name}: ${overall} result lists its ${possibleRows.length} borderline finding(s)`)
+    }
+    const expectBorder = e.summary.borderline ?? []
+    if (overall === e.summary.band && expectBorder.length > 0 && expectBorder.every((k) => choices[k]?.length === 1)) {
+      const named = (await borderBox.count()) ? await borderBox.locator('[data-testid="borderline-names"]').innerText() : ''
+      const missing = expectBorder.filter((k) => !named.includes(baseName(spec, k)))
+      check(missing.length === 0, `${name}: borderline findings as in Python (${expectBorder.join(', ')})${missing.length ? `, missing ${missing.join(', ')}` : ''}`)
+    }
+    check(await c.locator('[data-testid="children-note"]').isVisible(), `${name}: the "not for children" line is shown`)
     if (e.tasks.abnormal) {
       const text = (await c.locator('[data-testid="abnormal-score"]').count()) ? await c.locator('[data-testid="abnormal-score"]').innerText() : ''
       const m = /\((Low|Possible|Likely)\b/.exec(text)
@@ -609,6 +647,7 @@ async function main() {
         const overallBand = await c.locator('[data-testid="result-summary"]').getAttribute('data-band')
         const overallBadge = (await c.locator('[data-testid="overall-band"]').innerText()).trim().toLowerCase()
         check(overallBadge === overallBand, `${label}: the overall badge shows the overall band (${overallBadge})`)
+        check(await c.locator('[data-testid="children-note"]').isVisible(), `${label}: the "not for children" line is shown`)
         const rows = await c.locator('[data-testid="condition-row"]').count()
         check(rows === n, `${label}: condition list has ${n} rows (got ${rows})`)
         const ps = await c.locator('[data-testid="condition-p"]').allInnerTexts()
@@ -795,6 +834,13 @@ async function main() {
       )
       check(report.images.length === 2, `JSON report has 2 images (got ${report.images.length})`)
       check(report.images.some((i) => i.modality === 'fundus' && i.dr_severity), 'JSON report includes the DR severity distribution')
+      check(/not validated for children/.test(report.children ?? ''), 'JSON report says the models are not for children')
+      check(
+        report.images.every(
+          (i) => i.overall_result?.rule === 'abnormal band, raised to likely when any condition is likely' && i.overall_result?.band === i.overall_band,
+        ),
+        'JSON report gives each overall result with its rule',
+      )
       check(!/data:image|blob:/.test(readFileSync(jsonPath, 'utf8')), 'JSON report contains no image data')
 
       await page.screenshot({ path: join(SHOTS, 'analyze-results-desktop.png'), fullPage: true })
@@ -812,6 +858,8 @@ async function main() {
       check(!(await page.locator('#main ~ footer').isVisible()), 'print: site footer is hidden')
       check(!(await page.getByTestId('drop-zone').isVisible()), 'print: upload controls are hidden')
       check(await page.getByTestId('print-footer').isVisible(), 'print: disclaimer footer is visible')
+      check(await page.getByTestId('print-children').isVisible(), 'print: the "not for children" line is printed')
+      check(await fundusCard.locator('[data-testid="children-note"]').isVisible(), 'print: the result card keeps its "not for children" line')
       check(await fundusCard.locator('[data-testid="heatmap-canvas"]').isVisible(), 'print: heatmap image is included')
       check(!(await fundusCard.locator('[data-testid="heatmap-select"]').isVisible()), 'print: heatmap controls are hidden')
       const pdf = await page.pdf({ path: join(SHOTS, 'analyze-report.pdf'), format: 'A4', printBackground: true })

@@ -8,7 +8,7 @@
  */
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { countOf, eyesPhrase, frequencyWords, overallOutcomes, type OverallOutcomes } from '../components/content/modelCard.ts'
+import { countOf, eyesPhrase, frequencyWords, overallOutcomes, sharedScale, type OverallOutcomes } from '../components/content/modelCard.ts'
 import type { Manifest } from '../lib/manifest.ts'
 
 export interface FaqContext {
@@ -29,29 +29,35 @@ function outcomesOf(manifest: Pick<Manifest, 'models'> | null | undefined): { fu
 
 /**
  * "For fundus photos, about 5 in 10 test images of eyes without any condition
- * (1,306 of 2,724) got a Low result with at least one borderline finding."
+ * (1,306 of 2,724) got a Low result with at least one borderline finding,
+ * and so did about 9 in 100 test images of eyes with a condition (457 of
+ * 4,984)."
  */
 function borderlineShares(o: ReturnType<typeof outcomesOf>): string[] {
   return (['fundus', 'oct'] as const).flatMap((kind) => {
     const nc = o[kind]?.noCondition
     if (!nc || nc.lowWithBorderline === null) return []
     const phrase = eyesPhrase(nc.lowWithBorderline, nc.n, 'test images of eyes without any condition')
-    return phrase ? [`For ${MODEL_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding.`] : []
+    const c = o[kind]?.condition
+    const ill = c && c.lowWithBorderline ? eyesPhrase(c.lowWithBorderline, c.n, 'test images of eyes with a condition') : null
+    return phrase ? [`For ${MODEL_IMAGES[kind]}, ${phrase} got a Low result with at least one borderline finding${ill ? `, and so did ${ill}` : ''}.`] : []
   })
 }
 
 /**
  * "For fundus photos of eyes without any condition, the overall result was
- * Low for about 8 in 10 (2,171 of 2,724), Possible for about 1 in 10 (309)
- * and Likely for about 9 in 100 (244)."
+ * Low for about 8 in 10 (2,171 of 2,724), Possible for about 11 in 100 (309
+ * of 2,724) and Likely for about 9 in 100 (244 of 2,724)."
  */
 function healthyShares(o: ReturnType<typeof outcomesOf>): string[] {
   return (['fundus', 'oct'] as const).flatMap((kind) => {
     const nc = o[kind]?.noCondition
     if (!nc) return []
-    const w = (k: number) => frequencyWords(k, nc.n)
+    // Possible and Likely on one scale, so that close shares do not read as different.
+    const per = sharedScale([nc.possible, nc.n], [nc.likely, nc.n])
+    const w = (k: number, p: 10 | 100 = 10) => frequencyWords(k, nc.n, p)
     return [
-      `For ${MODEL_IMAGES[kind]} of eyes without any condition, the overall result was Low for ${w(nc.low)} (${countOf(nc.low, nc.n)}), Possible for ${w(nc.possible)} (${countOf(nc.possible, nc.n)}) and Likely for ${w(nc.likely)} (${countOf(nc.likely, nc.n)}).`,
+      `For ${MODEL_IMAGES[kind]} of eyes without any condition, the overall result was Low for ${w(nc.low)} (${countOf(nc.low, nc.n)}), Possible for ${w(nc.possible, per)} (${countOf(nc.possible, nc.n)}) and Likely for ${w(nc.likely, per)} (${countOf(nc.likely, nc.n)}).`,
     ]
   })
 }
@@ -249,12 +255,12 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
           </p>
           <p className="mt-3">
             {borderline.length > 0
-              ? `Borderline findings are common in eyes without any condition, as the test images showed. ${borderline.join(' ')}`
+              ? `Borderline findings are common in eyes without any condition, as the test images showed, but they also come up in eyes with a condition. ${borderline.join(' ')}`
               : 'How often this happened on test images is shown once the trained models are installed.'}{' '}
-            So a borderline finding on a Low result is worth mentioning at your next routine eye exam rather than a
-            reason to worry. A Low result does not rule out eye disease, and the warning signs listed with your next
-            steps still apply: a sudden loss of vision, flashes, new floaters, a curtain or shadow over your vision, or
-            a sudden dark or distorted spot in your central vision need emergency care immediately.
+            So mention a borderline finding on a Low result at your next routine eye exam. A Low result does not rule
+            out eye disease, and the warning signs listed with your next steps still apply: a sudden loss of vision,
+            flashes, new floaters, a curtain or shadow over your vision, or a sudden dark or distorted spot in your
+            central vision need emergency care immediately.
           </p>
         </>
       ),

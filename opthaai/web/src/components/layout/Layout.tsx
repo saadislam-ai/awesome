@@ -1,5 +1,9 @@
 /**
- * App shell: skip link, stub banner, header, page outlet and footer.
+ * App shell: skip link, stub banner, header, page outlet and footer, plus a
+ * print-only running footer ("By Dr. Saad Islam", opthaai.com and
+ * "Educational screening aid, not a diagnosis") that the browser repeats at
+ * the bottom of every printed page (position: fixed in print; the shell
+ * reserves room for it on every page, see .print-page in index.css).
  * Scrolls to the top and moves focus to the main region on navigation. An
  * in-site link with a #fragment scrolls to its target once it has rendered
  * (on a fresh load the browser's own fragment scroll runs before React
@@ -45,7 +49,7 @@ export function Layout() {
   }, [pathname, hash])
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="print-page flex min-h-dvh flex-col">
       <a
         href="#main"
         className="sr-only z-50 rounded-lg bg-navy-950 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2.5 focus:shadow-lg"
@@ -59,6 +63,11 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <div className="print-running-footer" aria-hidden="true" data-testid="print-running-footer">
+        <span className="font-semibold">By Dr. Saad Islam</span>
+        <span>opthaai.com</span>
+        <span>Educational screening aid, not a diagnosis</span>
+      </div>
     </div>
   )
 }

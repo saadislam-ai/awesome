@@ -4,16 +4,34 @@
  * engine error mapping and next-step advice.
  * By Dr. Saad Islam
  */
+import { readFileSync } from 'node:fs'
+import { createElement, type FunctionComponent } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { eyesPhrase, frequencyWords, overallOutcomes, sharedScale } from '../src/components/content/modelCard.ts'
 import { checkFileBytes, formatFromName, shortName, sniffFormat } from '../src/features/analyzer/files.ts'
 import { resolveModality, type AnalyzerItem } from '../src/features/analyzer/model.ts'
 import { buildReport, reportFileName } from '../src/features/analyzer/report.ts'
 import type { GateResult, ModelResult, TaskResult } from '../src/lib/inference-protocol.ts'
 import { MAX_FILE_BYTES } from '../src/lib/decode.ts'
+import { validateManifest, type ModelSpec } from '../src/lib/manifest.ts'
 import { band } from '../src/lib/math.ts'
 import { summarizeResult } from '../src/lib/results.ts'
 import { checkBrowserSupport } from '../src/lib/support.ts'
-import { lowerFirst, MILD_DR_NOTE, NEXT_STEP, nextStepFor } from '../src/features/analyzer/advice.ts'
+import {
+  borderlineFrequencyText,
+  borderlineNote,
+  imageLimitFor,
+  lowerFirst,
+  MILD_DR_NOTE,
+  NEXT_STEP,
+  nextStepFor,
+  overallFrequencyText,
+  raisedByText,
+  warningSigns,
+} from '../src/features/analyzer/advice.ts'
+import { CHILDREN_LINE } from '../src/features/analyzer/copy.ts'
+import { conditionContent } from '../src/content/conditions.ts'
 import { friendlyError } from '../src/features/analyzer/store.ts'
 
 function bytes(...parts: Array<number[] | string>): Uint8Array {
@@ -218,6 +236,18 @@ describe('buildReport', () => {
     expect(img.image_type_check?.confident).toBe(true)
     expect(img.quality_warnings).toEqual(['Blurry'])
     expect(img.timing_ms).toEqual({ model_load: 10, preprocess: 21, inference: 30, total: 61 })
+    // The overall result: its rule, the borderline DR (Possible) that did not raise it, and the children limit.
+    expect(img.overall_band).toBe('likely')
+    expect(img.overall_result).toEqual({
+      band: 'likely',
+      rule: 'abnormal band, raised to likely when any condition is likely',
+      any_abnormality_band: 'likely',
+      raised_by: [],
+      borderline: [{ key: 'dr', name: 'DR', probability: 0.45, band: 'possible', experimental: false }],
+      children: CHILDREN_LINE,
+    })
+    expect(r.children).toBe(CHILDREN_LINE)
+    expect(CHILDREN_LINE).toMatch(/not for children/i)
     const json = JSON.stringify(r)
     expect(json).not.toMatch(/blob:|data:image/)
     expect(json).not.toMatch(/[\u2013\u2014]/)
@@ -245,6 +275,16 @@ describe('buildReport', () => {
     expect(img.conditions.find((c) => c.key === 'dr')).toMatchObject({ experimental: false, experimental_reason: null })
     // DR is Low: the grade stays in the report, but it is not shown on the result.
     expect(img.dr_severity?.shown_on_result).toBe(false)
+    // Abnormal Low and the experimental glaucoma only Possible: Low, with glaucoma as a borderline finding.
+    expect(img.overall_band).toBe('low')
+    expect(img.overall_result.borderline.map((b) => [b.key, b.experimental])).toEqual([['glaucoma', true]])
+    expect(img.overall_result.raised_by).toEqual([])
+    // A Likely condition raises it, and the report says which.
+    const raisedTasks = [task('dr', 0, 0.9), task('glaucoma', 1, 0.5, true), task('abnormal', 2, 0.2, true)]
+    const raised = buildReport([{ ...item('done'), result: { ...result, tasks: raisedTasks, abnormal: raisedTasks[2] } }], expManifest).images[0]
+    expect(raised.overall_band).toBe('likely')
+    expect(raised.overall_result).toMatchObject({ band: 'likely', any_abnormality_band: 'low' })
+    expect(raised.overall_result.raised_by.map((b) => b.key)).toEqual(['dr'])
   })
   it('names the file with the date and time', () => {
     expect(reportFileName(new Date(2026, 11, 7, 9, 5))).toBe('opthaai-results-2026-12-07-0905.json')
@@ -275,6 +315,11 @@ describe('browser support and engine errors', () => {
     expect(http.message).toBe('The AI model could not be downloaded (HTTP 503). Check your internet connection and try again.')
   })
 })
+
+/** The warning signs of a condition, as the conditions guide gives them today. */
+function guideSigns(kind: 'fundus' | 'oct', key: string): string {
+  return warningSigns(conditionContent(kind, key)?.urgency.text ?? '').join(' ')
+}
 
 describe('next step advice', () => {
   const task = (key: string, p: number, experimental = false): TaskResult => ({
@@ -312,7 +357,8 @@ describe('next step advice', () => {
     expect(dr.condition).toBeNull()
     expect(dr.title).toBe(NEXT_STEP.low.title)
     expect(dr.body).toBe(`${NEXT_STEP.low.body} Mention the borderline finding (dr) at your next routine eye exam. ${MILD_DR_NOTE}`)
-    expect(dr.warnings).toEqual([{ key: 'dr', name: 'dr', text: 'Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.' }])
+    expect(dr.warnings).toEqual([{ key: 'dr', name: 'dr', text: guideSigns('fundus', 'dr') }])
+    expect(dr.warnings[0].text).toMatch(/same-day|same day|emergency|today|immediately/i)
     // Several borderline findings, experimental ones marked and last.
     const two = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.6, true), task('dr', 0.35)] }))
     expect(two.body).toContain('Mention the borderline findings (dr and glaucoma (experimental)) at your next routine eye exam.')
@@ -338,9 +384,11 @@ describe('next step advice', () => {
     const withDr = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.5), task('retinal_detachment', 0.5, true)] }))
     expect(withDr.condition?.key).toBe('dr')
     // The experimental retinal detachment does not set the advice, but its warning signs are listed.
-    expect(withDr.warnings.find((w) => w.key === 'retinal_detachment')?.text).toBe(
-      'If you have flashes, a shower of new floaters or a curtain or shadow over your vision, seek emergency eye care today.',
-    )
+    const rdSigns = withDr.warnings.find((w) => w.key === 'retinal_detachment')?.text ?? ''
+    expect(rdSigns).toMatch(/curtain/)
+    expect(rdSigns).toMatch(/emergency/)
+    // A sign, not a verdict on this result.
+    expect(rdSigns).not.toMatch(/the result suggests/i)
     const expLikely = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('retinal_detachment', 0.9, true)] }))
     expect(expLikely.condition?.level).toBe('emergency')
   })
@@ -351,8 +399,9 @@ describe('next step advice', () => {
     expect(step.condition).toBeNull()
     expect(step.title).toBe(NEXT_STEP.low.title)
     const signs = Object.fromEntries(step.warnings.map((w) => [w.key, w.text]))
-    expect(signs.retinal_detachment).toMatch(/^If you have flashes, a shower of new floaters or a curtain or shadow over your vision, seek emergency eye care today\.$/)
-    expect(signs.disc_edema).toMatch(/Severe headache with vomiting, confusion, weakness, drowsiness or sudden vision loss is an emergency\./)
+    expect(signs.retinal_detachment).toMatch(/curtain[^.]*emergency/)
+    expect(signs.retinal_detachment).not.toMatch(/the result suggests/i)
+    expect(signs.disc_edema).toMatch(/headache[^.]*emergency/i)
     // A time frame is not a warning sign: no "assessed urgently, ideally the same day" for a borderline disc.
     expect(signs.disc_edema).not.toMatch(/assessed by a doctor urgently/)
     for (const w of step.warnings) expect(w.text).toMatch(/same-day|same day|emergency|today|immediately/i)
@@ -366,13 +415,8 @@ describe('next step advice', () => {
     expect(drusen.condition).toBeNull()
     expect(drusen.title).toBe(NEXT_STEP.possible.title)
     expect(drusen.body).toBe(NEXT_STEP.possible.body)
-    expect(drusen.warnings).toEqual([
-      {
-        key: 'drusen',
-        name: 'drusen',
-        text: 'If you notice new or sudden distortion, a sudden dark spot or a new loss of central vision, seek same-day eye care, because these can be signs of wet AMD.',
-      },
-    ])
+    expect(drusen.warnings).toEqual([{ key: 'drusen', name: 'drusen', text: guideSigns('oct', 'drusen') }])
+    expect(drusen.warnings[0].text).toMatch(/central vision[^.]*same-day/)
     const amd = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.9), task('amd', 0.9)] }))
     expect(amd.condition).toBeNull()
     expect(amd.title).toBe(NEXT_STEP.likely.title)
@@ -428,5 +472,168 @@ describe('next step advice', () => {
     const step = nextStepFor('fundus', summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.6996)] }))
     expect(step.condition?.key).toBe('dr')
     expect(step.body).toMatch(/Flagged: dr, 69\.9% \(Possible\)/)
+  })
+})
+
+describe('overall result wording', () => {
+  const th = { screen: 0.3, high: 0.7 }
+  const task = (key: string, p: number, experimental = false, name = key): TaskResult => ({
+    key,
+    index: 0,
+    name,
+    experimental,
+    logit: 0,
+    p,
+    band: band(p, th),
+    thresholds: th,
+  })
+  /** A manifest-like model entry with the fundus numbers of training/evaluate.py overall_outcomes(). */
+  const spec = {
+    overall: {
+      rule: 'abnormal band, raised to likely when any condition is likely',
+      test_sets: ['APTOS 2019', 'Messidor-2'],
+      no_condition: { n: 2724, low: 2171, possible: 309, likely: 244, low_with_borderline: 1306 },
+      condition: { n: 4984, low: 655, possible: 473, likely: 3856, low_with_borderline: 457 },
+      per_source: {
+        'APTOS 2019': {
+          no_condition: { n: 380, low: 366, possible: 7, likely: 7, low_with_borderline: 345 },
+          condition: { n: 376, low: 5, possible: 6, likely: 365, low_with_borderline: 5 },
+        },
+        Broken: { no_condition: { n: 3, low: 1, possible: 1, likely: 0 } },
+      },
+    },
+  } as unknown as ModelSpec
+  const outcomes = overallOutcomes(spec)
+
+  it('reads the overall outcomes defensively', () => {
+    expect(outcomes?.noCondition).toEqual({ n: 2724, low: 2171, possible: 309, likely: 244, lowWithBorderline: 1306 })
+    expect(outcomes?.testSets).toEqual(['APTOS 2019', 'Messidor-2'])
+    // A dataset whose counts do not add up is left out.
+    expect(outcomes?.perSource.map((s) => s.name)).toEqual(['APTOS 2019'])
+    // Absent (stub and older manifests) or malformed: nothing.
+    const stub = validateManifest(JSON.parse(readFileSync('tests/fixtures/manifest-stub.json', 'utf8')))
+    expect(overallOutcomes(stub.models.fundus)).toBeNull()
+    expect(overallOutcomes(stub.models.oct)).toBeNull()
+    expect(overallOutcomes(null)).toBeNull()
+    expect(overallOutcomes({ overall: { no_condition: { n: 10, low: 5, possible: 2, likely: 2 }, condition: { n: 5, low: 1, possible: 1, likely: 3 } } } as unknown as ModelSpec)).toBeNull()
+    expect(overallOutcomes({ overall: { no_condition: { n: 0, low: 0, possible: 0, likely: 0 }, condition: { n: 5, low: 1, possible: 1, likely: 3 } } } as unknown as ModelSpec)).toBeNull()
+    expect(overallOutcomes({ overall: 'pending' } as unknown as ModelSpec)).toBeNull()
+  })
+
+  it('says how often in words with the counts, never all or none when it is not', () => {
+    expect(frequencyWords(2171, 2724)).toBe('about 8 in 10')
+    expect(frequencyWords(1306, 2724)).toBe('about 5 in 10')
+    expect(frequencyWords(309, 2724)).toBe('about 1 in 10')
+    expect(frequencyWords(244, 2724)).toBe('about 9 in 100')
+    expect(frequencyWords(14, 297)).toBe('about 5 in 100')
+    expect(frequencyWords(4, 1027)).toBe('fewer than 1 in 100')
+    expect(frequencyWords(1020, 1027)).toBe('more than 9 in 10')
+    expect(frequencyWords(0, 250)).toBe('none')
+    expect(frequencyWords(750, 750)).toBe('all')
+    expect(frequencyWords(1, 0)).toBeNull()
+    expect(frequencyWords(5, 4)).toBeNull()
+    expect(eyesPhrase(2171, 2724, 'eyes without any condition')).toBe('about 8 in 10 eyes without any condition (2,171 of 2,724)')
+    expect(eyesPhrase(0, 750, 'eyes with a condition')).toBe('none of the eyes with a condition (0 of 750)')
+    // Per 100, for two small shares in one sentence.
+    expect(frequencyWords(309, 2724, 100)).toBe('about 11 in 100')
+    expect(frequencyWords(3, 1027, 100)).toBe('fewer than 1 in 100')
+    expect(frequencyWords(1026, 1027, 100)).toBe('more than 99 in 100')
+    expect(eyesPhrase(309, 2724, 'eyes without any condition', 100)).toBe('about 11 in 100 eyes without any condition (309 of 2,724)')
+    expect(sharedScale([309, 2724], [473, 4984])).toBe(100)
+    expect(sharedScale([2171, 2724], [655, 4984])).toBe(10)
+    expect(sharedScale([3856, 4984], [244, 2724])).toBe(10)
+    expect(sharedScale([309, 2724], [500, 4984])).toBe(10)
+  })
+
+  it('gives the manifest numbers for each overall band, and nothing without them', () => {
+    expect(overallFrequencyText('fundus', 'low', outcomes)).toBe(
+      'In our test photos, a Low result came up for about 8 in 10 eyes without any condition (2,171 of 2,724), but also for about 1 in 10 eyes with a condition (655 of 4,984).',
+    )
+    expect(overallFrequencyText('fundus', 'possible', outcomes)).toBe(
+      'In our test photos, a Possible result came up for about 11 in 100 eyes without any condition (309 of 2,724) and for about 9 in 100 eyes with a condition (473 of 4,984).',
+    )
+    expect(overallFrequencyText('oct', 'likely', outcomes)).toBe(
+      'In our test scans, a Likely result came up for about 8 in 10 eyes with a condition (3,856 of 4,984) and for about 9 in 100 eyes without any condition (244 of 2,724).',
+    )
+    expect(borderlineFrequencyText('fundus', outcomes)).toBe(
+      'Borderline findings are common in eyes without any condition: in our test photos, about 5 in 10 eyes without any condition (1,306 of 2,724) got a Low result with at least one borderline finding, and so did about 9 in 100 eyes with a condition (457 of 4,984).',
+    )
+    for (const b of ['low', 'possible', 'likely'] as const) expect(overallFrequencyText('fundus', b, null)).toBeNull()
+    expect(borderlineFrequencyText('fundus', null)).toBeNull()
+  })
+
+  it('explains borderline findings on a Low result, with the number when the manifest has it', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.4, true, 'Glaucoma (suspect)'), task('cataract', 0.5, false, 'Cataract')] })
+    expect(s.overallBand).toBe('low')
+    const note = borderlineNote('fundus', s, outcomes)
+    expect(note?.heading).toBe('Borderline findings')
+    expect(note?.names).toBe('Cataract and Glaucoma (suspect, experimental)')
+    expect(note?.body).toBe(
+      'They reached their own Possible cut-offs but not their Likely cut-offs, so the overall result stays Low. Borderline findings are common in eyes without any condition: in our test photos, about 5 in 10 eyes without any condition (1,306 of 2,724) got a Low result with at least one borderline finding, and so did about 9 in 100 eyes with a condition (457 of 4,984). Mention them at your next routine eye exam, and see someone sooner if your vision changes or you notice any of the warning signs listed below.',
+    )
+    // Without manifest numbers: no number, a plain reason instead.
+    const plain = borderlineNote('fundus', s, null)
+    expect(plain?.body).not.toMatch(/\d/)
+    expect(plain?.body).toMatch(/common, also in eyes without any condition/)
+    // One finding; on a Possible result it does not say "stays Low".
+    const one = summarizeResult({ tasks: [task('abnormal', 0.5), task('dr', 0.4)] })
+    expect(borderlineNote('fundus', one, outcomes)).toEqual({
+      heading: 'Borderline finding',
+      names: 'dr',
+      body: 'It reached its own Possible cut-off but not its Likely cut-off. On its own, a borderline finding does not change the overall result. Mention it at your eye exam.',
+    })
+    expect(borderlineNote('fundus', summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.1)] }), outcomes)).toBeNull()
+  })
+
+  it('says which Likely condition raised the overall result', () => {
+    const s = summarizeResult({ tasks: [task('abnormal', 0.5), task('glaucoma', 0.8, true, 'Glaucoma (suspect)')] })
+    expect(raisedByText(s)).toBe(
+      'On its own this summary score is Possible. The overall result is Likely because Glaucoma (suspect, experimental) reached its own Likely cut-off.',
+    )
+    const two = summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.8), task('rvo', 0.9, true)] })
+    expect(raisedByText(two)).toBe(
+      'On its own this summary score is Low. The overall result is Likely because dr and rvo (experimental) reached their own Likely cut-offs.',
+    )
+    expect(raisedByText(summarizeResult({ tasks: [task('abnormal', 0.9), task('dr', 0.8)] }))).toBeNull()
+    expect(raisedByText(summarizeResult({ tasks: [task('abnormal', 0.1), task('dr', 0.5)] }))).toBeNull()
+  })
+
+  it('fits the image limit to the band of the row', () => {
+    const dr =
+      'A single photo can miss changes in the periphery. The AI often misses mild diabetic retinopathy, so a Low result does not rule it out: keep up your screening.'
+    expect(imageLimitFor(dr, 'low')).toBe(dr)
+    expect(imageLimitFor(dr, 'possible')).toBe('A single photo can miss changes in the periphery.')
+    expect(imageLimitFor(dr, 'likely')).toBe('A single photo can miss changes in the periphery.')
+    expect(imageLimitFor('Many detachments start in the far periphery. A Low result never rules out a detachment.', 'likely')).toBe(
+      'Many detachments start in the far periphery.',
+    )
+    expect(imageLimitFor('A Low result does not rule it out.', 'possible')).toBeNull()
+    expect(imageLimitFor(undefined, 'likely')).toBeNull()
+    expect(imageLimitFor('', 'possible')).toBeNull()
+  })
+
+  it('renders the Low card with its borderline findings, the numbers and the children line', async () => {
+    const Summary = (await import(/* @vite-ignore */ '../src/features/analyzer/ResultSummary.tsx' as string)).ResultSummary as FunctionComponent<Record<string, unknown>>
+    const { MemoryRouter } = await import('react-router-dom')
+    const s = summarizeResult({ tasks: [task('abnormal', 0.1), task('glaucoma', 0.4, true, 'Glaucoma (suspect)'), task('dr', 0.05)] })
+    const render = (props: Record<string, unknown>) =>
+      renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Summary, { summary: s, kind: 'fundus', ...props })))
+        .replace(/<!-- -->/g, '')
+        .replace(/&#x27;/g, "'")
+    const html = render({ overall: outcomes })
+    expect(html).toContain('data-band="low"')
+    expect(html).toMatch(/data-testid="borderline-names"[^>]*>Glaucoma \(suspect, experimental\)</)
+    expect(html).toContain('about 5 in 10 eyes without any condition (1,306 of 2,724) got a Low result with at least one borderline finding')
+    expect(html).toContain('data-testid="overall-how-often"')
+    expect(html).toContain('href="/models#fundus-overall"')
+    expect(html).toContain(CHILDREN_LINE)
+    expect(html).toMatch(/Most notable finding:<\/span> Glaucoma \(suspect\), 40% \(Possible, borderline, experimental\)/)
+    // No manifest numbers: no "how often" line and no number in the borderline text.
+    const bare = render({ overall: null })
+    expect(bare).not.toContain('data-testid="overall-how-often"')
+    expect(bare).not.toContain('1,306')
+    expect(bare).toContain('data-testid="borderline-findings"')
+    expect(bare).toContain(CHILDREN_LINE)
+    expect(html).not.toMatch(/[\u2013\u2014]|\bNaN\b|\bundefined\b/)
   })
 })

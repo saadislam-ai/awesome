@@ -1,9 +1,12 @@
 /**
  * Model download progress: shown while the AI engine (the WebAssembly
  * runtime) and the AI models are downloading or being prepared (first
- * analysis only; later runs reuse the cached files).
+ * analysis only; later runs reuse the cached files). "Cancel download" stops
+ * it (tens of megabytes, which can take minutes on a slow connection); the
+ * images then offer Try again.
  * By Dr. Saad Islam
  */
+import { Button } from '../../components/ui/Button.tsx'
 import { Card } from '../../components/ui/Card.tsx'
 import { IconCpu } from '../../components/ui/icons.tsx'
 import { ProgressBar } from '../../components/ui/ProgressBar.tsx'
@@ -11,7 +14,7 @@ import { Spinner } from '../../components/ui/Spinner.tsx'
 import type { DownloadKind } from '../../lib/inference-protocol.ts'
 import { formatBytes, totalDownloadBytes, type Manifest } from '../../lib/manifest.ts'
 import { MODEL_LABEL, type DownloadState } from './model.ts'
-import { useAnalyzer } from './store.ts'
+import { analyzerStore, useAnalyzer } from './store.ts'
 
 const ORDER: DownloadKind[] = ['runtime', 'gate', 'fundus', 'oct']
 
@@ -69,6 +72,17 @@ export function ModelDownloadPanel({ manifest }: { manifest: Manifest | null }) 
                 </li>
               ))}
             </ul>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => analyzerStore.cancelDownloads()}
+                data-testid="cancel-download"
+              >
+                Cancel download
+              </Button>
+              <p className="text-xs leading-5 text-navy-600">You can start it again later with Try again.</p>
+            </div>
           </div>
         </div>
       </div>

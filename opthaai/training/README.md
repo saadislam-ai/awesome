@@ -37,7 +37,7 @@ python evaluate.py fundus checkpoints && python evaluate.py oct checkpoints
 python verify_onnx.py $RAW onnx checkpoints     # end-to-end check on raw test images
 python make_manifest.py checkpoints onnx ../web/public/models $CANON 2026.12.0   # hashed copies + manifest
 python make_parity_fixtures.py --models onnx ../web/tests/fixtures <real images> # JS parity fixtures
-python make_sample_expectations.py ../web                                        # expected sample results for the e2e test
+python make_sample_expectations.py ../web                                        # expected sample results (bands, overall band, borderline findings) for the e2e test
 ```
 
 ## Key design decisions
@@ -66,6 +66,17 @@ python make_sample_expectations.py ../web                                       
   DR (`sensitivity_mild`, `sensitivity_referable`). Mild DR is missed far
   more often than moderate or worse DR (most clearly on the external
   Messidor-2 set), and the website says so next to every DR result.
+* **Overall result** (`evaluate.py`, `overall_band()` and `overall_outcomes()`):
+  the band shown at the top of a result is the band of the any-abnormality
+  score, raised to Likely when any single condition is Likely. A condition in
+  its Possible band is a borderline finding and does not raise it: each
+  Possible cut-off targets about 90 percent sensitivity, so with a dozen
+  conditions most healthy eyes cross at least one, and raising the overall
+  band for each made an overall Possible more common in healthy eyes than in
+  eyes with disease. `<model>_metrics.json` stores how often each overall band
+  came up on test images without and with a condition ("overall", with the
+  Low results that listed a borderline finding), and `make_manifest.py`
+  copies it into the manifest (`models.<m>.overall`).
 * **Fair metrics**: calibration, thresholds and headline test metrics use only
   datasets that contain both images with and without the condition, so a
   model cannot score well by recognising which dataset (camera) an image came

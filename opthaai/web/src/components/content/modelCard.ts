@@ -916,17 +916,34 @@ export function overallOutcomes(spec: Pick<ModelSpec, 'overall'> | null | undefi
  * How often `k` of `n` happened, in words a lay reader can picture: "about 8
  * in 10", "about 9 in 100", "more than 9 in 10", "fewer than 1 in 100",
  * "none" or "all". Never rounds to all or none when it is not. Null when the
- * counts make no sense (n is 0, or k is outside 0..n).
+ * counts make no sense (n is 0, or k is outside 0..n). `per` 100 always
+ * counts per 100 ("about 11 in 100"), for comparing two small shares.
  */
-export function frequencyWords(k: number, n: number): string | null {
+export function frequencyWords(k: number, n: number, per: 10 | 100 = 10): string | null {
   if (!(n > 0) || !(k >= 0) || k > n || !Number.isFinite(k) || !Number.isFinite(n)) return null
   if (k === 0) return 'none'
   if (k === n) return 'all'
   const r = k / n
+  if (per === 100) {
+    if (r >= 0.995) return 'more than 99 in 100'
+    return r >= 0.01 ? `about ${Math.round(r * 100)} in 100` : 'fewer than 1 in 100'
+  }
   if (r >= 0.95) return 'more than 9 in 10'
   if (r >= 0.095) return `about ${Math.round(r * 10)} in 10`
   if (r >= 0.01) return `about ${Math.round(r * 100)} in 100`
   return 'fewer than 1 in 100'
+}
+
+/**
+ * The scale for two shares said in one sentence: per 100 when both are small
+ * and one of them would be said per 100 anyway, so that close numbers are not
+ * read as different ("about 11 in 100 ... and about 9 in 100", not "about 1
+ * in 10 ... and about 9 in 100"); otherwise per 10.
+ */
+export function sharedScale(a: readonly [number, number], b: readonly [number, number]): 10 | 100 {
+  const ra = a[1] > 0 ? a[0] / a[1] : 0
+  const rb = b[1] > 0 ? b[0] / b[1] : 0
+  return ra < 0.2 && rb < 0.2 && (ra < 0.095 || rb < 0.095) ? 100 : 10
 }
 
 /** "2,171 of 2,724". */
@@ -939,8 +956,8 @@ export function countOf(k: number, n: number): string {
  * without any condition (2,171 of 2,724)", "none of the eyes with a
  * condition (0 of 750)". Null when the counts make no sense.
  */
-export function eyesPhrase(k: number, n: number, who: string): string | null {
-  const words = frequencyWords(k, n)
+export function eyesPhrase(k: number, n: number, who: string, per: 10 | 100 = 10): string | null {
+  const words = frequencyWords(k, n, per)
   if (!words) return null
   const of = countOf(k, n)
   if (words === 'none' || words === 'all') return `${words} of the ${who} (${of})`

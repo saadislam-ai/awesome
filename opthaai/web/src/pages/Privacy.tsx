@@ -4,6 +4,7 @@
  * By Dr. Saad Islam
  */
 import { Link } from 'react-router-dom'
+import { ExternalLink } from '../components/content/ExternalLink.tsx'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { IconCpu, IconLock, IconShield, IconTrash } from '../components/ui/icons.tsx'
 import { CONTACT_EMAIL, POLICY_LAST_UPDATED } from '../content/site.ts'
@@ -93,13 +94,18 @@ export default function Privacy() {
               served from opthaai.com.
             </p>
 
-            <h2>Server logs</h2>
+            <h2>Hosting and server logs</h2>
             <p>
-              Like every website, opthaai.com is delivered by a hosting provider whose servers receive the standard
-              technical information that any browser sends when it requests a page or file, such as the IP address,
-              the address of the file requested, the time and the browser type. This is needed to deliver the site and
-              protect it from abuse. These requests never contain your images or results, and OpthaAI does not use
-              this information to identify or profile visitors.
+              opthaai.com is hosted by Vercel. Like any web host, Vercel's servers receive the standard technical
+              information that a browser sends with every request for a page or file, and Vercel may keep standard
+              request logs, such as the IP address, the browser type, the time and the page or file requested, under
+              its own{' '}
+              <ExternalLink href="https://vercel.com/legal/privacy-notice">privacy notice</ExternalLink>. This is
+              needed to deliver the site and protect it from abuse.
+            </p>
+            <p>
+              These requests never contain your images or results: images are never uploaded, to Vercel or anyone
+              else. OpthaAI does not use request information to identify or profile visitors.
             </p>
 
             <h2>Children</h2>
@@ -123,11 +129,17 @@ export default function Privacy() {
                 For questions about privacy, contact <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
               </p>
             ) : (
-              <p>
-                OpthaAI was created by Dr. Saad Islam. A contact address for privacy questions will be published on
-                this page. Because OpthaAI never receives your images or results, there is no personal health data
-                held by OpthaAI to access, correct or delete.
-              </p>
+              <>
+                <p>
+                  OpthaAI was created by Dr. Saad Islam. A contact address is not yet available; it will be published
+                  on this page. For medical questions about your eyes or about a result, please ask an eye care
+                  professional, such as an optometrist or ophthalmologist.
+                </p>
+                <p>
+                  Because OpthaAI never receives your images or results, there is no personal health data held by
+                  OpthaAI to access, correct or delete.
+                </p>
+              </>
             )}
             <p>
               See also the <Link to="/disclaimer">terms and medical disclaimer</Link> and{' '}

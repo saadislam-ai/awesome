@@ -34,13 +34,14 @@ npm run dev        # http://localhost:5173 (runs prepare-ort first)
 |---|---|
 | `npm run prepare-ort` | copies the onnxruntime-web `.wasm`/`.mjs` runtime into `public/ort/` (runs automatically before `dev` and `build`) |
 | `npm run dev` | Vite dev server with the production headers from `vercel.json` except the CSP, which would break hot reload (COOP/COEP stay, so `crossOriginIsolated` is true) |
-| `npm run build` | `tsc -b && vite build` into `dist/` |
+| `npm run build` | `tsc -b && vite build` into `dist/`, then `scripts/prerender-routes.mjs` writes one HTML file per route (`analyze.html`, `conditions.html` and so on, each with its own title, description, canonical URL and Open Graph tags from `src/components/seo/routeMeta.ts`) and a `404.html` marked `noindex` |
 | `npm run preview` | serves `dist/` locally with exactly the production security headers, CSP included, read from `vercel.json` by `vite.config.ts` |
 | `npm test` | vitest: preprocessing parity with the Python reference, plus unit tests (including a scan of every text file for em and en dashes) |
 | `npm run typecheck` | TypeScript project check |
 | `npm run smoke-ort` | loads the three ONNX models named by the manifest `file` field (onnxruntime-web in Node) and checks names and shapes against the manifest |
 | `npm run test:models` | model output parity: TypeScript preprocessing plus onnxruntime-web against Python ONNX Runtime on the fixture images (see Testing) |
-| `npm run e2e` | builds, then runs `tests/e2e.mjs`: Playwright + Chromium against `vite preview` (analyzer upload, gate override, results, heatmap, print, JSON, mobile; with trained models also every sample against the Python results, see Testing). Needs the global `playwright` module |
+| `npm run e2e` | builds, then runs `tests/e2e.mjs`: Playwright + Chromium against `vite preview` (analyzer upload, gate override, results, heatmap, print, JSON, mobile; with trained models also every sample against the Python results, see Testing), after `tests/static-routes.mjs`. Needs the global `playwright` module |
+| `npm run test:static` | checks the built per-route files and `404.html`, then serves `dist/` the way Vercel does with `vercel.json` (clean URLs, 308 for a trailing slash or `.html`, `404.html` with status 404, the header rules) and loads the routes and an unknown path in Chromium. Run after `npm run build`; `STATIC_NO_BROWSER=1` skips the browser part |
 | `node scripts/make-brand-assets.mjs` | re-renders `public/og-image.jpg` (1200x630 JPEG, from `scripts/brand/og-image.html`), the PNG app icons and `favicon.ico` with Playwright; run it after changing the logo or the template |
 
 Dash check from the command line: `LC_ALL=C.UTF-8 grep -rnIP "\x{2014}|\x{2013}" . --exclude-dir=node_modules --exclude-dir=dist`.
@@ -121,7 +122,7 @@ src/
   pages/                  one file per route
   content/                page copy: conditions guide (conditions.ts, keyed by manifest task key), FAQ, citations, credits
   components/content/     content helpers: manifest-driven condition lists, model card readers, stat tile, external link
-  components/seo/         RouteMeta: canonical URL and og:url per route
+  components/seo/         routeMeta.ts: title and description of every route (used by the pages and by scripts/prerender-routes.mjs); RouteMeta: canonical URL and og:url per route
   components/ui/          Button, Card, Badge, Callout, ProgressBar, SegmentedControl, Tabs, Disclosure, Spinner, RiskBadge, icons
   components/layout/      Layout, Header, Footer, StubBanner, Logo, Container/PageHeader/Section, nav, PageOutlet (Suspense and error boundary for lazy pages, inside the Layout)
   components/common/      SafetyNotices (emergency, disclaimer, on-device note, byline)
@@ -149,16 +150,20 @@ src/
    `npm run build`, output directory `dist` (both also set in `vercel.json`).
 3. Add the domain `opthaai.com` (and `www.opthaai.com` redirecting to it).
 
-`vercel.json` provides the SPA rewrite and the security headers. Do not turn on
-`cleanUrls`: it would move `index.html` to `/index`, and the SPA rewrite to
-`/index.html` would then return 404 for every direct load of a page other than `/`.
-The headers:
+`vercel.json` turns on `cleanUrls` (with `trailingSlash: false`) and has no
+rewrite: `/analyze` is served from `analyze.html`, `/analyze/` and `/analyze.html`
+redirect to `/analyze` (308), and an unknown path gets `404.html` with status 404
+(the React app still loads there and shows its "Page not found" page). A new route
+in `src/App.tsx` therefore needs an entry in `src/components/seo/routeMeta.ts`;
+the build fails if the two lists differ. File names are matched case
+sensitively, so `/Analyze` gets the 404 file. The headers:
 COOP `same-origin` and COEP `require-corp` (needed for multithreaded WASM), a
 Content-Security-Policy (`'self'`, `blob:`/`data:` images, `'wasm-unsafe-eval'`,
 `worker-src 'self' blob:`), `nosniff`, `Referrer-Policy`, `Permissions-Policy`
 (camera, microphone and geolocation off), `X-Frame-Options: DENY`, and caching:
 
 - `/assets/*` and `/ort/*`: one year, immutable (the runtime URLs carry the onnxruntime-web version as a query string);
+- the pages (`/`, `/analyze`, any path without a file extension, and every `.html` file): `no-cache`;
 - `/models/manifest.json`: `no-cache` (always revalidated, so a deploy is picked up at once);
 - content-hashed model files (`/models/<name>-<8 hex>.onnx`): one year, immutable. The page loads
   them by the manifest `file` field without a query string, so an unchanged model stays cached across deploys;
@@ -166,6 +171,8 @@ Content-Security-Policy (`'self'`, `blob:`/`data:` images, `'wasm-unsafe-eval'`,
   (the page adds `?v=<manifest version>` to these names).
 
 `vite preview` reads the site-wide header rule of `vercel.json`, so the e2e suite runs under the production CSP.
+`vite preview` serves `/analyze` from `analyze.html` too, but answers an unknown path with
+`index.html` and status 200; `npm run test:static` checks the 404 behaviour instead.
 
 Any static host works if it sends the same headers; without COOP/COEP the site still
 works, single threaded.

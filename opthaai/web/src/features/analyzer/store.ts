@@ -17,12 +17,28 @@
  */
 import { useSyncExternalStore } from 'react'
 import { DECODE_MESSAGES } from '../../lib/decode.ts'
-import { getInferenceClient, ImageDecodeError, type ImageHandle, type InferenceClient } from '../../lib/inference.ts'
+import {
+  AnalysisCancelledError,
+  ENGINE_CRASH_MESSAGE,
+  EngineCrashError,
+  getInferenceClient,
+  ImageDecodeError,
+  type ImageHandle,
+  type InferenceClient,
+} from '../../lib/inference.ts'
 import { loadManifest, publicUrl, type SampleSpec } from '../../lib/manifest.ts'
 import { BAND_LABEL, formatPercent } from '../../lib/math.ts'
 import { summarizeResult } from '../../lib/results.ts'
 import { isEngineStartError, isUnsupportedEngineError } from '../../lib/support.ts'
 import { checkFile, MAX_ITEMS, type FileCheck } from './files.ts'
+import {
+  browserOnline,
+  DOWNLOAD_CANCELLED_TEXT,
+  DOWNLOAD_FAILURE_TEXT,
+  downloadFailureKind,
+  SAMPLE_DOWNLOAD_FAILURE_TEXT,
+  sampleServerErrorText,
+} from './loadError.ts'
 import {
   BUSY_STATUSES,
   INITIAL_STATE,
@@ -83,9 +99,16 @@ function friendlyDecodeError(e: ImageDecodeError, file?: FileCheck): FriendlyErr
 /**
  * Turns any error into a short message for the user (no raw engine text).
  * `file`: header check of the image, used for decode errors (see friendlyDecodeError).
+ * `online`: whether the browser reports a connection (navigator.onLine by default).
+ *
+ * A download that failed because the device is offline or the connection
+ * failed (the inference worker script, the WebAssembly runtime or a model)
+ * says so, says that nothing was uploaded, and asks to connect and select Try
+ * again: never to reload, which would clear the results in memory.
  */
-export function friendlyError(e: unknown, file?: FileCheck): FriendlyError {
+export function friendlyError(e: unknown, file?: FileCheck, online: boolean = browserOnline()): FriendlyError {
   if (e instanceof ImageDecodeError) return friendlyDecodeError(e, file)
+  if (e instanceof AnalysisCancelledError) return { message: DOWNLOAD_CANCELLED_TEXT, retryable: true, resetEngine: false }
   const msg = e instanceof Error ? e.message : String(e)
   if (isUnsupportedEngineError(msg)) {
     return { message: UNSUPPORTED_BROWSER_MESSAGE, retryable: false, resetEngine: true }
@@ -96,6 +119,16 @@ export function friendlyError(e: unknown, file?: FileCheck): FriendlyError {
       retryable: true,
       resetEngine: true,
     }
+  }
+  if (e instanceof EngineCrashError) {
+    // The worker is gone (InferenceClient replaces it on the next request).
+    return { message: ENGINE_CRASH_MESSAGE, retryable: true, resetEngine: true }
+  }
+  const download = downloadFailureKind(e, online)
+  if (download) {
+    // onnxruntime keeps a failed backend start (its WebAssembly glue could not
+    // be downloaded) inside the worker: replace the worker in that case.
+    return { message: DOWNLOAD_FAILURE_TEXT[download], retryable: true, resetEngine: isEngineStartError(msg) }
   }
   if (isEngineStartError(msg)) {
     return {
@@ -123,6 +156,8 @@ export class AnalyzerStore {
   private progressOff: (() => void) | null = null
   private announceSeq = 0
   private scrollSeq = 0
+  /** Bumped by cancelDownloads: a running analysis started before it stops at its next step. */
+  private cancelSeq = 0
   private readonly clientFactory: () => InferenceClient
 
   constructor(clientFactory: () => InferenceClient = getInferenceClient) {
@@ -203,19 +238,23 @@ export class AnalyzerStore {
       this.commitAdded([], [{ id: newId('rej'), name, message: `You can analyze up to ${MAX_ITEMS} images at a time.` }])
       return false
     }
-    try {
-      const res = await fetch(publicUrl(sample.file))
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const blob = await res.blob()
-      const file = new File([blob], name, { type: blob.type || 'image/jpeg' })
-      this.commitAdded([this.makeItem(file, name, 'sample', sample)], [])
-      return true
-    } catch (e) {
-      this.commitAdded([], [
-        { id: newId('rej'), name, message: `The sample image could not be loaded (${e instanceof Error ? e.message : String(e)}).` },
-      ])
+    const reject = (message: string): false => {
+      this.commitAdded([], [{ id: newId('rej'), name, message }])
       return false
     }
+    let blob: Blob
+    try {
+      const res = await fetch(publicUrl(sample.file))
+      if (!res.ok) return reject(sampleServerErrorText(res.status))
+      blob = await res.blob()
+    } catch (e) {
+      // fetch() and reading the body fail only on the way (offline, dropped connection).
+      console.warn('OpthaAI: a sample image could not be downloaded.', e)
+      return reject(SAMPLE_DOWNLOAD_FAILURE_TEXT[downloadFailureKind(e) ?? 'network'])
+    }
+    const file = new File([blob], name, { type: blob.type || 'image/jpeg' })
+    this.commitAdded([this.makeItem(file, name, 'sample', sample)], [])
+    return true
   }
 
   private makeItem(file: Blob, name: string, source: ItemSource, sample: SampleSpec | null): AnalyzerItem {
@@ -322,6 +361,27 @@ export class AnalyzerStore {
     void this.pump()
   }
 
+  /**
+   * Cancels the download of the AI engine and models (the first analysis
+   * downloads tens of megabytes, which can take minutes on a slow
+   * connection). The
+   * inference worker is stopped, which aborts its downloads; the image being
+   * analyzed and the images waiting show "Download cancelled" with Try again.
+   * Results already shown are kept.
+   */
+  cancelDownloads(): void {
+    this.cancelSeq += 1
+    this.queue = []
+    this.clientFactory().terminate()
+    const items = this.state.items.map((i) =>
+      BUSY_STATUSES.has(i.status)
+        ? { ...i, status: 'error' as const, activeKind: null, error: DOWNLOAD_CANCELLED_TEXT, retryable: true }
+        : i,
+    )
+    this.setState({ items, downloads: {} })
+    this.announce('Download cancelled. Nothing was uploaded. Select Try again on an image to start the download again.')
+  }
+
   // -------------------------------------------------------------------------
   // Processing
   // -------------------------------------------------------------------------
@@ -367,9 +427,15 @@ export class AnalyzerStore {
     const client = this.clientFactory()
     this.hookProgress(client)
     let handle: ImageHandle | null = null
+    const seq = this.cancelSeq
+    /** Stops here when the reader cancelled the download meanwhile. */
+    const checkCancelled = () => {
+      if (this.cancelSeq !== seq) throw new AnalysisCancelledError()
+    }
     try {
       this.patchItem(id, { status: 'decoding', error: null })
       const manifest = await loadManifest()
+      checkCancelled()
       const info = await client.init(manifest)
       if (!this.state.engine) {
         this.setState({ engine: { threads: info.threads, crossOriginIsolated: info.crossOriginIsolated } })
@@ -377,6 +443,7 @@ export class AnalyzerStore {
       // Decoded in the worker; the pixels stay there (released in finally).
       const img = await client.decode(start.file)
       handle = img
+      checkCancelled()
       if (!this.find(id)) return
       this.patchItem(id, {
         dims: {
@@ -394,6 +461,7 @@ export class AnalyzerStore {
       if (!item.gate) {
         this.patchItem(id, { status: 'gating' })
         const gate = await client.runGate(handle)
+        checkCancelled()
         if (!this.find(id)) return
         this.patchItem(id, { gate })
       }
@@ -411,6 +479,7 @@ export class AnalyzerStore {
 
       this.patchItem(id, { status: 'analyzing', activeKind: resolved.kind })
       const result = await client.runModel(resolved.kind, handle)
+      checkCancelled()
       item = this.find(id)
       if (!item) return
       // The user may have changed the image type while the model was running.
@@ -439,6 +508,14 @@ export class AnalyzerStore {
       }
       this.announce(`Analysis complete for "${item.name}": ${parts.join('; ')}.`)
     } catch (e) {
+      if (e instanceof AnalysisCancelledError) {
+        // cancelDownloads already stopped the worker, updated the items and announced it.
+        handle = null
+        if (this.find(id)) {
+          this.patchItem(id, { status: 'error', activeKind: null, error: DOWNLOAD_CANCELLED_TEXT, retryable: true })
+        }
+        return
+      }
       // For a file the browser could not decode, look at its header to say why.
       const check =
         e instanceof ImageDecodeError && e.reason === 'unreadable'

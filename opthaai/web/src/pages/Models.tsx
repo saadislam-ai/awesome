@@ -703,8 +703,13 @@ function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: Model
               those with a condition, {frequencyWords(c.likely, c.n)} were Likely ({countOf(c.likely, c.n)}), and{' '}
               {frequencyWords(c.low, c.n)} were Low ({countOf(c.low, c.n)}), so a Low result does not rule out eye disease.
             </p>
+            {/* Phones: one card per group (the table would need sideways scrolling); the table from sm up. */}
+            <div className="mt-4 grid gap-3 sm:hidden" data-testid="overall-stack">
+              <OverallStack label="Without any condition" g={nc} />
+              <OverallStack label="With a condition" g={c} />
+            </div>
             <div
-              className="mt-4 overflow-x-auto rounded-xl border border-navy-100"
+              className="mt-4 hidden overflow-x-auto rounded-xl border border-navy-100 sm:block"
               role="region"
               aria-labelledby={captionId}
               tabIndex={0}
@@ -796,44 +801,72 @@ function OverallRow({ label, g }: { label: string; g: OverallGroup }) {
   )
 }
 
+/** A group of the overall table as a small card, for phones: each band with its share and count. */
+function OverallStack({ label, g }: { label: string; g: OverallGroup }) {
+  const items: [string, string | null][] = [
+    ['Low', sharePercentCount(g.low, g.n)],
+    ['Possible', sharePercentCount(g.possible, g.n)],
+    ['Likely', sharePercentCount(g.likely, g.n)],
+    ['Low with a borderline finding', g.lowWithBorderline === null ? null : sharePercentCount(g.lowWithBorderline, g.n)],
+  ]
+  return (
+    <div className="rounded-xl border border-navy-100 bg-white p-3" data-testid="overall-stack-group">
+      <p className="text-sm font-semibold text-navy-900">
+        {label} <span className="font-normal text-navy-600">({formatCount(g.n)} images)</span>
+      </p>
+      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+        {items.map(([band, value]) => (
+          <div key={band}>
+            <dt className="text-xs font-semibold tracking-wide text-navy-700 uppercase">{band}</dt>
+            <dd className="text-navy-900 tabular-nums">{value ?? <Pending />}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 function OverallSourceTable({ kind, sources }: { kind: ModelKind; sources: OverallSource[] }) {
   return (
-    <div
-      className="mt-1 overflow-x-auto rounded-xl border border-navy-100"
-      role="region"
-      aria-label={`${MODEL_TITLE[kind]}: overall result on each test dataset`}
-      tabIndex={0}
-    >
-      <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
-        <OverallHead first="Dataset and images" />
-        <tbody className="divide-y divide-navy-100 bg-white">
-          {sources.flatMap((s) =>
-            (
-              [
-                ['without any condition', s.noCondition],
-                ['with a condition', s.condition],
-              ] as const
-            ).flatMap(([who, g]) =>
-              g
-                ? [
-                    <tr key={`${s.name}-${who}`} data-testid="overall-source-row" data-source={s.name}>
-                      <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
-                        <span className="block min-w-[10rem] max-w-[16rem]">
-                          {s.name}
-                          <span className="block text-xs font-normal text-navy-600">
-                            {formatCount(g.n)} {who}
+    <>
+      <p className="mt-1 text-xs text-navy-600 sm:hidden">Scroll the table sideways to see every column.</p>
+      <div
+        className="mt-1 overflow-x-auto rounded-xl border border-navy-100"
+        role="region"
+        aria-label={`${MODEL_TITLE[kind]}: overall result on each test dataset`}
+        tabIndex={0}
+      >
+        <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+          <OverallHead first="Dataset and images" />
+          <tbody className="divide-y divide-navy-100 bg-white">
+            {sources.flatMap((s) =>
+              (
+                [
+                  ['without any condition', s.noCondition],
+                  ['with a condition', s.condition],
+                ] as const
+              ).flatMap(([who, g]) =>
+                g
+                  ? [
+                      <tr key={`${s.name}-${who}`} data-testid="overall-source-row" data-source={s.name}>
+                        <th scope="row" className="sticky left-0 z-10 bg-white py-2.5 pr-3 pl-3 align-top font-medium text-navy-900">
+                          <span className="block min-w-[10rem] max-w-[16rem]">
+                            {s.name}
+                            <span className="block text-xs font-normal text-navy-600">
+                              {formatCount(g.n)} {who}
+                            </span>
                           </span>
-                        </span>
-                      </th>
-                      <OverallCells g={g} />
-                    </tr>,
-                  ]
-                : [],
-            ),
-          )}
-        </tbody>
-      </table>
-    </div>
+                        </th>
+                        <OverallCells g={g} />
+                      </tr>,
+                    ]
+                  : [],
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 

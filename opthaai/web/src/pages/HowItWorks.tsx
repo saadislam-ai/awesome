@@ -250,12 +250,13 @@ export default function HowItWorks() {
           that each condition&apos;s Possible cut-off is set low enough to catch most cases, so across{' '}
           {manifest ? `the ${diseaseTasks(manifest.models.fundus).length} conditions of the fundus photo model` : 'a dozen conditions'}{' '}
           many healthy eyes cross at least one of them. If every borderline finding raised the overall result, most
-          healthy eyes would get Possible, and an overall Possible would then tell you very little.
+          healthy eyes would get Possible or Likely, and an overall Possible would then tell you very little.
         </p>
         <p>
-          A borderline finding on a Low result is worth mentioning at your next routine eye exam rather than a reason
-          to worry. Its warning signs, listed with the next steps, still apply: symptoms such as a sudden loss of
-          vision need same-day or emergency care whatever the result says.
+          Borderline findings are common in healthy eyes, but they also come up in eyes with a condition, and a Low
+          result does not rule out eye disease. Mention a borderline finding at your next routine eye exam. Its warning
+          signs, listed with the next steps, still apply: symptoms such as a sudden loss of vision need same-day or
+          emergency care whatever the result says.
           <OverallNumbers manifest={manifest} />
         </p>
       </Step>
@@ -433,7 +434,8 @@ function SpecificityFloorList({ manifest }: { manifest: Manifest | null }) {
 
 /**
  * How often the overall result was Low on test images without any condition,
- * and how often such a Low result listed a borderline finding, per model
+ * how often it was Low with a borderline finding, and that a Low result with
+ * a borderline finding also came up in eyes with a condition, per model
  * (manifest `overall`). Nothing when the manifest has no such numbers.
  */
 function OverallNumbers({ manifest }: { manifest: Manifest | null }) {
@@ -442,16 +444,16 @@ function OverallNumbers({ manifest }: { manifest: Manifest | null }) {
     const o = overallOutcomes(manifest.models[kind])
     if (!o) return []
     const nc = o.noCondition
-    const low = eyesPhrase(nc.low, nc.n, 'eyes without any condition')
+    const c = o.condition
+    const low = frequencyWords(nc.low, nc.n)
     if (!low) return []
-    const border = nc.lowWithBorderline !== null ? frequencyWords(nc.lowWithBorderline, nc.n) : null
+    const border = nc.lowWithBorderline ? frequencyWords(nc.lowWithBorderline, nc.n) : null
+    const ill = c.lowWithBorderline ? eyesPhrase(c.lowWithBorderline, c.n, 'eyes with a condition') : null
     const what = kind === 'oct' ? 'OCT test scans' : 'fundus test photos'
     return [
-      `On the ${what}, the overall result was Low for ${low}${
-        border && nc.lowWithBorderline !== null && nc.lowWithBorderline > 0
-          ? `, and ${border} of them (${countOf(nc.lowWithBorderline, nc.n)}) got a Low result that listed at least one borderline finding`
-          : ''
-      }.`,
+      `On the ${what} of eyes without any condition, the overall result was Low for ${low} (${countOf(nc.low, nc.n)})${
+        border && nc.lowWithBorderline ? `, and Low with at least one borderline finding for ${border} (${countOf(nc.lowWithBorderline, nc.n)})` : ''
+      }.${ill ? ` A Low result with a borderline finding also came up for ${ill}.` : ''}`,
     ]
   })
   if (parts.length === 0) return null

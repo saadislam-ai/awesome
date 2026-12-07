@@ -410,7 +410,10 @@ async function browserChecks() {
     // In-app navigation from the 404 page still works (client-side routing).
     await page.getByRole('link', { name: 'Go to the home page' }).click()
     await page.waitForURL(`${base}/`)
-    check((await page.locator('main h1').first().innerText()).trim() === h1s.get('/'), 'browser: link from the 404 page opens Home')
+    const homeH1 = await page
+      .waitForFunction((want) => document.querySelector('main h1')?.textContent?.trim() === want, h1s.get('/'), { timeout: 10_000 })
+      .then(() => true, () => false)
+    check(homeH1, `browser: link from the 404 page opens Home (h1 "${(await page.locator('main h1').first().innerText()).trim()}")`)
 
     check(errors.length === 0, `browser: no page or console errors${errors.length ? `:\n  ${errors.join('\n  ')}` : ''}`)
   } finally {
