@@ -1,12 +1,27 @@
 """Calibrate, choose risk thresholds on validation data and measure test performance.
 
-* Calibration: per-task Platt scaling p = sigmoid(a*z + b) fitted on validation logits.
-* Thresholds (on calibrated p, validation data):
-    screen = highest threshold with sensitivity >= 0.90
-    high   = lowest threshold with specificity >= 0.95 (never below screen)
-* Test metrics: ROC AUC with stratified bootstrap 95% CI, sensitivity and
-  specificity at the screening threshold, per-source AUCs, DR grade quadratic
-  weighted kappa.
+* Which images count. For each task only "informative" sources, those with
+  both positive and negative labels for that task in the split, are used for
+  calibration, thresholds and the headline test metrics. A source with one
+  class only (for example a glaucoma set whose other images are "unknown"
+  for a given disease) would otherwise reward the model for telling datasets
+  apart. One-class sources are still reported per source (sensitivity or
+  specificity only).
+* Calibration: per-task Platt scaling p = sigmoid(a*z + b) fitted on the
+  validation logits; identity (a=1, b=0) when there are fewer than 10
+  validation positives or negatives or the fit is degenerate.
+* Thresholds on calibrated p, validation data (see thresholds()):
+    sens90 = 90 percent sensitivity point, spec95 = 95 percent specificity point
+    screen = min(sens90, spec95), at most 0.5; raised to 0.05 only when the
+             validation sensitivity stays at or above 90 percent there
+    high   = max(sens90, spec95), clamped to [0.5, 0.9], never below screen
+  so that a band never contradicts the percentage shown next to it.
+* Test metrics (informative sources): ROC AUC with a stratified bootstrap 95
+  percent CI, sensitivity and specificity at both thresholds with Wilson 95
+  percent CIs, calibration on the test images (Brier score, calibration in
+  the large, calibration slope), the share of images with the condition in
+  each band; the same per source; DR grade quadratic weighted kappa and
+  referable DR AUC per source.
 
 Usage: python evaluate.py fundus|oct CKPT_DIR
 
@@ -15,6 +30,7 @@ By Dr. Saad Islam
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 
@@ -22,7 +38,7 @@ import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import cohen_kappa_score, roc_auc_score
 
-from models import FUNDUS_TASKS, OCT_TASKS, DR_GRADES
+from models import FUNDUS_TASKS, OCT_TASKS
 
 SOURCE_NAMES = {
     "odir": "ODIR-5K", "aptos": "APTOS 2019", "eyepacs": "EyePACS", "idrid": "IDRiD",
@@ -30,13 +46,30 @@ SOURCE_NAMES = {
     "rfmid": "RFMiD", "kermany": "Kermany 2018 OCT", "octdl": "OCTDL",
 }
 
+SCREEN_MAX = 0.5        # 50 percent or more is never Low
+SCREEN_FLOOR = 0.05     # preferred lowest Possible cut-off, used only if sensitivity allows
+HIGH_RANGE = (0.5, 0.9)  # Likely means at least 50 percent; 90 percent or more is always Likely
+MIN_CAL = 10            # validation positives and negatives needed for Platt scaling
+
 
 def sigmoid(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
+def r4(x):
+    return None if x is None else round(float(x), 4)
+
+
+def floor4(x: float) -> float:
+    return math.floor(round(x * 1e4, 6)) / 1e4
+
+
+def ceil4(x: float) -> float:
+    return math.ceil(round(x * 1e4, 6)) / 1e4
+
+
 def platt(z, y):
-    if (y == 1).sum() < 10 or (y == 0).sum() < 10:
+    if (y == 1).sum() < MIN_CAL or (y == 0).sum() < MIN_CAL:
         return 1.0, 0.0
     lr = LogisticRegression(C=100.0, max_iter=1000)
     lr.fit(z.reshape(-1, 1), y)
@@ -46,23 +79,13 @@ def platt(z, y):
     return a, b
 
 
-# Bands must never contradict the probability shown next to them: a
-# calibrated probability of 50 percent or more is never "Low", 90 percent or
-# more is always "Likely", "Likely" always means at least 50 percent and
-# "Possible" starts at 5 percent at the lowest.
-SCREEN_RANGE = (0.05, 0.5)
-HIGH_RANGE = (0.5, 0.9)
-
-
 def thresholds(p, y):
     """Screen and high thresholds on calibrated validation probabilities.
 
-    screen: about 90 percent sensitivity; high: about 95 percent specificity.
-    When the validation classes barely overlap, the 95 percent specificity
-    point lies below the 90 percent sensitivity point; then the lower of the
-    two is used for screen (sensitivity is at least 90 percent there too) and
-    the higher for high. Both are then clamped to SCREEN_RANGE / HIGH_RANGE.
-    Returns (screen, high, raw) where raw holds the unclamped operating points.
+    Returns (screen, high, info). info holds the raw operating points and the
+    validation sensitivity and specificity at the final thresholds (None when
+    there are fewer than 5 validation positives or negatives; then the
+    defaults 0.3 and 0.7 are used).
     """
     pos, neg = np.sort(p[y == 1]), np.sort(p[y == 0])
     if len(pos) < 5 or len(neg) < 5:
@@ -72,10 +95,21 @@ def thresholds(p, y):
     # specificity >= 0.95 <=> at least 95% of negatives below threshold
     k = min(len(neg) - 1, int(np.ceil(0.95 * len(neg))))
     spec95 = float(np.nextafter(neg[k - 1], 1.0)) if k >= 1 else float(neg[0])
-    screen = min(max(min(sens90, spec95), SCREEN_RANGE[0]), SCREEN_RANGE[1])
+    screen = min(sens90, spec95, SCREEN_MAX)
+    floored = False
+    if screen < SCREEN_FLOOR and float((pos >= SCREEN_FLOOR).mean()) >= 0.90:
+        screen, floored = SCREEN_FLOOR, True
     high = min(max(max(sens90, spec95), HIGH_RANGE[0]), HIGH_RANGE[1])
-    high = max(high, screen)
-    return round(screen, 4), round(high, 4), {"sens90": round(sens90, 4), "spec95": round(spec95, 4)}
+    # Round in the safe direction: screen down (keeps sensitivity), high up
+    # (keeps specificity).
+    screen = floor4(screen)
+    high = ceil4(max(high, screen))
+    info = {
+        "sens90": r4(sens90), "spec95": r4(spec95), "screen_floor_applied": floored,
+        "sensitivity": r4((pos >= screen).mean()), "specificity": r4((neg < screen).mean()),
+        "sensitivity_high": r4((pos >= high).mean()), "specificity_high": r4((neg < high).mean()),
+    }
+    return screen, high, info
 
 
 def boot_auc(y, s, n=1000, seed=0):
@@ -85,72 +119,160 @@ def boot_auc(y, s, n=1000, seed=0):
     for _ in range(n):
         idx = np.concatenate([rng.choice(pi, len(pi)), rng.choice(ni, len(ni))])
         vals.append(roc_auc_score(y[idx], s[idx]))
-    return [round(float(np.percentile(vals, 2.5)), 4), round(float(np.percentile(vals, 97.5)), 4)]
+    return [r4(np.percentile(vals, 2.5)), r4(np.percentile(vals, 97.5))]
+
+
+def wilson(k: int, n: int, z: float = 1.96):
+    if n == 0:
+        return None
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return [r4(max(0.0, c - h)), r4(min(1.0, c + h))]
+
+
+def calibration_stats(p, y):
+    """Brier score, calibration in the large (intercept with slope fixed at 1)
+    and calibration slope, from a logistic fit of y on logit(p). A perfectly
+    calibrated model has intercept 0 and slope 1; a negative intercept means
+    the percentages are too high on these images."""
+    p = np.clip(p.astype(np.float64), 1e-6, 1 - 1e-6)
+    lp = np.log(p / (1 - p))
+    out = {"brier": r4(np.mean((p - y) ** 2)), "intercept": None, "slope": None}
+    if (y == 1).sum() < 5 or (y == 0).sum() < 5:
+        return out
+    b = 0.0
+    for _ in range(50):  # Newton steps for the offset-only model
+        q = sigmoid(lp + b)
+        g, h = float(np.sum(y - q)), float(np.sum(q * (1 - q)))
+        if h < 1e-12:
+            break
+        b += g / h
+        if abs(g / h) < 1e-8:
+            break
+    lr = LogisticRegression(C=1e6, max_iter=1000).fit(lp.reshape(-1, 1), y)
+    out["intercept"], out["slope"] = r4(b), r4(lr.coef_[0, 0])
+    return out
+
+
+def rates(p, y, screen, high):
+    pos, neg = p[y == 1], p[y == 0]
+    m = {"n_pos": int(len(pos)), "n_neg": int(len(neg))}
+    if len(pos):
+        k = int((pos >= screen).sum())
+        m.update(sensitivity=r4(k / len(pos)), sensitivity_ci=wilson(k, len(pos)),
+                 sensitivity_high=r4((pos >= high).mean()))
+    if len(neg):
+        k = int((neg < screen).sum())
+        m.update(specificity=r4(k / len(neg)), specificity_ci=wilson(k, len(neg)),
+                 specificity_high=r4((neg < high).mean()))
+    return m
+
+
+def bands(p, y, screen, high):
+    """Number of test images and of images with the condition in each band."""
+    res = {}
+    for name, m in (("low", p < screen), ("possible", (p >= screen) & (p < high)), ("likely", p >= high)):
+        res[name] = {"n": int(m.sum()), "n_pos": int((y[m] == 1).sum())}
+    return res
+
+
+def informative(src, y):
+    """Sources that have at least one positive and one negative label."""
+    return sorted(s for s in set(src) if (y[src == s] == 1).any() and (y[src == s] == 0).any())
+
+
+def evaluate_task(vz, vy, vs, tz, ty, ts):
+    # --- calibration and thresholds on validation data
+    known = vy >= 0
+    inf_v = informative(vs[known], vy[known])
+    use = known & np.isin(vs, inf_v)
+    if (vy[use] == 1).sum() < MIN_CAL or (vy[use] == 0).sum() < MIN_CAL:
+        use, cal_sources = known, "all"
+    else:
+        cal_sources = "informative"
+    a, b = platt(vz[use], vy[use])
+    vp = sigmoid(a * vz[use] + b)
+    screen, high, info = thresholds(vp, vy[use])
+    n_vp, n_vn = int((vy[use] == 1).sum()), int((vy[use] == 0).sum())
+    rec = {
+        "calibration": {"a": r4(a) if a != 1.0 else 1.0, "b": r4(b) if b != 0.0 else 0.0},
+        "thresholds": {"screen": screen, "high": high},
+        "val": {"n_pos": n_vp, "n_neg": n_vn, "prevalence": r4(n_vp / max(1, n_vp + n_vn)),
+                "sources": [SOURCE_NAMES.get(s, s) for s in sorted(set(vs[use]))],
+                "calibration_sources": cal_sources, "operating_points": info},
+    }
+    # --- test data
+    known = ty >= 0
+    tp_all = sigmoid(a * tz + b)
+    inf_t = informative(ts[known], ty[known])
+    head = known & np.isin(ts, inf_t)
+    y, p = ty[head], tp_all[head]
+    m = {"auc": None, "auc_ci": None, "sensitivity": None, "specificity": None,
+         "sensitivity_high": None, "specificity_high": None, "n_pos": int((y == 1).sum()),
+         "n_neg": int((y == 0).sum()), "test_sets": [SOURCE_NAMES.get(s, s) for s in inf_t],
+         "other_test_sets": [SOURCE_NAMES.get(s, s) for s in sorted(set(ts[known]) - set(inf_t))],
+         "per_source": {}}
+    if m["n_pos"] >= 5 and m["n_neg"] >= 5:
+        m["auc"] = r4(roc_auc_score(y, p))
+        m["auc_ci"] = boot_auc(y, p)
+        m.update(rates(p, y, screen, high))
+        m["test_calibration"] = calibration_stats(p, y)
+        m["bands"] = bands(p, y, screen, high)
+    for s in sorted(set(ts[known])):
+        sm = known & (ts == s)
+        ys, ps = ty[sm], tp_all[sm]
+        e = rates(ps, ys, screen, high)
+        e["informative"] = s in inf_t
+        if e["n_pos"] >= 5 and e["n_neg"] >= 5:
+            e["auc"] = r4(roc_auc_score(ys, ps))
+            e["auc_ci"] = boot_auc(ys, ps, n=500)
+            e["test_calibration"] = calibration_stats(ps, ys)
+        m["per_source"][SOURCE_NAMES.get(s, s)] = e
+    rec["metrics"] = m
+    return rec
+
+
+def evaluate_grade(gl, g, src):
+    gm = g >= 0
+    res = {"qwk": r4(cohen_kappa_score(g[gm], gl[gm].argmax(1), weights="quadratic")),
+           "n": int(gm.sum()), "test_sets": [], "per_source": {}}
+    for s in sorted(set(src[gm])):
+        sm = gm & (src == s)
+        name = SOURCE_NAMES.get(s, s)
+        res["test_sets"].append(name)
+        e = {"qwk": r4(cohen_kappa_score(g[sm], gl[sm].argmax(1), weights="quadratic")), "n": int(sm.sum())}
+        # referable DR (grade >= 2) AUC from the grade distribution
+        pr = np.exp(gl[sm] - gl[sm].max(1, keepdims=True))
+        pr = pr / pr.sum(1, keepdims=True)
+        yr = (g[sm] >= 2).astype(int)
+        if 5 <= yr.sum() <= len(yr) - 5:
+            e["referable_auc"] = r4(roc_auc_score(yr, pr[:, 2:].sum(1)))
+            e["referable_auc_ci"] = boot_auc(yr, pr[:, 2:].sum(1), n=500)
+        res["per_source"][name] = e
+    return res
 
 
 def main():
     modality, ckpt = sys.argv[1], sys.argv[2]
     tasks = FUNDUS_TASKS if modality == "fundus" else OCT_TASKS
     d = np.load(os.path.join(ckpt, f"{modality}_preds.npz"), allow_pickle=True)
-    vz, vy, vs = d["val_logits"], d["val_labels"], d["val_source"]
-    tz, ty, ts = d["test_logits"], d["test_labels"], d["test_source"]
+    vz, vy, vs = d["val_logits"], d["val_labels"], d["val_source"].astype(str)
+    tz, ty, ts = d["test_logits"], d["test_labels"], d["test_source"].astype(str)
     out = {"tasks": {}}
     for j, t in enumerate(tasks):
-        vm, tm = vy[:, j] >= 0, ty[:, j] >= 0
-        a, b = platt(vz[vm, j], vy[vm, j])
-        vp = sigmoid(a * vz[vm, j] + b)
-        screen, high, raw = thresholds(vp, vy[vm, j])
-        tp = sigmoid(a * tz[tm, j] + b)
-        yt = ty[tm, j]
-        n_pos, n_neg = int((yt == 1).sum()), int((yt == 0).sum())
-        rec = {"calibration": {"a": round(a, 5), "b": round(b, 5)},
-               "thresholds": {"screen": screen, "high": high},
-               "val": {"n_pos": int((vy[vm, j] == 1).sum()), "n_neg": int((vy[vm, j] == 0).sum()),
-                       "operating_points": raw},
-               "metrics": {"auc": None, "auc_ci": None, "sensitivity": None, "specificity": None,
-                           "sensitivity_high": None, "specificity_high": None,
-                           "n_pos": n_pos, "n_neg": n_neg, "test_sets": [], "per_source": {}}}
-        if n_pos >= 5 and n_neg >= 5:
-            m = rec["metrics"]
-            m["auc"] = round(float(roc_auc_score(yt, tp)), 4)
-            m["auc_ci"] = boot_auc(yt, tp)
-            m["sensitivity"] = round(float((tp[yt == 1] >= screen).mean()), 4)
-            m["specificity"] = round(float((tp[yt == 0] < screen).mean()), 4)
-            m["sensitivity_high"] = round(float((tp[yt == 1] >= high).mean()), 4)
-            m["specificity_high"] = round(float((tp[yt == 0] < high).mean()), 4)
-            srcs = sorted(set(ts[tm]))
-            for s in srcs:
-                sm = ts[tm] == s
-                ps, ns = int((yt[sm] == 1).sum()), int((yt[sm] == 0).sum())
-                if ps >= 1 and ns >= 1:
-                    m["test_sets"].append(SOURCE_NAMES.get(s, s))
-                if ps >= 5 and ns >= 5:
-                    m["per_source"][SOURCE_NAMES.get(s, s)] = {
-                        "auc": round(float(roc_auc_score(yt[sm], tp[sm])), 4), "n_pos": ps, "n_neg": ns}
+        rec = evaluate_task(vz[:, j], vy[:, j], vs, tz[:, j], ty[:, j], ts)
         out["tasks"][t] = rec
-        mm = rec["metrics"]
-        print(f"{t:22s} AUC {mm['auc']} CI {mm['auc_ci']} sens {mm['sensitivity']} spec {mm['specificity']} "
-              f"pos/neg {n_pos}/{n_neg} thr {screen}/{high} raw {raw} cal {a:.2f},{b:.2f} {mm['per_source']}")
+        mm, th = rec["metrics"], rec["thresholds"]
+        ps = {k: (v.get("auc"), v.get("sensitivity"), v.get("specificity")) for k, v in mm["per_source"].items()}
+        print(f"{t:21s} AUC {mm['auc']} CI {mm['auc_ci']} sens {mm['sensitivity']} spec {mm['specificity']} "
+              f"pos/neg {mm['n_pos']}/{mm['n_neg']} thr {th['screen']}/{th['high']} "
+              f"cal {rec['calibration']} testcal {mm.get('test_calibration')} val {rec['val']['operating_points']} "
+              f"per-source(auc,sens,spec) {ps}", flush=True)
     if "test_grade_logits" in d.files:
-        gl, g, src = d["test_grade_logits"], d["test_grade"], d["test_source"]
-        gm = g >= 0
-        res = {"qwk": round(float(cohen_kappa_score(g[gm], gl[gm].argmax(1), weights="quadratic")), 4),
-               "n": int(gm.sum()), "test_sets": [], "per_source": {}}
-        for s in sorted(set(src[gm])):
-            sm = gm & (src == s)
-            res["test_sets"].append(SOURCE_NAMES.get(s, s))
-            res["per_source"][SOURCE_NAMES.get(s, s)] = {
-                "qwk": round(float(cohen_kappa_score(g[sm], gl[sm].argmax(1), weights="quadratic")), 4),
-                "n": int(sm.sum())}
-            # referable DR (grade >= 2) AUC from the grade distribution
-            pr = np.exp(gl[sm] - gl[sm].max(1, keepdims=True))
-            pr = pr / pr.sum(1, keepdims=True)
-            yr = (g[sm] >= 2).astype(int)
-            if 0 < yr.sum() < len(yr):
-                res["per_source"][SOURCE_NAMES.get(s, s)]["referable_auc"] = round(
-                    float(roc_auc_score(yr, pr[:, 2:].sum(1))), 4)
-        out["grade"] = res
-        print("grade", json.dumps(res))
+        out["grade"] = evaluate_grade(d["test_grade_logits"], d["test_grade"], ts)
+        print("grade", json.dumps(out["grade"]))
     with open(os.path.join(ckpt, f"{modality}_metrics.json"), "w") as f:
         json.dump(out, f, indent=1)
 

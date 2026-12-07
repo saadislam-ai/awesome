@@ -46,17 +46,34 @@ distribution plus the most likely grade, and only as supporting detail of the
 * `thresholds.screen <= p < thresholds.high` : **Possible** (consider an eye exam)
 * `p >= thresholds.high` : **Likely** (see an eye care professional)
 
-`screen` was chosen for at least about 90 percent sensitivity on validation
-data, `high` for about 95 percent specificity (`training/evaluate.py`,
+`screen` keeps at least about 90 percent sensitivity on validation data and
+`high` targets about 95 percent specificity (`training/evaluate.py`,
 `thresholds()`). When the validation classes barely overlap, the 95 percent
 specificity point lies below the 90 percent sensitivity point; then the lower
-of the two is `screen` and the higher is `high`. Both are clamped so the band
-never contradicts the percentage shown: `screen` lies between 0.05 and 0.5 and
-`high` between 0.5 and 0.9 (so 50 percent or more is never Low, 90 percent or
-more is always Likely, and Likely always means at least 50 percent). Tasks
-with too few validation images keep the defaults 0.3 and 0.7. The
-sensitivity and specificity in `metrics` are measured on the test images at
-these final thresholds.
+of the two is `screen` and the higher is `high`. `screen` is capped at 0.5
+and raised to 0.05 only when validation sensitivity stays at or above 90
+percent there; `high` is clamped to [0.5, 0.9]. So a band never contradicts
+the percentage shown: 50 percent or more is never Low, 90 percent or more is
+always Likely, and Likely always means at least 50 percent. Tasks with too
+few validation images keep the defaults 0.3 and 0.7. The validation
+sensitivity and specificity at the final thresholds are in
+`tasks[].validation.operating_points`.
+
+Percentages are calibrated on the validation images, whose mix of healthy
+and diseased eyes (`tasks[].validation.prevalence`) is not that of any real
+population. They are model estimates, not the chance that a person has the
+disease; the website must say so.
+
+Test metrics (`tasks[].metrics`) use only datasets that have both images
+with and without the condition (`test_sets`); one-class datasets are listed
+in `other_test_sets` and reported in `per_source` only. Each `per_source`
+entry has `n_pos`, `n_neg`, `informative`, `sensitivity` (+ `_ci`, `_high`),
+`specificity` (+ `_ci`, `_high`) and, with at least 5 of each class, `auc`,
+`auc_ci` and `test_calibration` (`brier`, `intercept`, `slope`; intercept 0
+and slope 1 is perfect, a negative intercept means percentages that are too
+high). The pooled metrics also have `test_calibration` and `bands`
+(`low` / `possible` / `likely`: number of test images and how many had the
+condition).
 
 Tasks with `experimental: true` have limited or less reliable validation
 data (`experimental_reason` says why): label them "experimental" and never

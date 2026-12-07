@@ -71,9 +71,11 @@ DATASETS = {
     ],
     "oct": [
         dict(key="kermany", name="Kermany et al. 2018, labeled OCT images (v3)", license="CC BY 4.0",
-             url="https://data.mendeley.com/datasets/rscbjbr9sj/3"),
+             url="https://data.mendeley.com/datasets/rscbjbr9sj/3",
+             note="Training and validation split by patient; the official test set's patients do not occur in training."),
         dict(key="octdl", name="OCTDL: Optical Coherence Tomography Dataset for Deep Learning", license="CC BY 4.0",
-             url="https://doi.org/10.1038/s41597-024-03182-7"),
+             url="https://doi.org/10.1038/s41597-024-03182-7",
+             note="Split per image because the public copy has no patient IDs: scans of one patient can appear in both training and test, so OCTDL results may be somewhat optimistic."),
     ],
 }
 
@@ -83,6 +85,11 @@ PRETRAINED = [
     dict(name="timm EfficientNet-B0 and MobileNetV3-Small ImageNet weights", license="Apache 2.0",
          url="https://huggingface.co/timm"),
 ]
+
+
+MIN_SOURCE_POS = 20        # per-source checks need at least this many positive test images
+MIN_SOURCE_SENS = 0.80     # sensitivity at the Possible cut-off on any such source
+MIN_SOURCE_AUC_LB = 0.75   # lower bound of the AUC 95 percent CI on any such source
 
 
 def experimental_flag(key: str, m: dict, n_train_pos: int, n_sources: int) -> tuple[bool, str]:
@@ -98,27 +105,42 @@ def experimental_flag(key: str, m: dict, n_train_pos: int, n_sources: int) -> tu
         reasons.append(f"only {met['n_pos']} positive test images")
     elif met["auc_ci"] and met["auc_ci"][0] < 0.8:
         reasons.append("lower validated accuracy")
+    for src, e in met.get("per_source", {}).items():
+        if not e.get("informative") or e.get("n_pos", 0) < MIN_SOURCE_POS:
+            continue
+        if e.get("sensitivity") is not None and e["sensitivity"] < MIN_SOURCE_SENS:
+            reasons.append(f"misses more cases on {src} images (sensitivity {round(100 * e['sensitivity'])} percent)")
+        if e.get("auc_ci") and e["auc_ci"][0] < MIN_SOURCE_AUC_LB:
+            reasons.append(f"lower accuracy on {src} images")
     return (len(reasons) > 0, "; ".join(reasons))
 
 
-def publish(onnx_dir: str, web_dir: str, kind: str) -> tuple[str, int]:
-    """Copy ONNX_DIR/<kind>.onnx to WEB_DIR/<kind>-<sha256[:8]>.onnx."""
-    src = os.path.join(onnx_dir, f"{kind}.onnx")
-    with open(src, "rb") as f:
-        digest = hashlib.sha256(f.read()).hexdigest()[:8]
-    name = f"{kind}-{digest}.onnx"
-    shutil.copyfile(src, os.path.join(web_dir, name))
-    return name, os.path.getsize(src)
+def sha8(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:8]
 
 
 def main():
+    if len(sys.argv) != 6:
+        sys.exit(__doc__)
     ckpt, onnx_dir, models_dir, canon, version = sys.argv[1:6]
+    if os.path.realpath(onnx_dir) == os.path.realpath(models_dir):
+        sys.exit("ONNX_DIR and WEB_MODELS_DIR must be different folders (old model files are removed from the latter)")
+    # 1. Load and check every input before touching the web folder.
+    src = {k: os.path.join(onnx_dir, f"{k}.onnx") for k in ("gate", "fundus", "oct")}
+    for k, pth in src.items():
+        if not os.path.isfile(pth):
+            sys.exit(f"missing {pth}")
+    gm = json.load(open(os.path.join(ckpt, "gate_metrics.json")))
+    mets = {m: json.load(open(os.path.join(ckpt, f"{m}_metrics.json"))) for m in ("fundus", "oct")}
+    idxs = {m: pd.read_csv(os.path.join(canon, f"index_{m}.csv"), dtype={"id": str}, low_memory=False)
+            for m in ("fundus", "oct")}
     old_path = os.path.join(models_dir, "manifest.json")
     old = json.load(open(old_path)) if os.path.exists(old_path) else {}
-    files = {k: publish(onnx_dir, models_dir, k) for k in ("gate", "fundus", "oct")}
+    files = {k: (f"{k}-{sha8(p)}.onnx", os.path.getsize(p)) for k, p in src.items()}
+
     man = {"schema": 1, "version": version, "stub": False, "author": "By Dr. Saad Islam",
            "normalization": {"mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]}}
-    gm = json.load(open(os.path.join(ckpt, "gate_metrics.json")))
     man["gate"] = {"file": files["gate"][0], "bytes": files["gate"][1],
                    "size": 224, "pipeline": "gate", "input": "input", "output": "logits",
                    "labels": GATE_LABELS, "min_confidence": 0.6,
@@ -127,8 +149,7 @@ def main():
     man["models"] = {}
     for mod, tasks, info, size, cam in (("fundus", FUNDUS_TASKS, FUNDUS_INFO, 384, 12),
                                          ("oct", OCT_TASKS, OCT_INFO, 256, 8)):
-        met = json.load(open(os.path.join(ckpt, f"{mod}_metrics.json")))
-        idx = pd.read_csv(os.path.join(canon, f"index_{mod}.csv"), dtype={"id": str})
+        met, idx = mets[mod], idxs[mod]
         pre = "f_" if mod == "fundus" else "o_"
         tr = idx[idx.split == "train"]
         out_tasks = []
@@ -142,6 +163,7 @@ def main():
                 "key": t, "name": info[t][0], "description": info[t][1],
                 "experimental": exp, "experimental_reason": why,
                 "calibration": m["calibration"], "thresholds": m["thresholds"],
+                "validation": m.get("val"),
                 "metrics": {**m["metrics"], "n_train_pos": n_pos},
             })
         entry = {"file": files[mod][0], "bytes": files[mod][1],
@@ -159,13 +181,20 @@ def main():
         man["models"][mod] = entry
     man["pretrained"] = PRETRAINED
     man["samples"] = old.get("samples", [])
-    with open(old_path, "w") as f:
+
+    # 2. Publish: copy hashed model files, write the manifest atomically, then
+    #    remove model files the new manifest no longer references.
+    for k, (name, _) in files.items():
+        shutil.copyfile(src[k], os.path.join(models_dir, name))
+    tmp = old_path + ".tmp"
+    with open(tmp, "w") as f:
         json.dump(man, f, indent=1)
+    os.replace(tmp, old_path)
     keep = {v[0] for v in files.values()}
-    for p in glob.glob(os.path.join(models_dir, "*.onnx")):
-        if os.path.basename(p) not in keep:
-            os.remove(p)
-            print("removed", os.path.basename(p))
+    for pth in glob.glob(os.path.join(models_dir, "*.onnx")):
+        if os.path.basename(pth) not in keep:
+            os.remove(pth)
+            print("removed", os.path.basename(pth))
     print("wrote manifest", version, sorted(keep))
 
 

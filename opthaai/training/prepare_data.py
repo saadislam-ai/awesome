@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import zipfile
 from itertools import islice
@@ -84,7 +85,11 @@ def odir_labels(label: str) -> dict:
 
 
 def grade_labels(g: int) -> dict:
-    return flab(dr=int(g >= 1), abnormal=1 if g >= 1 else -1)
+    # DR grading sets come from screening programmes. A grade 0 image is
+    # counted as "no abnormality": a few may show another, ungraded disease,
+    # but leaving them unknown would let the "abnormal" head learn that these
+    # cameras mean disease (their only known abnormal labels would be positive).
+    return flab(dr=int(g >= 1), abnormal=int(g >= 1))
 
 
 def peacein_labels(cls: str) -> dict:
@@ -301,8 +306,12 @@ def src_kermany(raw):
         c = KERMANY[r["label"]]
         if h01(f"kermany-keep{i}") > quota[c] / totals[c]:
             continue
+        # File names are CLASS-PATIENT-N.jpeg: split by patient so that no
+        # patient has scans in both training and validation (the official
+        # test set's 635 patients do not occur in the training pool at all).
+        pid = re.match(r"^[A-Z]+-(\d+)-\d+\.jpe?g$", os.path.basename(r["image"]["path"])).group(1)
         yield dict(modality="oct", source="kermany", id=f"train{i:06d}", data=r["image"]["bytes"],
-                   split="val" if h01(f"kermany{i}") < 0.05 else "train", patient=f"k{i}",
+                   split="val" if h01(f"kermany-patient{pid}") < 0.05 else "train", patient=f"kp{pid}",
                    labels=kermany_labels(c), grade=-1, gate=gate_pick("kermany", i, 0.1))
 
 
@@ -315,6 +324,9 @@ def src_octdl(raw):
         if fn not in names:
             continue
         n = os.path.splitext(fn)[0]
+        # The public mirror has no patient IDs, so this split is per image:
+        # scans of one patient can be in both training and test, which can
+        # make OCTDL test results somewhat optimistic (stated on the website).
         yield dict(modality="oct", source="octdl", id=n, data=z.read(names[fn]),
                    split=split3(f"octdl{n}"), patient=n,
                    labels=octdl_labels(r["disease"], r["subcategory"], r["condition"]), grade=-1,

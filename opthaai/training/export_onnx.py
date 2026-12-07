@@ -1,8 +1,10 @@
 """Export trained (or stub) OpthaAI models to ONNX for in-browser inference.
 
 Usage:
-    python export_onnx.py --out ../web/public/models            # trained checkpoints
-    python export_onnx.py --out ../web/public/models --stub     # random weights, same I/O
+    python export_onnx.py --out onnx --ckpt checkpoints         # trained checkpoints
+    python export_onnx.py --out onnx --stub                     # random weights, same I/O
+
+Then publish to the website with make_manifest.py (content-hashed copies).
 
 By Dr. Saad Islam
 """

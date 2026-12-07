@@ -2,8 +2,11 @@
 
 Raw image -> canonical float preprocessing (no JPEG round trip) -> ONNX
 Runtime -> calibrated probabilities (calibration from CKPT_DIR/<model>_metrics.json,
-written by evaluate.py). Reports AUCs that should match evaluate.py (computed
-from cached features) within noise. Writes training/verify_report.json.
+written by evaluate.py). For every test image it also compares the ONNX
+logits with the logits evaluate.py used (CKPT_DIR/<model>_preds.npz, computed
+from cached features of the stored canonical JPEGs), because AUC alone would
+not notice an offset that shifts every percentage. Writes
+training/verify_report.json and exits with an error if a check fails.
 
 Usage: python verify_onnx.py RAW_DIR ONNX_DIR CKPT_DIR [oct] [fundus]
        (no section names: run every section)
@@ -22,10 +25,18 @@ import numpy as np
 import onnxruntime as ort
 import pyarrow.parquet as pq
 from PIL import Image
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import cohen_kappa_score, roc_auc_score
 
 import preprocess as P
 from models import FUNDUS_TASKS, OCT_TASKS
+
+SECTIONS = {"oct", "fundus"}
+# Mean absolute logit difference allowed between the ONNX path on raw images
+# and the cached-feature path on canonical JPEGs (JPEG quality 95 round trip).
+MAX_MEAN_LOGIT_DIFF = 0.25
+# Sensitivity or specificity at the published thresholds may differ by this much.
+MAX_RATE_DIFF = 0.03
+TASKS = {"fundus": FUNDUS_TASKS, "oct": OCT_TASKS}
 
 
 def run(sess, kind, img):
@@ -33,99 +44,175 @@ def run(sess, kind, img):
     return sess.run(None, {"input": x})
 
 
-def main():
-    raw, models, ckpt = sys.argv[1:4]
-    sections = set(sys.argv[4:]) or {"oct", "fundus"}
-    so = ort.SessionOptions()
-    so.intra_op_num_threads = int(os.environ.get("THREADS", "4"))
-    kinds = ["gate"] + [k for k in ("fundus", "oct") if k in sections]
-    S = {k: ort.InferenceSession(os.path.join(models, f"{k}.onnx"), so, providers=["CPUExecutionProvider"])
-         for k in kinds}
-    tasks = {"fundus": FUNDUS_TASKS, "oct": OCT_TASKS}
-    cal = {k: json.load(open(os.path.join(ckpt, f"{k}_metrics.json")))["tasks"] for k in kinds if k != "gate"}
-    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_report.json")
-    report = json.load(open(out_path)) if os.path.exists(out_path) else {}
+def auc(y, s):
+    y = np.asarray(y).astype(int)
+    if y.min() == y.max():
+        raise SystemExit(f"verify_onnx: only one class present ({len(y)} images), cannot compute an AUC")
+    return float(roc_auc_score(y, s))
 
-    def calib(kind, logits):
+
+class Checker:
+    def __init__(self, ckpt: str, kinds: list[str]):
+        self.met = {k: json.load(open(os.path.join(ckpt, f"{k}_metrics.json")))["tasks"] for k in kinds}
+        self.preds = {}
+        for k in kinds:
+            d = np.load(os.path.join(ckpt, f"{k}_preds.npz"), allow_pickle=True)
+            self.preds[k] = {(s, i): z for s, i, z in zip(d["test_source"].astype(str), d["test_id"].astype(str),
+                                                          d["test_logits"])}
+        self.failures: list[str] = []
+
+    def prob(self, kind: str, logits: np.ndarray) -> dict:
         res = {}
-        for i, t in enumerate(tasks[kind]):
-            c = cal[kind][t]["calibration"]
-            res[t] = 1 / (1 + np.exp(-(c["a"] * logits[i] + c["b"])))
+        for i, t in enumerate(TASKS[kind]):
+            c = self.met[kind][t]["calibration"]
+            res[t] = float(1 / (1 + np.exp(-(c["a"] * logits[i] + c["b"]))))
         return res
 
+    def compare_logits(self, kind: str, source: str, ids: list[str], logits: list[np.ndarray]) -> dict:
+        """Mean and max absolute logit difference to the evaluate.py logits (known labels only)."""
+        diffs = []
+        for i, z in zip(ids, logits):
+            ref = self.preds[kind].get((source, i))
+            if ref is not None:
+                diffs.append(np.abs(np.asarray(z) - ref))
+        if not diffs:
+            self.failures.append(f"{kind}/{source}: no matching test ids in the predictions file")
+            return {}
+        dd = np.stack(diffs)
+        r = {"n_matched": len(diffs), "mean_abs_logit_diff": round(float(dd.mean()), 4),
+             "max_abs_logit_diff": round(float(dd.max()), 4)}
+        if r["mean_abs_logit_diff"] > MAX_MEAN_LOGIT_DIFF:
+            self.failures.append(f"{kind}/{source}: mean |logit diff| {r['mean_abs_logit_diff']} > {MAX_MEAN_LOGIT_DIFF}")
+        return r
+
+    def compare_rates(self, kind: str, task: str, source_name: str, y, p) -> dict:
+        """Sensitivity and specificity at the published thresholds versus evaluate.py's per-source values."""
+        th = self.met[kind][task]["thresholds"]
+        y, p = np.asarray(y), np.asarray(p)
+        got = {"sensitivity": float((p[y == 1] >= th["screen"]).mean()) if (y == 1).any() else None,
+               "specificity": float((p[y == 0] < th["screen"]).mean()) if (y == 0).any() else None}
+        ref = self.met[kind][task]["metrics"]["per_source"].get(source_name, {})
+        out = {}
+        for k, v in got.items():
+            if v is None:
+                continue
+            out[k] = round(v, 4)
+            if ref.get(k) is not None:
+                out[k + "_evaluate"] = ref[k]
+                if abs(v - ref[k]) > MAX_RATE_DIFF:
+                    self.failures.append(f"{kind}/{task}/{source_name}: {k} {v:.3f} vs evaluate.py {ref[k]:.3f}")
+        return out
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    raw, models, ckpt = sys.argv[1:4]
+    sections = set(sys.argv[4:]) or set(SECTIONS)
+    if not sections <= SECTIONS:
+        sys.exit(f"unknown section(s) {sorted(sections - SECTIONS)}; use oct and/or fundus\n{__doc__}")
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = int(os.environ.get("THREADS", "4"))
+    kinds = [k for k in ("fundus", "oct") if k in sections]
+    S = {k: ort.InferenceSession(os.path.join(models, f"{k}.onnx"), so, providers=["CPUExecutionProvider"])
+         for k in ["gate"] + kinds}
+    chk = Checker(ckpt, kinds)
+    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_report.json")
+    report = json.load(open(out_path)) if os.path.exists(out_path) else {}
     if "oct" in sections:
-        verify_oct(raw, S, calib, report)
+        verify_oct(raw, S, chk, report)
     if "fundus" in sections:
-        verify_fundus(raw, S, calib, report)
+        verify_fundus(raw, S, chk, report)
+    report["failures"] = chk.failures
     with open(out_path, "w") as f:
-        json.dump(report, f, indent=1)
+        json.dump(report, f, indent=1, allow_nan=False)
     print("wrote", out_path)
+    if chk.failures:
+        sys.exit("verify_onnx FAILED:\n  " + "\n  ".join(chk.failures))
+    print("all checks passed")
 
 
-def verify_oct(raw, S, calib, report):
-
-    # OCT: Kermany official test set (1000 images, 250 per class)
-    t = pq.read_table(glob.glob(f"{raw}/kermany/data/test-*.parquet")[0])
-    labs, imgs = t.column("label").to_pylist(), t.column("image").to_pylist()
-    probs, gate_ok = [], 0
-    for im, l in zip(imgs, labs):
-        img = Image.open(io.BytesIO(im["bytes"]))
-        g = run(S["gate"], "gate", img)[0][0]
-        gate_ok += int(np.argmax(g) == 1)
-        probs.append(calib("oct", run(S["oct"], "oct", img)[0][0]))
+def verify_oct(raw, S, chk: Checker, report):
+    # Kermany official test set (1000 images, 250 per class, patients not in training)
+    labs, probs, logits, ids, gate_ok = [], [], [], [], 0
+    i = 0
+    for f in sorted(glob.glob(f"{raw}/kermany/data/test-*.parquet")):
+        t = pq.read_table(f, columns=["label", "image"])
+        for im, l in zip(t.column("image").to_pylist(), t.column("label").to_pylist()):
+            img = Image.open(io.BytesIO(im["bytes"]))
+            gate_ok += int(np.argmax(run(S["gate"], "gate", img)[0][0]) == 1)
+            z = run(S["oct"], "oct", img)[0][0]
+            logits.append(z)
+            probs.append(chk.prob("oct", z))
+            ids.append(f"test{i:04d}")
+            labs.append(int(l))
+            i += 1
     labs = np.array(labs)
-    names = ["CNV", "DME", "DRUSEN", "NORMAL"]
-    r = {"n": len(labs), "gate_oct_rate": gate_ok / len(labs)}
+    r = {"n": int(len(labs)), "gate_oct_rate": gate_ok / len(labs)}
     # Same label convention as prepare_data.py: Kermany CNV eyes are "unknown"
     # for drusen (they often have drusen too), so they are left out of the
     # drusen negatives, exactly as in evaluate.py.
+    name = "Kermany 2018 OCT"
     for key, cls in (("cnv", 0), ("dme", 1), ("drusen", 2)):
         keep = labs != 0 if key == "drusen" else np.ones(len(labs), bool)
-        r[f"auc_{key}"] = float(roc_auc_score(labs[keep] == cls, [p[key] for p, k in zip(probs, keep) if k]))
-    r["auc_abnormal"] = float(roc_auc_score(labs != 3, [p["abnormal"] for p in probs]))
-    pred4 = [int(np.argmax([p["cnv"], p["dme"], p["drusen"], 1 - p["abnormal"]])) for p in probs]
-    r["acc_4class"] = float(np.mean(np.array(pred4) == labs))
+        y = (labs[keep] == cls).astype(int)
+        p = [pr[key] for pr, k in zip(probs, keep) if k]
+        r[f"auc_{key}"] = round(auc(y, p), 4)
+        r[f"rates_{key}"] = chk.compare_rates("oct", key, name, y, p)
+    y = (labs != 3).astype(int)
+    p = [pr["abnormal"] for pr in probs]
+    r["auc_abnormal"] = round(auc(y, p), 4)
+    r["rates_abnormal"] = chk.compare_rates("oct", "abnormal", name, y, p)
+    r["logits"] = chk.compare_logits("oct", "kermany", ids, logits)
+    if r["gate_oct_rate"] < 0.98:
+        chk.failures.append(f"oct: gate recognised only {r['gate_oct_rate']:.3f} of Kermany test scans as OCT")
     report["kermany_test"] = r
     print("kermany", json.dumps(r), flush=True)
 
 
-def verify_fundus(raw, S, calib, report):
-
-    # Fundus: Messidor-2 (external, never trained on), DR any / referable
-    n_max = int(os.environ.get("MESSIDOR_N", "600"))
-    ys, pd_, pg, gate_ok = [], [], [], 0
+def verify_fundus(raw, S, chk: Checker, report):
+    # Messidor-2 (external, never trained on): every image, DR any / referable
+    ys, pdr, pg, logits, ids, gate_ok = [], [], [], [], [], 0
+    i = 0
     for f in sorted(glob.glob(f"{raw}/messidor2/data/*.parquet")):
         pf = pq.ParquetFile(f)
-        for b in pf.iter_batches(batch_size=16, columns=["image", "label"]):
+        for b in pf.iter_batches(batch_size=16, columns=["label", "image"]):
             for im, l in zip(b.column("image").to_pylist(), b.column("label").to_pylist()):
-                if len(ys) >= n_max:
-                    break
                 img = Image.open(io.BytesIO(im["bytes"]))
-                g = run(S["gate"], "gate", img)[0][0]
-                gate_ok += int(np.argmax(g) == 0)
-                lo, cam, gl = run(S["fundus"], "fundus", img)
-                pd_.append(calib("fundus", lo[0])["dr"])
+                gate_ok += int(np.argmax(run(S["gate"], "gate", img)[0][0]) == 0)
+                lo, _cam, gl = run(S["fundus"], "fundus", img)
+                logits.append(lo[0])
+                ids.append(f"{i:05d}")
+                pdr.append(chk.prob("fundus", lo[0])["dr"])
                 e = np.exp(gl[0] - gl[0].max())
                 pg.append(e / e.sum())
                 ys.append(int(l))
-    ys = np.array(ys)
-    pg = np.array(pg)
-    from sklearn.metrics import cohen_kappa_score
-    r = {"n": int(len(ys)), "gate_fundus_rate": gate_ok / len(ys),
-         "auc_any_dr": float(roc_auc_score(ys >= 1, pd_)),
-         "auc_referable_dr": float(roc_auc_score(ys >= 2, pg[:, 2:].sum(1))),
-         "qwk": float(cohen_kappa_score(ys, pg.argmax(1), weights="quadratic"))}
+                i += 1
+    ys, pg = np.array(ys), np.array(pg)
+    r = {"n": int(len(ys)), "grade_counts": np.bincount(ys, minlength=5).tolist(),
+         "gate_fundus_rate": gate_ok / len(ys),
+         "auc_any_dr": round(auc(ys >= 1, pdr), 4),
+         "auc_referable_dr": round(auc(ys >= 2, pg[:, 2:].sum(1)), 4),
+         "qwk": round(float(cohen_kappa_score(ys, pg.argmax(1), weights="quadratic")), 4),
+         "rates_dr": chk.compare_rates("fundus", "dr", "Messidor-2", (ys >= 1).astype(int), pdr),
+         "logits": chk.compare_logits("fundus", "messidor2", ids, logits)}
+    if r["gate_fundus_rate"] < 0.98:
+        chk.failures.append(f"fundus: gate recognised only {r['gate_fundus_rate']:.3f} of Messidor-2 photos as fundus")
     report["messidor2"] = r
     print("messidor2", json.dumps(r), flush=True)
 
-    # Glaucoma: AIROGS-light official test set
-    ys, pgl = [], []
+    # Glaucoma: EyePACS-AIROGS-light official test set (all images)
+    ys, pgl, logits, ids = [], [], [], []
     for cls in ("rg", "nrg"):
-        for p in sorted(glob.glob(f"{raw}/airogs/test set/{cls}/*.png"))[: int(os.environ.get("AIROGS_N", "385"))]:
-            lo = run(S["fundus"], "fundus", Image.open(p))[0][0]
-            pgl.append(calib("fundus", lo)["glaucoma"])
+        for pth in sorted(glob.glob(f"{raw}/airogs/test set/{cls}/*.png")):
+            lo = run(S["fundus"], "fundus", Image.open(pth))[0][0]
+            logits.append(lo)
+            ids.append(os.path.splitext(os.path.basename(pth))[0])
+            pgl.append(chk.prob("fundus", lo)["glaucoma"])
             ys.append(int(cls == "rg"))
-    r = {"n": len(ys), "auc_glaucoma": float(roc_auc_score(ys, pgl))}
+    r = {"n": len(ys), "auc_glaucoma": round(auc(ys, pgl), 4),
+         "rates_glaucoma": chk.compare_rates("fundus", "glaucoma", "EyePACS-AIROGS-light", ys, pgl),
+         "logits": chk.compare_logits("fundus", "airogs", ids, logits)}
     report["airogs_test"] = r
     print("airogs", json.dumps(r), flush=True)
 

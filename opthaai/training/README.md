@@ -32,7 +32,7 @@ python train_tail.py oct feats_oct checkpoints 8
 python train_gate.py $CANON checkpoints 4
 python evaluate.py fundus checkpoints && python evaluate.py oct checkpoints
 python export_onnx.py --out onnx --ckpt checkpoints
-python verify_onnx.py $RAW onnx                 # end-to-end check on raw test images
+python verify_onnx.py $RAW onnx checkpoints     # end-to-end check on raw test images
 python make_manifest.py checkpoints onnx ../web/public/models $CANON 2026.12.0   # hashed copies + manifest
 python make_parity_fixtures.py --models onnx ../web/tests/fixtures <real images> # JS parity fixtures
 ```
@@ -48,11 +48,26 @@ python make_parity_fixtures.py --models onnx ../web/tests/fixtures <real images>
   compared across all datasets; training images that nearly duplicate any
   validation or test image are removed (public fundus collections often
   re-share the same pictures).
-* **Calibration and thresholds**: Platt scaling per condition on validation
-  data; the "screen" threshold targets 90 percent sensitivity and the "high"
-  threshold 95 percent specificity on validation data.
+* **Calibration and thresholds** (`evaluate.py`): Platt scaling per condition
+  on validation data. The Possible cut-off ("screen") keeps at least about 90
+  percent validation sensitivity, the Likely cut-off ("high") about 95 percent
+  specificity; both are clamped so a band never contradicts the percentage
+  shown (50 percent or more is never Low, 90 percent or more is always
+  Likely, Likely always means at least 50 percent).
+* **Fair metrics**: calibration, thresholds and headline test metrics use only
+  datasets that contain both images with and without the condition, so a
+  model cannot score well by recognising which dataset (camera) an image came
+  from. Every dataset is also reported on its own, with sensitivity and
+  specificity at the published cut-offs, test-set calibration and the share
+  of images with the condition in each band. A condition is marked
+  experimental when data are thin or it does clearly worse on any dataset.
 * **Evaluation**: held-out official test splits where they exist, patient
-  level splits for ODIR, and Messidor-2 as a fully external DR test set.
+  level splits for ODIR and Kermany, and Messidor-2 as a fully external DR
+  test set. OCTDL has no patient IDs in its public copy, so its split is per
+  image and its results may be somewhat optimistic.
+* **End-to-end check** (`verify_onnx.py`): the exported ONNX models are run on
+  raw test images and compared image by image with the logits used for
+  evaluation, so preprocessing or export drift cannot go unnoticed.
 
 ## Data sources
 
