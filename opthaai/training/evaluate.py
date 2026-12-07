@@ -13,7 +13,10 @@
 * Thresholds on calibrated p, validation data (see thresholds()):
     sens90 = 90 percent sensitivity point, spec95 = 95 percent specificity point
     screen = min(sens90, spec95), at most 0.5; raised to 0.05 only when the
-             validation sensitivity stays at or above 90 percent there
+             validation sensitivity stays at or above 90 percent there; then
+             raised to the 80 percent specificity point if fewer than 80
+             percent of validation images without the condition stay Low
+             (a weak model must not flag most healthy eyes)
     high   = max(sens90, spec95), clamped to [0.5, 0.9], never below screen
   so that a band never contradicts the percentage shown next to it.
 * Test metrics (informative sources): ROC AUC with a stratified bootstrap 95
@@ -48,6 +51,7 @@ SOURCE_NAMES = {
 
 SCREEN_MAX = 0.5        # 50 percent or more is never Low
 SCREEN_FLOOR = 0.05     # preferred lowest Possible cut-off, used only if sensitivity allows
+MIN_SCREEN_SPEC = 0.80  # at least this share of validation negatives must stay Low
 HIGH_RANGE = (0.5, 0.9)  # Likely means at least 50 percent; 90 percent or more is always Likely
 MIN_CAL = 10            # validation positives and negatives needed for Platt scaling
 
@@ -95,17 +99,22 @@ def thresholds(p, y):
     # specificity >= 0.95 <=> at least 95% of negatives below threshold
     k = min(len(neg) - 1, int(np.ceil(0.95 * len(neg))))
     spec95 = float(np.nextafter(neg[k - 1], 1.0)) if k >= 1 else float(neg[0])
+    k80 = min(len(neg) - 1, int(np.ceil(MIN_SCREEN_SPEC * len(neg))))
+    spec80 = float(np.nextafter(neg[k80 - 1], 1.0)) if k80 >= 1 else float(neg[0])
     screen = min(sens90, spec95, SCREEN_MAX)
-    floored = False
+    floored = spec_floor = False
     if screen < SCREEN_FLOOR and float((pos >= SCREEN_FLOOR).mean()) >= 0.90:
         screen, floored = SCREEN_FLOOR, True
+    if float((neg < screen).mean()) < MIN_SCREEN_SPEC:
+        screen, spec_floor = min(spec80, SCREEN_MAX), True
     high = min(max(max(sens90, spec95), HIGH_RANGE[0]), HIGH_RANGE[1])
     # Round in the safe direction: screen down (keeps sensitivity), high up
     # (keeps specificity).
     screen = floor4(screen)
     high = ceil4(max(high, screen))
     info = {
-        "sens90": r4(sens90), "spec95": r4(spec95), "screen_floor_applied": floored,
+        "sens90": r4(sens90), "spec95": r4(spec95), "spec80": r4(spec80),
+        "screen_floor_applied": floored, "specificity_floor_applied": spec_floor,
         "sensitivity": r4((pos >= screen).mean()), "specificity": r4((neg < screen).mean()),
         "sensitivity_high": r4((pos >= high).mean()), "specificity_high": r4((neg < high).mean()),
     }
@@ -183,7 +192,7 @@ def informative(src, y):
     return sorted(s for s in set(src) if (y[src == s] == 1).any() and (y[src == s] == 0).any())
 
 
-def evaluate_task(vz, vy, vs, tz, ty, ts):
+def evaluate_task(vz, vy, vs, tz, ty, ts, grade=None):
     # --- calibration and thresholds on validation data
     known = vy >= 0
     inf_v = informative(vs[known], vy[known])
@@ -224,6 +233,14 @@ def evaluate_task(vz, vy, vs, tz, ty, ts):
         sm = known & (ts == s)
         ys, ps = ty[sm], tp_all[sm]
         e = rates(ps, ys, screen, high)
+        if grade is not None and (grade[sm] >= 0).any():
+            # DR-graded datasets (dr and abnormal tasks): sensitivity by severity, since mild DR (grade 1) rarely
+            # needs referral while moderate or worse (grade >= 2) does.
+            gs = grade[sm]
+            for name, gm in (("sensitivity_mild", gs == 1), ("sensitivity_referable", gs >= 2)):
+                if gm.sum() >= 5:
+                    k = int((ps[gm] >= screen).sum())
+                    e[name], e[name + "_ci"], e["n_" + name[12:]] = r4(k / gm.sum()), wilson(k, int(gm.sum())), int(gm.sum())
         e["informative"] = s in inf_t
         if e["n_pos"] >= 5 and e["n_neg"] >= 5:
             e["auc"] = r4(roc_auc_score(ys, ps))
@@ -262,7 +279,8 @@ def main():
     tz, ty, ts = d["test_logits"], d["test_labels"], d["test_source"].astype(str)
     out = {"tasks": {}}
     for j, t in enumerate(tasks):
-        rec = evaluate_task(vz[:, j], vy[:, j], vs, tz[:, j], ty[:, j], ts)
+        grade = d["test_grade"] if (t in ("dr", "abnormal") and "test_grade" in d.files) else None
+        rec = evaluate_task(vz[:, j], vy[:, j], vs, tz[:, j], ty[:, j], ts, grade)
         out["tasks"][t] = rec
         mm, th = rec["metrics"], rec["thresholds"]
         ps = {k: (v.get("auc"), v.get("sensitivity"), v.get("specificity")) for k, v in mm["per_source"].items()}

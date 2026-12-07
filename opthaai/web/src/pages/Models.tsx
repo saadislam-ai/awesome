@@ -19,6 +19,8 @@ import {
   accuracyStatus,
   bandOutcomeSentence,
   CALIBRATION_LIMIT,
+  CALIBRATION_STRONG_LIMIT,
+  calibratedShare,
   calibrationSentence,
   calibrationWords,
   datasetImages,
@@ -31,9 +33,12 @@ import {
   gateMetrics,
   gradeMetrics,
   hasAnyMetrics,
+  hasDatasetNotes,
   joinList,
   modelsAnchor,
+  modelDatasetNotes,
   modelsHref,
+  notesFor,
   oneClassNote,
   perSourceMetrics,
   pretrainedWeights,
@@ -41,6 +46,8 @@ import {
   taskAccuracy,
   testImagesSentence,
   thresholdPercent,
+  type DatasetNoteRef,
+  type ModelDatasetNotes,
   type Rate,
   type SourceResult,
   type TaskAccuracy,
@@ -168,7 +175,8 @@ function ManifestLoadError({ error, onRetry }: { error: Error; onRetry: () => vo
   )
 }
 
-function ModelCard({ manifest }: { manifest: Manifest }) {
+/** Everything below the page header for a loaded manifest (exported for tests). */
+export function ModelCard({ manifest }: { manifest: Manifest }) {
   const gate = gateMetrics(manifest)
   const pretrained = pretrainedWeights(manifest)
   return (
@@ -222,7 +230,7 @@ function ModelCard({ manifest }: { manifest: Manifest }) {
             </div>
           </div>
 
-          <KeyFacts />
+          <KeyFacts datasetNotes={hasDatasetNotes(manifest)} />
           <ReadingGuide />
         </Container>
       </Section>
@@ -333,7 +341,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 }
 
 /** The four things to know before reading any number on this page, in plain words. */
-function KeyFacts() {
+function KeyFacts({ datasetNotes }: { datasetNotes: boolean }) {
   return (
     <Callout tone="brand" title="Before you read the numbers" role="note">
       <ul className="mt-1 list-disc space-y-1.5 pl-5 leading-7">
@@ -344,6 +352,9 @@ function KeyFacts() {
         <li>
           The <strong>Possible</strong> and <strong>Likely</strong> cut-offs were chosen on those validation images.
           All results below were then measured on separate test images.
+          {datasetNotes
+            ? ' Some datasets have a note, for example on whether they could be split by patient; it is shown with the results that use them.'
+            : null}
         </li>
         <li>
           Headline accuracy uses only test datasets that have both images with and without the condition. Datasets with
@@ -360,6 +371,8 @@ function KeyFacts() {
 
 function ReadingGuide() {
   const lim = CALIBRATION_LIMIT.toFixed(1)
+  const strong = CALIBRATION_STRONG_LIMIT.toFixed(0)
+  const example = (b: number) => `${Math.round(100 * calibratedShare(0.1, b))} percent`
   const terms: [string, ReactNode][] = [
     [
       'What the percentage means',
@@ -367,7 +380,7 @@ function ReadingGuide() {
     ],
     [
       'Validation and test images',
-      'Validation images were used to calibrate the percentages and to choose the cut-offs. Test images were kept apart and used only to measure the results on this page. Neither set was used to train the network.',
+      'Validation images were used to calibrate the percentages and to choose the cut-offs. Test images were set aside and used only to measure the results on this page. Neither set was used to train the network. Where a dataset could only be split by image, not by patient, scans of one patient can be in more than one set, which can make its results look better; a note with that dataset\'s results says so.',
     ],
     [
       'Cut-offs (thresholds)',
@@ -395,7 +408,7 @@ function ReadingGuide() {
     ],
     [
       'Percentages on test images',
-      `Whether the percentages matched how often the condition was really present on the test images, judged by the calibration intercept (0 is perfect). Below -${lim} we say the percentages were somewhat too high, above +${lim} somewhat too low, and in between about right. Like the percentages themselves, this depends on the mix of images in each dataset.`,
+      `Whether the percentages matched how often the condition was really present on the test images, judged by the calibration intercept (0 is perfect). Between -${lim} and +${lim} we say about right. Below -${lim} the percentages were somewhat too high, and at -${strong} or below much too high: there, of images shown as 10 percent, only about ${example(-CALIBRATION_STRONG_LIMIT)} or fewer had the condition. Above +${lim} they were somewhat too low, and at +${strong} or above much too low: of images shown as 10 percent, about ${example(CALIBRATION_STRONG_LIMIT)} or more had the condition. Like the percentages themselves, this depends on the mix of images in each dataset.`,
     ],
     [
       'Experimental',
@@ -508,6 +521,7 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
   const grade = spec.grade ? gradeMetrics(spec) : null
   const gradeSources = spec.grade ? perSourceMetrics(spec.grade.metrics) : []
   const measured = hasAnyMetrics(spec)
+  const notes = modelDatasetNotes(spec)
 
   return (
     <Section aria-labelledby={titleId} id={`${kind}-model`} className="pb-0 sm:pb-0">
@@ -525,7 +539,7 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
           </div>
           {!measured ? (
             <Badge tone="warning" icon={<IconFlask size={12} />}>
-              Validation pending
+              Test results pending
             </Badge>
           ) : null}
         </div>
@@ -575,7 +589,7 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
         <h3 className="mt-10 text-xl font-bold tracking-tight">Results per condition</h3>
         <div className="mt-4 space-y-4">
           {ordered.map((t) => (
-            <TaskAccuracyCard key={t.key} kind={kind} task={t} />
+            <TaskAccuracyCard key={t.key} kind={kind} task={t} notes={notes} />
           ))}
         </div>
 
@@ -630,7 +644,7 @@ function AccuracyStat({ label, value, range, meaning }: { label: string; value: 
  * next to the badge, and the details (each dataset, each band, calibration,
  * cut-offs) in a collapsed section. Target of /models#<kind>-<key>.
  */
-function TaskAccuracyCard({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
+function TaskAccuracyCard({ kind, task, notes }: { kind: ModelKind; task: TaskSpec; notes: ModelDatasetNotes }) {
   const a = taskAccuracy(task)
   const status = accuracyStatus(a)
   const isAbnormal = task.key === ABNORMAL_KEY
@@ -639,6 +653,8 @@ function TaskAccuracyCard({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
   const tested = testImagesSentence(a)
   const cal = calibrationSentence(a.calibration)
   const possible = thresholdPercent(task.thresholds.screen)
+  // Dataset notes (e.g. split per image, not per patient) of the datasets behind the headline numbers, next to them.
+  const headlineNotes = status === 'measured' && tested ? notesFor(a.testSets, notes) : []
   return (
     <article
       id={id}
@@ -662,6 +678,7 @@ function TaskAccuracyCard({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
       {status === 'measured' ? (
         <>
           {tested ? <p className="mt-3 text-[0.95rem] leading-7 text-navy-800">{tested}</p> : null}
+          <DatasetNotes notes={headlineNotes} className="mt-2" />
           <dl className="mt-3 grid gap-3 sm:grid-cols-3">
             <AccuracyStat
               label="AUC"
@@ -710,7 +727,7 @@ function TaskAccuracyCard({ kind, task }: { kind: ModelKind; task: TaskSpec }) {
             </>
           }
         >
-          <TaskDetails task={task} a={a} />
+          <TaskDetails task={task} a={a} notes={notes} shown={headlineNotes} />
         </Disclosure>
       ) : null}
 
@@ -729,7 +746,28 @@ function DetailHeading({ children }: { children: ReactNode }) {
   return <h5 className="text-base font-semibold text-navy-950">{children}</h5>
 }
 
-function TaskDetails({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
+/** Dataset caveats ("Note on OCTDL: split per image ..."), each on its own line. */
+function DatasetNotes({ notes, className }: { notes: DatasetNoteRef[]; className?: string }) {
+  if (notes.length === 0) return null
+  return (
+    <ul className={cn('space-y-1.5', className)} data-testid="task-dataset-notes">
+      {notes.map((n) => (
+        <li key={n.dataset} className="rounded-lg bg-risk-possible-bg/70 px-3 py-2 text-xs leading-5 text-navy-800">
+          <span className="font-semibold">Note on {n.source}:</span> {n.note}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function TaskDetails({ task, a, notes, shown }: { task: TaskSpec; a: TaskAccuracy; notes: ModelDatasetNotes; shown: DatasetNoteRef[] }) {
+  const shownSets = new Set(shown.map((n) => n.dataset))
+  const fresh = (list: DatasetNoteRef[]) => list.filter((n) => !shownSets.has(n.dataset))
+  // Notes of the datasets in the table not already shown with the headline numbers, and notes that match no dataset name.
+  const tableNotes = fresh([...notesFor(a.sources.map((s) => s.name), notes), ...notes.unmatched])
+  tableNotes.forEach((n) => shownSets.add(n.dataset))
+  // Validation datasets whose note is not on the card yet.
+  const validationNotes = fresh(notesFor(a.validation?.sources ?? [], notes))
   const total = (a.nPos ?? 0) + (a.nNeg ?? 0)
   const testShare = a.nPos !== null && total > 0 ? sharePercent(a.nPos, total) : null
   const sourceCal = a.sources.filter((s) => calibrationWords(s.calibration) !== null)
@@ -743,9 +781,14 @@ function TaskDetails({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
             <p className="mt-1 text-sm leading-6 text-navy-700">
               Sensitivity and specificity at the Possible cut-off ({thresholdPercent(task.thresholds.screen)}), with
               their 95% ranges.
-              {a.testSets.length ? ` The headline numbers combine ${joinList(a.testSets)}.` : ''}
+              {a.testSets.length === 1
+                ? ` The headline numbers come from ${a.testSets[0]}.`
+                : a.testSets.length > 1
+                  ? ` The headline numbers combine ${joinList(a.testSets)}.`
+                  : ''}
             </p>
             <SourceTable task={task} sources={a.sources} />
+            <DatasetNotes notes={tableNotes} className="mt-2" />
           </>
         ) : (
           <p className="mt-1 text-sm text-navy-700">Results per dataset are not available for this version.</p>
@@ -766,7 +809,7 @@ function TaskDetails({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
             <tbody className="divide-y divide-navy-100">
               {a.bands.map((b) => (
                 <tr key={b.band}>
-                  <th scope="row" className="w-28 py-2 pr-3 align-top font-normal">
+                  <th scope="row" className="w-px py-2 pr-3 align-top font-normal whitespace-nowrap sm:w-28">
                     <RiskBadge band={b.band} size="sm" />
                   </th>
                   <td className="py-2 align-top leading-6 text-navy-800">{bandOutcomeSentence(b)}</td>
@@ -808,13 +851,15 @@ function TaskDetails({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
 
       <section>
         <DetailHeading>How the percentages and cut-offs were set</DetailHeading>
-        <CutoffText task={task} a={a} />
+        <CutoffText task={task} a={a} noted={notesFor(a.validation?.sources ?? [], notes).map((n) => n.source)} />
+        <DatasetNotes notes={validationNotes} className="mt-2" />
       </section>
     </div>
   )
 }
 
-function CutoffText({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
+/** `noted`: validation datasets that have a dataset note (shown on the card). */
+function CutoffText({ task, a, noted }: { task: TaskSpec; a: TaskAccuracy; noted: string[] }) {
   const v = a.validation
   const possible = thresholdPercent(task.thresholds.screen)
   const likely = thresholdPercent(task.thresholds.high)
@@ -848,8 +893,9 @@ function CutoffText({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
       {v && !v.defaults && nVal ? (
         <p>
           Chosen on {formatCount(nVal)} validation images ({formatCount(v.nPos)} with the condition,{' '}
-          {formatCount(v.nNeg)} without{v.sources.length ? `, from ${joinList(v.sources)}` : ''}), kept apart from the
-          training and test images.
+          {formatCount(v.nNeg)} without{v.sources.length ? `, from ${joinList(v.sources)}` : ''}), kept apart from the training
+          and test images
+          {noted.length ? ` (but see the dataset note${noted.length > 1 ? 's' : ''} on ${joinList(noted)} for how ${noted.length > 1 ? 'they were' : 'it was'} split)` : ''}.
           {sens !== 'pending' ? ` On them, ${sens} of the images with the condition were shown as Possible or Likely` : ''}
           {sens !== 'pending' && specHigh !== 'pending' ? ` and ${specHigh} of the images without it stayed below Likely` : ''}
           {sens !== 'pending' ? '.' : ''}
@@ -865,11 +911,19 @@ function CutoffText({ task, a }: { task: TaskSpec; a: TaskAccuracy }) {
         </p>
       ) : null}
       {v && v.prevalence !== null ? (
-        <p>
-          {formatMetric(v.prevalence, 'percent')} of these validation images had the condition. The percentages are
-          calibrated to that mix, which is not that of any real population, so they are not the chance that a person
-          has the condition.
-        </p>
+        uncalibrated ? (
+          <p>
+            {formatMetric(v.prevalence, 'percent')} of these validation images had the condition. That mix is not that
+            of any real population, and the percentages were not adjusted to it either, so they are not the chance that
+            a person has the condition.
+          </p>
+        ) : (
+          <p>
+            {formatMetric(v.prevalence, 'percent')} of these validation images had the condition. The percentages are
+            calibrated to that mix, which is not that of any real population, so they are not the chance that a person
+            has the condition.
+          </p>
+        )
       ) : null}
       {testSensHigh !== 'pending' || testSpecHigh !== 'pending' ? (
         <p>
@@ -1024,18 +1078,23 @@ function DatasetTable({ kind, datasets }: { kind: ModelKind; datasets: DatasetSp
                 return (
                   <tr key={d.name}>
                     <th scope="row" className="py-3 pr-3 pl-4 align-top font-medium sm:pl-5">
-                      {d.url ? <ExternalLink href={d.url}>{d.name}</ExternalLink> : d.name}
+                      {/* Narrow on phones, so the next column peeks in and shows that the table scrolls. */}
+                      <span className="block min-w-[11rem] max-w-[15rem] sm:max-w-md">
+                        {d.url ? <ExternalLink href={d.url}>{d.name}</ExternalLink> : d.name}
+                        {/* Under the name, so it is visible on phones without scrolling the table sideways. */}
+                        {note ? (
+                          <span
+                            className="mt-1.5 block rounded-lg bg-risk-possible-bg/70 px-2.5 py-1.5 text-xs leading-5 font-normal text-navy-800"
+                            data-testid="dataset-note"
+                          >
+                            <span className="font-semibold">Note:</span> {note}
+                          </span>
+                        ) : null}
+                      </span>
                     </th>
                     <td className="px-3 py-3 align-top text-navy-700">{d.license || <Pending />}</td>
                     <td className="px-3 py-3 align-top">{imagesText(d)}</td>
-                    <td className="py-3 pr-4 pl-3 align-top text-navy-700 sm:pr-5">
-                      {datasetUse(d)}
-                      {note ? (
-                        <span className="mt-1.5 block rounded-lg bg-risk-possible-bg/70 px-2.5 py-1.5 text-xs leading-5 text-navy-800" data-testid="dataset-note">
-                          <span className="font-semibold">Note:</span> {note}
-                        </span>
-                      ) : null}
-                    </td>
+                    <td className="py-3 pr-4 pl-3 align-top text-navy-700 sm:pr-5">{datasetUse(d)}</td>
                   </tr>
                 )
               })}

@@ -28,9 +28,9 @@ export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
       answer: (
         <>
           <p>
-            No. OpthaAI is an educational screening aid, not a medical device. It estimates how likely it is that an
-            image shows signs of certain conditions, and those estimates can be wrong in both directions: it can miss
-            disease and it can flag healthy eyes.
+            No. OpthaAI is an educational screening aid, not a medical device. For each of several conditions it
+            gives an estimate of whether an image shows signs of it, and those estimates can be wrong in both
+            directions: it can miss disease and it can flag healthy eyes.
           </p>
           <p className="mt-3">
             Only a qualified eye care professional who examines you can make a diagnosis. Whatever the result, keep
@@ -143,13 +143,37 @@ export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
           ) : null}
           <p>
             Accuracy differs from condition to condition. The <Link to="/models">Models page</Link> lists, for each
-            condition, the AUC with its 95 percent confidence interval and the sensitivity and specificity at the
-            screening threshold, measured on test images the models never saw during training.
+            condition, the AUC with its 95 percent range and the sensitivity and specificity at the Possible cut-off,
+            measured on test images the models never saw during training, plus the results on each test dataset. The
+            headline numbers use only test datasets that contain images both with and without the condition.
           </p>
           <p className="mt-3">
             Those numbers come from public research datasets. Real-world performance is usually lower, especially
-            with different cameras, image quality or populations. Conditions marked experimental have limited or less
-            reliable validation data. Treat every result as a prompt to talk to a professional, not as an answer.
+            with different cameras, image quality or populations. A condition is marked experimental when its data
+            are thin or it does clearly worse on any one dataset; the Models page says why. Treat every result as a
+            prompt to talk to a professional, not as an answer.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'faq-percentage',
+      question: 'What does the percentage mean?',
+      answer: (
+        <>
+          <p>
+            It is the AI model&apos;s estimate for one condition, calibrated on a set of validation images from
+            research datasets. Those images have their own mix of healthy and diseased eyes, which is not that of any
+            real population. So the percentage is <strong>not the chance that you have the disease</strong>. In
+            people without symptoms most of these conditions are much rarer, so the true chance is usually lower.
+          </p>
+          <p className="mt-3">
+            Each condition also has two cut-offs, chosen on the same validation images, that turn the percentage into
+            a band: Low, Possible (consider an eye exam) or Likely (see an eye care professional). Possible is set to
+            catch at least about 90 percent of the validation images with the condition, and Likely to keep about 95
+            percent of those without it below Likely. An estimate of 50 percent or more is never Low, and 90 percent or
+            more is always Likely. Go by the band and the advice rather than the exact number.{' '}
+            <Link to="/how-it-works#probabilities">Read how it works</Link>.
           </p>
         </>
       ),

@@ -1,0 +1,1604 @@
+{
+ "_comment": "Test fixture in the new manifest schema (per-source metrics, bands, test calibration, validation, dataset notes). OCT and gate numbers come from a real training run; fundus numbers are made up. By Dr. Saad Islam",
+ "schema": 1,
+ "version": "fixture-new-schema",
+ "stub": false,
+ "author": "By Dr. Saad Islam",
+ "normalization": {
+  "mean": [
+   0.485,
+   0.456,
+   0.406
+  ],
+  "std": [
+   0.229,
+   0.224,
+   0.225
+  ]
+ },
+ "gate": {
+  "file": "gate-f7314ab9.onnx",
+  "bytes": 6091018,
+  "size": 224,
+  "pipeline": "gate",
+  "input": "input",
+  "output": "logits",
+  "labels": [
+   "fundus",
+   "oct",
+   "other"
+  ],
+  "min_confidence": 0.6,
+  "metrics": {
+   "accuracy": 0.9993,
+   "balanced_accuracy": 0.9992,
+   "n_test": 4006
+  }
+ },
+ "models": {
+  "fundus": {
+   "file": "fundus-0e37b44c.onnx",
+   "bytes": 16005115,
+   "size": 384,
+   "pipeline": "fundus",
+   "input": "input",
+   "outputs": {
+    "logits": "logits",
+    "cam": "cam",
+    "grade": "grade_logits"
+   },
+   "cam_size": 12,
+   "tasks": [
+    {
+     "key": "dr",
+     "name": "Diabetic retinopathy",
+     "description": "Damage to the retinal blood vessels caused by diabetes, seen as microaneurysms, haemorrhages and exudates.",
+     "experimental": false,
+     "experimental_reason": "",
+     "calibration": {
+      "a": 0.7382,
+      "b": 0.0409
+     },
+     "thresholds": {
+      "screen": 0.236,
+      "high": 0.5
+     },
+     "validation": {
+      "n_pos": 375,
+      "n_neg": 1347,
+      "prevalence": 0.2178,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.3426,
+       "spec95": 0.236,
+       "screen_floor_applied": false,
+       "sensitivity": 0.936,
+       "specificity": 0.9495,
+       "sensitivity_high": 0.864,
+       "specificity_high": 0.9748
+      }
+     },
+     "metrics": {
+      "auc": 0.9956,
+      "auc_ci": [
+       0.9916,
+       0.9987
+      ],
+      "sensitivity": 0.9882,
+      "specificity": 0.88,
+      "sensitivity_high": 0.9824,
+      "specificity_high": 0.9486,
+      "n_pos": 340,
+      "n_neg": 933,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "other_test_sets": [
+       "Messidor-2"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "n_pos": 250,
+        "n_neg": 750,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.992,
+        "specificity": 0.86,
+        "specificity_ci": [
+         0.8333,
+         0.883
+        ],
+        "specificity_high": 0.9413,
+        "informative": true,
+        "auc": 0.9971,
+        "auc_ci": [
+         0.9923,
+         0.9997
+        ],
+        "test_calibration": {
+         "brier": 0.0342,
+         "intercept": -1.7467,
+         "slope": 1.8752
+        }
+       },
+       "RFMiD": {
+        "n_pos": 90,
+        "n_neg": 183,
+        "sensitivity": 0.9667,
+        "sensitivity_ci": [
+         0.9065,
+         0.9886
+        ],
+        "sensitivity_high": 0.9556,
+        "specificity": 0.9617,
+        "specificity_ci": [
+         0.9232,
+         0.9813
+        ],
+        "specificity_high": 0.9781,
+        "informative": true,
+        "auc": 0.9969,
+        "auc_ci": [
+         0.9932,
+         0.9993
+        ],
+        "test_calibration": {
+         "brier": 0.0227,
+         "intercept": 0.2106,
+         "slope": 0.9543
+        }
+       },
+       "Messidor-2": {
+        "n_pos": 250,
+        "n_neg": 0,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.992,
+        "informative": false
+       }
+      },
+      "sensitivity_ci": [
+       0.9701,
+       0.9954
+      ],
+      "specificity_ci": [
+       0.8575,
+       0.8993
+      ],
+      "test_calibration": {
+       "brier": 0.0318,
+       "intercept": -1.4612,
+       "slope": 1.4774
+      },
+      "bands": {
+       "low": {
+        "n": 825,
+        "n_pos": 4
+       },
+       "possible": {
+        "n": 66,
+        "n_pos": 2
+       },
+       "likely": {
+        "n": 382,
+        "n_pos": 334
+       }
+      },
+      "n_train_pos": 6431
+     }
+    },
+    {
+     "key": "rvo",
+     "name": "Retinal vein occlusion",
+     "description": "A blocked retinal vein with haemorrhages and swelling in the affected area.",
+     "experimental": true,
+     "experimental_reason": "only 101 positive training images; trained on a single data source; misses more cases on RFMiD images (sensitivity 70 percent)",
+     "calibration": {
+      "a": 0.7382,
+      "b": 0.0409
+     },
+     "thresholds": {
+      "screen": 0.236,
+      "high": 0.5
+     },
+     "validation": {
+      "n_pos": 375,
+      "n_neg": 1347,
+      "prevalence": 0.2178,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.3426,
+       "spec95": 0.236,
+       "screen_floor_applied": false,
+       "sensitivity": 0.936,
+       "specificity": 0.9495,
+       "sensitivity_high": 0.864,
+       "specificity_high": 0.9748
+      }
+     },
+     "metrics": {
+      "auc": 0.9956,
+      "auc_ci": [
+       0.9916,
+       0.9987
+      ],
+      "sensitivity": 0.9882,
+      "specificity": 0.88,
+      "sensitivity_high": 0.9824,
+      "specificity_high": 0.9486,
+      "n_pos": 340,
+      "n_neg": 933,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "other_test_sets": [],
+      "per_source": {
+       "ODIR-5K": {
+        "n_pos": 250,
+        "n_neg": 750,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.992,
+        "specificity": 0.86,
+        "specificity_ci": [
+         0.8333,
+         0.883
+        ],
+        "specificity_high": 0.9413,
+        "informative": true,
+        "auc": 0.9971,
+        "auc_ci": [
+         0.9923,
+         0.9997
+        ],
+        "test_calibration": {
+         "brier": 0.0342,
+         "intercept": -1.7467,
+         "slope": 1.8752
+        }
+       },
+       "RFMiD": {
+        "n_pos": 90,
+        "n_neg": 183,
+        "sensitivity": 0.7,
+        "sensitivity_ci": [
+         0.9065,
+         0.9886
+        ],
+        "sensitivity_high": 0.9556,
+        "specificity": 0.9617,
+        "specificity_ci": [
+         0.9232,
+         0.9813
+        ],
+        "specificity_high": 0.9781,
+        "informative": true,
+        "auc": 0.9969,
+        "auc_ci": [
+         0.9932,
+         0.9993
+        ],
+        "test_calibration": {
+         "brier": 0.0227,
+         "intercept": 0.2106,
+         "slope": 0.9543
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.9701,
+       0.9954
+      ],
+      "specificity_ci": [
+       0.8575,
+       0.8993
+      ],
+      "test_calibration": {
+       "brier": 0.0318,
+       "intercept": -1.4612,
+       "slope": 1.4774
+      },
+      "bands": {
+       "low": {
+        "n": 825,
+        "n_pos": 4
+       },
+       "possible": {
+        "n": 66,
+        "n_pos": 2
+       },
+       "likely": {
+        "n": 382,
+        "n_pos": 334
+       }
+      },
+      "n_train_pos": 101
+     }
+    },
+    {
+     "key": "abnormal",
+     "name": "Any abnormality",
+     "description": "Overall likelihood that the photo shows any disease or abnormality.",
+     "experimental": false,
+     "experimental_reason": "",
+     "calibration": {
+      "a": 0.7382,
+      "b": 0.0409
+     },
+     "thresholds": {
+      "screen": 0.236,
+      "high": 0.5
+     },
+     "validation": {
+      "n_pos": 375,
+      "n_neg": 1347,
+      "prevalence": 0.2178,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.3426,
+       "spec95": 0.236,
+       "screen_floor_applied": false,
+       "sensitivity": 0.936,
+       "specificity": 0.9495,
+       "sensitivity_high": 0.864,
+       "specificity_high": 0.9748
+      }
+     },
+     "metrics": {
+      "auc": 0.9956,
+      "auc_ci": [
+       0.9916,
+       0.9987
+      ],
+      "sensitivity": 0.9882,
+      "specificity": 0.88,
+      "sensitivity_high": 0.9824,
+      "specificity_high": 0.9486,
+      "n_pos": 340,
+      "n_neg": 933,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "other_test_sets": [
+       "Messidor-2"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "n_pos": 250,
+        "n_neg": 750,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.992,
+        "specificity": 0.86,
+        "specificity_ci": [
+         0.8333,
+         0.883
+        ],
+        "specificity_high": 0.9413,
+        "informative": true,
+        "auc": 0.9971,
+        "auc_ci": [
+         0.9923,
+         0.9997
+        ],
+        "test_calibration": {
+         "brier": 0.0342,
+         "intercept": -1.7467,
+         "slope": 1.8752
+        }
+       },
+       "RFMiD": {
+        "n_pos": 90,
+        "n_neg": 183,
+        "sensitivity": 0.9667,
+        "sensitivity_ci": [
+         0.9065,
+         0.9886
+        ],
+        "sensitivity_high": 0.9556,
+        "specificity": 0.9617,
+        "specificity_ci": [
+         0.9232,
+         0.9813
+        ],
+        "specificity_high": 0.9781,
+        "informative": true,
+        "auc": 0.9969,
+        "auc_ci": [
+         0.9932,
+         0.9993
+        ],
+        "test_calibration": {
+         "brier": 0.0227,
+         "intercept": 0.2106,
+         "slope": 0.9543
+        }
+       },
+       "Messidor-2": {
+        "n_pos": 250,
+        "n_neg": 0,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.992,
+        "informative": false
+       }
+      },
+      "sensitivity_ci": [
+       0.9701,
+       0.9954
+      ],
+      "specificity_ci": [
+       0.8575,
+       0.8993
+      ],
+      "test_calibration": {
+       "brier": 0.0318,
+       "intercept": -1.4612,
+       "slope": 1.4774
+      },
+      "bands": {
+       "low": {
+        "n": 825,
+        "n_pos": 4
+       },
+       "possible": {
+        "n": 66,
+        "n_pos": 2
+       },
+       "likely": {
+        "n": 382,
+        "n_pos": 334
+       }
+      },
+      "n_train_pos": 17814
+     }
+    }
+   ],
+   "grade": {
+    "labels": [
+     "No DR",
+     "Mild NPDR",
+     "Moderate NPDR",
+     "Severe NPDR",
+     "Proliferative DR"
+    ],
+    "metrics": {
+     "qwk": 0.81,
+     "n": 2900,
+     "test_sets": [
+      "APTOS 2019",
+      "IDRiD",
+      "Messidor-2"
+     ],
+     "per_source": {
+      "Messidor-2": {
+       "qwk": 0.78,
+       "n": 1744,
+       "referable_auc": 0.93,
+       "referable_auc_ci": [
+        0.91,
+        0.95
+       ]
+      },
+      "IDRiD": {
+       "qwk": 0.8,
+       "n": 103,
+       "referable_auc": 0.9,
+       "referable_auc_ci": [
+        0.84,
+        0.95
+       ]
+      },
+      "APTOS 2019": {
+       "qwk": 0.85,
+       "n": 733
+      }
+     }
+    }
+   },
+   "datasets": [
+    {
+     "name": "ODIR-5K (Ocular Disease Intelligent Recognition)",
+     "license": "MIT (Hugging Face mirror bumbledeep/odir); research data from Peking University and Shanggong Medical Technology",
+     "url": "https://huggingface.co/datasets/bumbledeep/odir",
+     "images": {
+      "train": 4313,
+      "val": 644,
+      "test": 1355
+     }
+    },
+    {
+     "name": "RFMiD (Retinal Fundus Multi-disease Image Dataset)",
+     "license": "CC BY 4.0",
+     "url": "https://riadd.grand-challenge.org/",
+     "images": {
+      "train": 1905,
+      "val": 640,
+      "test": 640
+     }
+    },
+    {
+     "name": "APTOS 2019 Blindness Detection",
+     "license": "Kaggle competition data (Hugging Face mirror bumbledeep/aptos)",
+     "url": "https://www.kaggle.com/c/aptos2019-blindness-detection",
+     "images": {
+      "train": 2422,
+      "val": 391,
+      "test": 756
+     }
+    },
+    {
+     "name": "EyePACS (Kaggle Diabetic Retinopathy Detection, subset)",
+     "license": "Kaggle competition data (Hugging Face mirror bumbledeep/eyepacs)",
+     "url": "https://www.kaggle.com/c/diabetic-retinopathy-detection",
+     "images": {
+      "train": 4183,
+      "val": 721,
+      "test": 0
+     }
+    },
+    {
+     "name": "IDRiD (Indian Diabetic Retinopathy Image Dataset)",
+     "license": "CC BY 4.0",
+     "url": "https://idrid.grand-challenge.org/",
+     "images": {
+      "train": 326,
+      "val": 63,
+      "test": 103
+     }
+    },
+    {
+     "name": "Glaucoma collection: training images pooled from EyePACS-Glaucoma, ODIR, G1020, ORIGA, BEH, PAPILA, HRF, REFUGE, FIVES and others; validation and test images from EyePACS-AIROGS-light",
+     "license": "CC BY 4.0 as published on the Hugging Face mirror Nj-1111/Glaucoma_Dataset (component datasets carry their own terms)",
+     "url": "https://huggingface.co/datasets/Nj-1111/Glaucoma_Dataset",
+     "images": {
+      "train": 8789,
+      "val": 770,
+      "test": 770
+     }
+    },
+    {
+     "name": "Multi-class colour fundus collection (INFINITY project, gathered from public sources)",
+     "license": "Not stated by the publisher",
+     "url": "https://huggingface.co/datasets/Peacein/color-fundus-eye",
+     "images": {
+      "train": 7766,
+      "val": 1291,
+      "test": 3110
+     }
+    },
+    {
+     "name": "Messidor-2",
+     "license": "Messidor-2 research licence (ADCIS); used only for external testing",
+     "url": "https://www.adcis.net/en/third-party/messidor2/",
+     "images": {
+      "train": 0,
+      "val": 0,
+      "test": 1744
+     }
+    }
+   ]
+  },
+  "oct": {
+   "file": "oct-51c1c8f2.onnx",
+   "bytes": 16046760,
+   "size": 256,
+   "pipeline": "oct",
+   "input": "input",
+   "outputs": {
+    "logits": "logits",
+    "cam": "cam"
+   },
+   "cam_size": 8,
+   "tasks": [
+    {
+     "key": "cnv",
+     "name": "Choroidal neovascularization (wet AMD)",
+     "description": "Abnormal new blood vessels under the retina with fluid or bleeding, typical of wet AMD.",
+     "experimental": false,
+     "experimental_reason": "",
+     "calibration": {
+      "a": 0.7382,
+      "b": 0.0409
+     },
+     "thresholds": {
+      "screen": 0.236,
+      "high": 0.5
+     },
+     "validation": {
+      "n_pos": 375,
+      "n_neg": 1347,
+      "prevalence": 0.2178,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.3426,
+       "spec95": 0.236,
+       "screen_floor_applied": false,
+       "sensitivity": 0.936,
+       "specificity": 0.9495,
+       "sensitivity_high": 0.864,
+       "specificity_high": 0.9748
+      }
+     },
+     "metrics": {
+      "auc": 0.9956,
+      "auc_ci": [
+       0.9916,
+       0.9987
+      ],
+      "sensitivity": 0.9882,
+      "specificity": 0.88,
+      "sensitivity_high": 0.9824,
+      "specificity_high": 0.9486,
+      "n_pos": 340,
+      "n_neg": 933,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "other_test_sets": [],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 250,
+        "n_neg": 750,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.992,
+        "specificity": 0.86,
+        "specificity_ci": [
+         0.8333,
+         0.883
+        ],
+        "specificity_high": 0.9413,
+        "informative": true,
+        "auc": 0.9971,
+        "auc_ci": [
+         0.9923,
+         0.9997
+        ],
+        "test_calibration": {
+         "brier": 0.0342,
+         "intercept": -1.7467,
+         "slope": 1.8752
+        }
+       },
+       "OCTDL": {
+        "n_pos": 90,
+        "n_neg": 183,
+        "sensitivity": 0.9667,
+        "sensitivity_ci": [
+         0.9065,
+         0.9886
+        ],
+        "sensitivity_high": 0.9556,
+        "specificity": 0.9617,
+        "specificity_ci": [
+         0.9232,
+         0.9813
+        ],
+        "specificity_high": 0.9781,
+        "informative": true,
+        "auc": 0.9969,
+        "auc_ci": [
+         0.9932,
+         0.9993
+        ],
+        "test_calibration": {
+         "brier": 0.0227,
+         "intercept": 0.2106,
+         "slope": 0.9543
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.9701,
+       0.9954
+      ],
+      "specificity_ci": [
+       0.8575,
+       0.8993
+      ],
+      "test_calibration": {
+       "brier": 0.0318,
+       "intercept": -1.4612,
+       "slope": 1.4774
+      },
+      "bands": {
+       "low": {
+        "n": 825,
+        "n_pos": 4
+       },
+       "possible": {
+        "n": 66,
+        "n_pos": 2
+       },
+       "likely": {
+        "n": 382,
+        "n_pos": 334
+       }
+      },
+      "n_train_pos": 7049
+     }
+    },
+    {
+     "key": "drusen",
+     "name": "Drusen (early / intermediate AMD)",
+     "description": "Deposits under the retinal pigment epithelium, the hallmark of early and intermediate AMD.",
+     "experimental": false,
+     "experimental_reason": "",
+     "calibration": {
+      "a": 1.0569,
+      "b": 0.4249
+     },
+     "thresholds": {
+      "screen": 0.1611,
+      "high": 0.6831
+     },
+     "validation": {
+      "n_pos": 364,
+      "n_neg": 998,
+      "prevalence": 0.2673,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.6831,
+       "spec95": 0.1611,
+       "screen_floor_applied": false,
+       "sensitivity": 0.9615,
+       "specificity": 0.9499,
+       "sensitivity_high": 0.8984,
+       "specificity_high": 0.99
+      }
+     },
+     "metrics": {
+      "auc": 0.9959,
+      "auc_ci": [
+       0.992,
+       0.9988
+      ],
+      "sensitivity": 0.991,
+      "specificity": 0.8921,
+      "sensitivity_high": 0.9731,
+      "specificity_high": 0.9861,
+      "n_pos": 335,
+      "n_neg": 649,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "other_test_sets": [],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 250,
+        "n_neg": 500,
+        "sensitivity": 1.0,
+        "sensitivity_ci": [
+         0.9849,
+         1.0
+        ],
+        "sensitivity_high": 1.0,
+        "specificity": 0.87,
+        "specificity_ci": [
+         0.8377,
+         0.8967
+        ],
+        "specificity_high": 0.99,
+        "informative": true,
+        "auc": 0.9999,
+        "auc_ci": [
+         0.9996,
+         1.0
+        ],
+        "test_calibration": {
+         "brier": 0.0127,
+         "intercept": -1.7645,
+         "slope": 2.0902
+        }
+       },
+       "OCTDL": {
+        "n_pos": 85,
+        "n_neg": 149,
+        "sensitivity": 0.9647,
+        "sensitivity_ci": [
+         0.9013,
+         0.9879
+        ],
+        "sensitivity_high": 0.8941,
+        "specificity": 0.9664,
+        "specificity_ci": [
+         0.9239,
+         0.9856
+        ],
+        "specificity_high": 0.9732,
+        "informative": true,
+        "auc": 0.9916,
+        "auc_ci": [
+         0.9812,
+         0.9985
+        ],
+        "test_calibration": {
+         "brier": 0.0382,
+         "intercept": 0.77,
+         "slope": 0.5605
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.974,
+       0.9969
+      ],
+      "specificity_ci": [
+       0.8659,
+       0.9137
+      ],
+      "test_calibration": {
+       "brier": 0.0188,
+       "intercept": -1.3009,
+       "slope": 0.9689
+      },
+      "bands": {
+       "low": {
+        "n": 582,
+        "n_pos": 3
+       },
+       "possible": {
+        "n": 67,
+        "n_pos": 6
+       },
+       "likely": {
+        "n": 335,
+        "n_pos": 326
+       }
+      },
+      "n_train_pos": 6894
+     }
+    },
+    {
+     "key": "dme",
+     "name": "Diabetic macular edema",
+     "description": "Fluid in the central retina caused by diabetes.",
+     "experimental": true,
+     "experimental_reason": "misses more cases on OCTDL images (sensitivity 77 percent)",
+     "calibration": {
+      "a": 0.9532,
+      "b": 0.0581
+     },
+     "thresholds": {
+      "screen": 0.0897,
+      "high": 0.8319
+     },
+     "validation": {
+      "n_pos": 511,
+      "n_neg": 1226,
+      "prevalence": 0.2942,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.8318,
+       "spec95": 0.0897,
+       "screen_floor_applied": false,
+       "sensitivity": 0.9863,
+       "specificity": 0.9494,
+       "sensitivity_high": 0.8982,
+       "specificity_high": 0.9927
+      }
+     },
+     "metrics": {
+      "auc": 0.9925,
+      "auc_ci": [
+       0.9855,
+       0.9975
+      ],
+      "sensitivity": 0.9654,
+      "specificity": 0.9749,
+      "sensitivity_high": 0.8824,
+      "specificity_high": 0.9981,
+      "n_pos": 289,
+      "n_neg": 1035,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "other_test_sets": [],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 250,
+        "n_neg": 750,
+        "sensitivity": 0.996,
+        "sensitivity_ci": [
+         0.9777,
+         0.9993
+        ],
+        "sensitivity_high": 0.944,
+        "specificity": 0.9693,
+        "specificity_ci": [
+         0.9544,
+         0.9795
+        ],
+        "specificity_high": 0.9973,
+        "informative": true,
+        "auc": 0.9994,
+        "auc_ci": [
+         0.9987,
+         0.9999
+        ],
+        "test_calibration": {
+         "brier": 0.0075,
+         "intercept": -0.1913,
+         "slope": 1.3532
+        }
+       },
+       "OCTDL": {
+        "n_pos": 39,
+        "n_neg": 285,
+        "sensitivity": 0.7692,
+        "sensitivity_ci": [
+         0.6166,
+         0.8735
+        ],
+        "sensitivity_high": 0.4872,
+        "specificity": 0.9895,
+        "specificity_ci": [
+         0.9695,
+         0.9964
+        ],
+        "specificity_high": 1.0,
+        "informative": true,
+        "auc": 0.9753,
+        "auc_ci": [
+         0.9498,
+         0.9931
+        ],
+        "test_calibration": {
+         "brier": 0.0384,
+         "intercept": 2.6615,
+         "slope": 0.7487
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.9375,
+       0.9811
+      ],
+      "specificity_ci": [
+       0.9634,
+       0.9828
+      ],
+      "test_calibration": {
+       "brier": 0.0151,
+       "intercept": 0.5959,
+       "slope": 0.9454
+      },
+      "bands": {
+       "low": {
+        "n": 1019,
+        "n_pos": 10
+       },
+       "possible": {
+        "n": 48,
+        "n_pos": 24
+       },
+       "likely": {
+        "n": 257,
+        "n_pos": 255
+       }
+      },
+      "n_train_pos": 6524
+     }
+    },
+    {
+     "key": "erm",
+     "name": "Epiretinal membrane",
+     "description": "A thin fibrous layer on the retinal surface that can wrinkle the macula.",
+     "experimental": true,
+     "experimental_reason": "only 80 positive training images; trained on a single data source",
+     "calibration": {
+      "a": 0.4483,
+      "b": -1.2284
+     },
+     "thresholds": {
+      "screen": 0.076,
+      "high": 0.5
+     },
+     "validation": {
+      "n_pos": 18,
+      "n_neg": 146,
+      "prevalence": 0.1098,
+      "sources": [
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.095,
+       "spec95": 0.076,
+       "screen_floor_applied": false,
+       "sensitivity": 0.9444,
+       "specificity": 0.9452,
+       "sensitivity_high": 0.8889,
+       "specificity_high": 0.9932
+      }
+     },
+     "metrics": {
+      "auc": 0.995,
+      "auc_ci": [
+       0.9888,
+       0.9991
+      ],
+      "sensitivity": 0.9706,
+      "specificity": 0.9483,
+      "sensitivity_high": 0.9412,
+      "specificity_high": 0.9828,
+      "n_pos": 34,
+      "n_neg": 290,
+      "test_sets": [
+       "OCTDL"
+      ],
+      "other_test_sets": [
+       "Kermany 2018 OCT"
+      ],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 0,
+        "n_neg": 250,
+        "specificity": 1.0,
+        "specificity_ci": [
+         0.9849,
+         1.0
+        ],
+        "specificity_high": 1.0,
+        "informative": false
+       },
+       "OCTDL": {
+        "n_pos": 34,
+        "n_neg": 290,
+        "sensitivity": 0.9706,
+        "sensitivity_ci": [
+         0.8508,
+         0.9948
+        ],
+        "sensitivity_high": 0.9412,
+        "specificity": 0.9483,
+        "specificity_ci": [
+         0.9164,
+         0.9684
+        ],
+        "specificity_high": 0.9828,
+        "informative": true,
+        "auc": 0.995,
+        "auc_ci": [
+         0.9886,
+         0.999
+        ],
+        "test_calibration": {
+         "brier": 0.0164,
+         "intercept": -0.3818,
+         "slope": 1.2132
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.8508,
+       0.9948
+      ],
+      "specificity_ci": [
+       0.9164,
+       0.9684
+      ],
+      "test_calibration": {
+       "brier": 0.0164,
+       "intercept": -0.3818,
+       "slope": 1.2132
+      },
+      "bands": {
+       "low": {
+        "n": 276,
+        "n_pos": 1
+       },
+       "possible": {
+        "n": 11,
+        "n_pos": 1
+       },
+       "likely": {
+        "n": 37,
+        "n_pos": 32
+       }
+      },
+      "n_train_pos": 80
+     }
+    },
+    {
+     "key": "rvo",
+     "name": "Retinal vein occlusion (macular edema)",
+     "description": "Macular swelling caused by a blocked retinal vein.",
+     "experimental": true,
+     "experimental_reason": "only 65 positive training images; trained on a single data source; only 16 positive test images",
+     "calibration": {
+      "a": 0.8948,
+      "b": 0.8399
+     },
+     "thresholds": {
+      "screen": 0.063,
+      "high": 0.5
+     },
+     "validation": {
+      "n_pos": 10,
+      "n_neg": 154,
+      "prevalence": 0.061,
+      "sources": [
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.2771,
+       "spec95": 0.063,
+       "screen_floor_applied": false,
+       "sensitivity": 1.0,
+       "specificity": 0.9481,
+       "sensitivity_high": 0.7,
+       "specificity_high": 0.987
+      }
+     },
+     "metrics": {
+      "auc": 0.9872,
+      "auc_ci": [
+       0.9742,
+       0.9976
+      ],
+      "sensitivity": 1.0,
+      "specificity": 0.9188,
+      "sensitivity_high": 0.75,
+      "specificity_high": 0.9773,
+      "n_pos": 16,
+      "n_neg": 308,
+      "test_sets": [
+       "OCTDL"
+      ],
+      "other_test_sets": [
+       "Kermany 2018 OCT"
+      ],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 0,
+        "n_neg": 250,
+        "specificity": 1.0,
+        "specificity_ci": [
+         0.9849,
+         1.0
+        ],
+        "specificity_high": 1.0,
+        "informative": false
+       },
+       "OCTDL": {
+        "n_pos": 16,
+        "n_neg": 308,
+        "sensitivity": 1.0,
+        "sensitivity_ci": [
+         0.8064,
+         1.0
+        ],
+        "sensitivity_high": 0.75,
+        "specificity": 0.9188,
+        "specificity_ci": [
+         0.8829,
+         0.9444
+        ],
+        "specificity_high": 0.9773,
+        "informative": true,
+        "auc": 0.9872,
+        "auc_ci": [
+         0.9746,
+         0.9976
+        ],
+        "test_calibration": {
+         "brier": 0.0216,
+         "intercept": -1.1215,
+         "slope": 0.7143
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.8064,
+       1.0
+      ],
+      "specificity_ci": [
+       0.8829,
+       0.9444
+      ],
+      "test_calibration": {
+       "brier": 0.0216,
+       "intercept": -1.1215,
+       "slope": 0.7143
+      },
+      "bands": {
+       "low": {
+        "n": 283,
+        "n_pos": 0
+       },
+       "possible": {
+        "n": 22,
+        "n_pos": 4
+       },
+       "likely": {
+        "n": 19,
+        "n_pos": 12
+       }
+      },
+      "n_train_pos": 65
+     }
+    },
+    {
+     "key": "vid",
+     "name": "Macular hole / vitreomacular traction",
+     "description": "Diseases of the vitreoretinal interface, such as a macular hole or vitreous traction on the macula.",
+     "experimental": true,
+     "experimental_reason": "only 44 positive training images; trained on a single data source; only 9 positive test images",
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.3,
+      "high": 0.7
+     },
+     "validation": {
+      "n_pos": 4,
+      "n_neg": 585,
+      "prevalence": 0.0068,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "all",
+      "operating_points": null
+     },
+     "metrics": {
+      "auc": 0.9996,
+      "auc_ci": [
+       0.9979,
+       1.0
+      ],
+      "sensitivity": 1.0,
+      "specificity": 0.9968,
+      "sensitivity_high": 0.8889,
+      "specificity_high": 0.9968,
+      "n_pos": 9,
+      "n_neg": 315,
+      "test_sets": [
+       "OCTDL"
+      ],
+      "other_test_sets": [
+       "Kermany 2018 OCT"
+      ],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 0,
+        "n_neg": 250,
+        "specificity": 1.0,
+        "specificity_ci": [
+         0.9849,
+         1.0
+        ],
+        "specificity_high": 1.0,
+        "informative": false
+       },
+       "OCTDL": {
+        "n_pos": 9,
+        "n_neg": 315,
+        "sensitivity": 1.0,
+        "sensitivity_ci": [
+         0.7008,
+         1.0
+        ],
+        "sensitivity_high": 0.8889,
+        "specificity": 0.9968,
+        "specificity_ci": [
+         0.9822,
+         0.9994
+        ],
+        "specificity_high": 0.9968,
+        "informative": true,
+        "auc": 0.9996,
+        "auc_ci": [
+         0.9979,
+         1.0
+        ],
+        "test_calibration": {
+         "brier": 0.0032,
+         "intercept": -0.3072,
+         "slope": 1.0178
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.7008,
+       1.0
+      ],
+      "specificity_ci": [
+       0.9822,
+       0.9994
+      ],
+      "test_calibration": {
+       "brier": 0.0032,
+       "intercept": -0.3072,
+       "slope": 1.0178
+      },
+      "bands": {
+       "low": {
+        "n": 314,
+        "n_pos": 0
+       },
+       "possible": {
+        "n": 1,
+        "n_pos": 1
+       },
+       "likely": {
+        "n": 9,
+        "n_pos": 8
+       }
+      },
+      "n_train_pos": 44
+     }
+    },
+    {
+     "key": "abnormal",
+     "name": "Any abnormality",
+     "description": "Overall likelihood that the scan shows any disease or abnormality.",
+     "experimental": false,
+     "experimental_reason": "",
+     "calibration": {
+      "a": 1.0417,
+      "b": 0.6206
+     },
+     "thresholds": {
+      "screen": 0.3827,
+      "high": 0.9
+     },
+     "validation": {
+      "n_pos": 1285,
+      "n_neg": 452,
+      "prevalence": 0.7398,
+      "sources": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "calibration_sources": "informative",
+      "operating_points": {
+       "sens90": 0.9801,
+       "spec95": 0.3828,
+       "screen_floor_applied": false,
+       "sensitivity": 0.9821,
+       "specificity": 0.9491,
+       "sensitivity_high": 0.9409,
+       "specificity_high": 0.9867
+      }
+     },
+     "metrics": {
+      "auc": 0.9992,
+      "auc_ci": [
+       0.9981,
+       0.9998
+      ],
+      "sensitivity": 0.9971,
+      "specificity": 0.9158,
+      "sensitivity_high": 0.9912,
+      "specificity_high": 0.9865,
+      "n_pos": 1027,
+      "n_neg": 297,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "other_test_sets": [],
+      "per_source": {
+       "Kermany 2018 OCT": {
+        "n_pos": 750,
+        "n_neg": 250,
+        "sensitivity": 1.0,
+        "sensitivity_ci": [
+         0.9949,
+         1.0
+        ],
+        "sensitivity_high": 0.9987,
+        "specificity": 0.916,
+        "specificity_ci": [
+         0.875,
+         0.9444
+        ],
+        "specificity_high": 0.984,
+        "informative": true,
+        "auc": 0.9999,
+        "auc_ci": [
+         0.9998,
+         1.0
+        ],
+        "test_calibration": {
+         "brier": 0.0123,
+         "intercept": -2.3189,
+         "slope": 1.9424
+        }
+       },
+       "OCTDL": {
+        "n_pos": 277,
+        "n_neg": 47,
+        "sensitivity": 0.9892,
+        "sensitivity_ci": [
+         0.9686,
+         0.9963
+        ],
+        "sensitivity_high": 0.9711,
+        "specificity": 0.9149,
+        "specificity_ci": [
+         0.8007,
+         0.9664
+        ],
+        "specificity_high": 1.0,
+        "informative": true,
+        "auc": 0.9979,
+        "auc_ci": [
+         0.995,
+         0.9998
+        ],
+        "test_calibration": {
+         "brier": 0.0126,
+         "intercept": -0.0884,
+         "slope": 1.081
+        }
+       }
+      },
+      "sensitivity_ci": [
+       0.9914,
+       0.999
+      ],
+      "specificity_ci": [
+       0.8787,
+       0.9423
+      ],
+      "test_calibration": {
+       "brier": 0.0124,
+       "intercept": -1.7141,
+       "slope": 1.3303
+      },
+      "bands": {
+       "low": {
+        "n": 275,
+        "n_pos": 3
+       },
+       "possible": {
+        "n": 27,
+        "n_pos": 6
+       },
+       "likely": {
+        "n": 1022,
+        "n_pos": 1018
+       }
+      },
+      "n_train_pos": 20669
+     }
+    }
+   ],
+   "datasets": [
+    {
+     "name": "Kermany et al. 2018, labeled OCT images (v3)",
+     "license": "CC BY 4.0",
+     "url": "https://data.mendeley.com/datasets/rscbjbr9sj/3",
+     "note": "Training and validation split by patient; the official test set's patients do not occur in training.",
+     "images": {
+      "train": 27430,
+      "val": 1573,
+      "test": 1000
+     }
+    },
+    {
+     "name": "OCTDL: Optical Coherence Tomography Dataset for Deep Learning",
+     "license": "CC BY 4.0",
+     "url": "https://doi.org/10.1038/s41597-024-03182-7",
+     "note": "Split per image because the public copy has no patient IDs: scans of one patient can appear in both training and test, so OCTDL results may be somewhat optimistic.",
+     "images": {
+      "train": 1109,
+      "val": 164,
+      "test": 324
+     }
+    }
+   ]
+  }
+ },
+ "pretrained": [
+  {
+   "name": "ClementP/FundusDRGrading-efficientnet_b0 (fundus backbone initialisation)",
+   "license": "MIT",
+   "url": "https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b0"
+  },
+  {
+   "name": "timm EfficientNet-B0 and MobileNetV3-Small ImageNet weights",
+   "license": "Apache 2.0",
+   "url": "https://huggingface.co/timm"
+  }
+ ],
+ "samples": [
+  {
+   "file": "samples/fundus_idrid_test0_grade0.jpg",
+   "modality": "fundus",
+   "caption": "Fundus photo, no diabetic retinopathy (IDRiD test set)",
+   "credit": "IDRiD, CC BY 4.0"
+  },
+  {
+   "file": "samples/fundus_idrid_test39_grade2.jpg",
+   "modality": "fundus",
+   "caption": "Fundus photo, moderate diabetic retinopathy (IDRiD test set)",
+   "credit": "IDRiD, CC BY 4.0"
+  },
+  {
+   "file": "samples/fundus_idrid_test90_grade4.jpg",
+   "modality": "fundus",
+   "caption": "Fundus photo, proliferative diabetic retinopathy (IDRiD test set)",
+   "credit": "IDRiD, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test0_CNV.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, choroidal neovascularization (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test250_DME.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, diabetic macular edema (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test500_DRUSEN.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, drusen (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test750_NORMAL.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, normal (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  }
+ ]
+}

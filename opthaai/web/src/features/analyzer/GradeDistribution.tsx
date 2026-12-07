@@ -11,7 +11,7 @@ import { cn } from '../../lib/cn.ts'
 
 export interface GradeDistributionProps {
   grade: GradeResult
-  /** Validation quadratic weighted kappa from the manifest (null: pending). */
+  /** Quadratic weighted kappa on the test images, from the manifest (null: pending). */
   qwk?: number | null
   className?: string
 }
@@ -50,7 +50,7 @@ export function GradeDistribution({ grade, qwk, className }: GradeDistributionPr
       </ol>
       <p className="mt-2.5 text-xs leading-5 text-navy-600">
         Estimated distribution over the five standard grades (they add up to 100%). It supports, but does not replace,
-        the diabetic retinopathy estimate above. Grading agreement on validation data (quadratic weighted kappa):{' '}
+        the diabetic retinopathy estimate above. Grading agreement with experts on test images (quadratic weighted kappa):{' '}
         {formatMetric(qwk ?? null)}.
       </p>
     </div>

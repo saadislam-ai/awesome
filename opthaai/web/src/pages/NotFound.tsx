@@ -14,7 +14,7 @@ const LINKS = [
   { to: '/analyze', label: 'Analyze an image', text: 'Check a fundus photo or OCT scan privately in your browser.' },
   { to: '/conditions', label: 'Eye conditions guide', text: 'Plain-language guide to every condition OpthaAI looks for.' },
   { to: '/how-it-works', label: 'How it works', text: 'What happens to your image, step by step.' },
-  { to: '/models', label: 'Models and accuracy', text: 'Validation results, datasets and limitations.' },
+  { to: '/models', label: 'Models and accuracy', text: 'Test results, datasets and limitations.' },
 ]
 
 export default function NotFound() {

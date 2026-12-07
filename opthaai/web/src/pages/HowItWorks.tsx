@@ -1,6 +1,8 @@
 /**
- * How it works: image type check, preprocessing, the models, calibrated
- * probabilities and risk bands, heatmaps, on-device inference and limits.
+ * How it works: image type check, preprocessing, the models, what the
+ * percentage means (calibrated on validation images, not the chance of
+ * having the disease), how the band cut-offs are chosen (with the exact rule
+ * collapsed), heatmaps, on-device inference and limits.
  * Sizes, labels, task counts and the example thresholds come from the manifest.
  * By Dr. Saad Islam
  */
@@ -10,6 +12,7 @@ import { MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import { thresholdPercent } from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { ButtonLink } from '../components/ui/Button.tsx'
+import { Disclosure } from '../components/ui/Disclosure.tsx'
 import { BandIcon, BAND_STYLES } from '../components/ui/RiskBadge.tsx'
 import {
   IconArrowRight,
@@ -40,7 +43,7 @@ const PIPELINE = [
   { id: 'image-check', icon: <IconShield size={20} />, title: 'Check the type', text: 'Fundus, OCT or other' },
   { id: 'preprocessing', icon: <IconImage size={20} />, title: 'Prepare', text: 'Crop and resize' },
   { id: 'models', icon: <IconCpu size={20} />, title: 'Run the model', text: 'One score per condition' },
-  { id: 'probabilities', icon: <IconStethoscope size={20} />, title: 'Calibrate', text: 'Probability and band' },
+  { id: 'probabilities', icon: <IconStethoscope size={20} />, title: 'Calibrate', text: 'Estimate and band' },
   { id: 'heatmaps', icon: <IconEye size={20} />, title: 'Explain', text: 'Heatmap overlay' },
 ]
 
@@ -161,36 +164,61 @@ export default function HowItWorks() {
           ) : null}
           <li>
             <strong>Experimental conditions</strong> <IconFlask size={14} className="inline align-[-2px] text-violet-700" />{' '}
-            have limited or less reliable validation data (few training or test images, a single data source or lower
-            measured accuracy). They are labeled as experimental and are never shown as the main finding when a
-            better-supported condition is flagged.
+            are those whose data are thin (few training or test images with the condition, or a single data source),
+            whose measured accuracy is lower, or that do clearly worse on any one test dataset, for example by missing
+            more cases there. They are labeled as experimental, with the reason, and are never shown as the main
+            finding when a better-supported condition is flagged.
           </li>
         </ul>
         <p>
           The models were trained on public research datasets and tested on images they never saw during training.
-          See the <Link to="/models">Models page</Link> for the results per condition and the datasets used.
+          The headline accuracy of each condition uses only test datasets that contain images both with and without
+          that condition. See the <Link to="/models">Models page</Link> for the results per condition and per dataset,
+          and the datasets used.
         </p>
       </Step>
 
-      <Step id="probabilities" n={5} title="Calibrated probabilities and risk bands">
+      <Step id="probabilities" n={5} title="What the percentage means, and the risk bands">
         <p>
-          A network's raw output is a score, not a probability. For most conditions OpthaAI converts the score with a
-          calibration fitted on separate validation images, so that, on images like the validation set, a 30 percent
-          estimate means that roughly 30 in 100 similar images had the condition. When there were too few validation
-          images with the condition (or without it) to fit a calibration, or the fit was unreliable, the score is
-          converted to a percentage without that correction. This mostly affects experimental conditions, whose
-          percentages may be less well calibrated. For every condition, the true chance can be quite different in a
-          different population.
+          A network's raw output is a score, not a probability. For most conditions OpthaAI converts the score into a
+          percentage with a calibration fitted on separate validation images, so that, on images like the validation
+          set, a 30 percent estimate means that roughly 30 in 100 similar images had the condition. When there were too
+          few validation images with the condition (or without it) to fit a calibration, or the fit was unreliable,
+          the score is converted to a percentage without that correction. This mostly affects experimental
+          conditions, whose percentages may be less well calibrated.
         </p>
-        <p>Each probability is then placed in one of three bands, using two thresholds set separately for each condition:</p>
+        <div className="my-5 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-[0.95rem] leading-7 text-navy-900">
+          <p className="m-0">
+            <strong>The percentage is not your chance of having the disease.</strong> It is the model&apos;s estimate,
+            calibrated on validation images whose mix of healthy and diseased eyes comes from research datasets and is
+            not that of any real population. In people without symptoms most of these conditions are much rarer, so
+            the true chance is usually lower; in an eye clinic it can be higher. Go by the band and the advice, not
+            the exact number.
+          </p>
+        </div>
+        <p>
+          Each percentage is then placed in one of three bands, using two cut-offs (thresholds) chosen separately for
+          each condition on the same validation images:
+        </p>
         <BandLegend />
         <p>
-          The lower threshold was chosen so that about 90 percent of validation images with the condition reached at
-          least Possible (about 90 percent sensitivity). That also means about 1 in 10 were still labeled Low. The
-          higher threshold was chosen so that about 95 percent of images without the condition stayed below Likely
-          (about 95 percent specificity).
+          The lower cut-off, where Possible starts, is set so that at least about 90 percent of the validation images
+          with the condition are shown as Possible or Likely (about 90 percent sensitivity). So up to about 1 in 10
+          can still be labeled Low. The higher cut-off, where Likely starts, is set so that about 95 percent of the
+          validation images without the condition stay below it (about 95 percent specificity).
+        </p>
+        <p>
+          Two simple rules keep the band in line with the number you see: an estimate of 50 percent or more is never
+          Low, 90 percent or more is always Likely, and Likely always means at least 50 percent. Conditions with too
+          few validation images use cut-offs of 30 and 70 percent.
         </p>
         <BandScaleExample manifest={manifest} />
+        <p>
+          How well this worked was then measured on separate test images that played no part in choosing the
+          cut-offs. The <Link to="/models">Models page</Link> shows, for each condition, how many test images in each
+          band really had the condition, and whether the percentages were about right, too high or too low.
+        </p>
+        <ThresholdRule />
       </Step>
 
       <Step id="heatmaps" n={6} title="Heatmaps: where the model looked">
@@ -352,6 +380,46 @@ function PreprocessFigure({ manifest }: { manifest: Manifest }) {
   )
 }
 
+/** The exact cut-off rule (training/evaluate.py, thresholds()), collapsed for readers who want it. */
+function ThresholdRule() {
+  return (
+    <Disclosure summary="The exact rule (technical details)" className="my-6">
+      <ul className="my-2 list-disc space-y-2 pl-5 text-sm leading-6 text-navy-800">
+        <li>
+          Calibration and cut-offs use the validation images of the datasets that have images both with and without
+          the condition (all labelled validation images if there are too few of those). Platt scaling needs at least
+          10 validation images with and 10 without the condition; otherwise the raw score is used.
+        </li>
+        <li>
+          Two starting points are found on the calibrated validation percentages: the highest cut-off that still
+          keeps at least 90 percent sensitivity, and the lowest cut-off that gives about 95 percent specificity.
+        </li>
+        <li>
+          The lower of the two becomes the Possible cut-off and the higher one the Likely cut-off. When the model
+          separates images with and without the condition only moderately well, the 90 percent sensitivity point is
+          the lower one; when it separates them very cleanly, the 95 percent specificity point is lower, and the two
+          swap roles.
+        </li>
+        <li>
+          The Possible cut-off is at most 50 percent. If it would be below 5 percent, it is raised to 5 percent only
+          when validation sensitivity stays at or above 90 percent there.
+        </li>
+        <li>
+          The Likely cut-off is kept between 50 and 90 percent and never below the Possible cut-off.
+        </li>
+        <li>
+          With fewer than 5 validation images with or without the condition, the cut-offs are 30 and 70 percent.
+        </li>
+        <li>
+          Test results (AUC, sensitivity, specificity, calibration) are then measured on the test images. The headline
+          numbers use only test datasets with both images with and without the condition; one-class datasets are
+          reported per dataset only.
+        </li>
+      </ul>
+    </Disclosure>
+  )
+}
+
 const BANDS: Band[] = ['low', 'possible', 'likely']
 
 function BandLegend() {
@@ -366,10 +434,10 @@ function BandLegend() {
             </span>
             <span className="mt-1 block text-sm leading-6 text-navy-800">
               {b === 'low'
-                ? 'Below the screening threshold. '
+                ? 'Below the Possible cut-off. '
                 : b === 'possible'
-                  ? 'Between the two thresholds. '
-                  : 'At or above the high threshold. '}
+                  ? 'From the Possible cut-off up to the Likely cut-off. '
+                  : 'At or above the Likely cut-off. '}
               {BAND_ADVICE[b]}
             </span>
           </li>
@@ -421,7 +489,7 @@ function BandScaleExample({ manifest }: { manifest: Manifest | null }) {
       <figcaption className="mt-3 text-sm leading-6 text-navy-700">
         For this condition, an estimate below {thresholdPercent(screen)} is Low, from {thresholdPercent(screen)} up to{' '}
         {thresholdPercent(high)} is Possible, and {thresholdPercent(high)} or more is Likely. Other conditions have their
-        own thresholds, listed on the <Link to="/models" className="font-semibold text-brand-700 underline">Models page</Link>.
+        own cut-offs, listed on the <Link to="/models" className="font-semibold text-brand-700 underline">Models page</Link>.
       </figcaption>
     </figure>
   )

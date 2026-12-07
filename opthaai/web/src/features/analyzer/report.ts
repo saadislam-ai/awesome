@@ -21,7 +21,8 @@ export interface ReportTask {
   band: string
   experimental: boolean
   thresholds: { screen: number; high: number }
-  validation_auc: number | null
+  /** AUC measured on the test images (manifest `metrics.auc`), null while pending. */
+  test_auc: number | null
 }
 
 export interface ReportImage {
@@ -131,7 +132,7 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
         band: t.band,
         experimental: t.experimental,
         thresholds: { screen: t.thresholds.screen, high: t.thresholds.high },
-        validation_auc: spec?.tasks.find((s) => s.key === t.key)?.metrics?.auc ?? null,
+        test_auc: spec?.tasks.find((s) => s.key === t.key)?.metrics?.auc ?? null,
       })),
       dr_severity: r.grade
         ? {

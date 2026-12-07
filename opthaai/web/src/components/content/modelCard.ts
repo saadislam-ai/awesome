@@ -311,26 +311,49 @@ export function accuracyStatus(a: TaskAccuracy): 'measured' | 'too-few' | 'pendi
  */
 export const CALIBRATION_LIMIT = 0.5
 
-export type CalibrationVerdict = 'too-high' | 'too-low' | 'about-right'
+/**
+ * From this distance on (log-odds), the percentages count as much too high
+ * or much too low: at -1 a shown 10 percent matched only about 4 percent of
+ * images with the condition, at +1 about 23 percent (calibration in the
+ * large: `sigmoid(logit(p) + intercept)`, see `calibratedShare`).
+ */
+export const CALIBRATION_STRONG_LIMIT = 1
+
+export type CalibrationVerdict = 'much-too-high' | 'too-high' | 'about-right' | 'too-low' | 'much-too-low'
 
 /** Verdict on the calibration intercept, or null when it is not available. */
 export function calibrationVerdict(intercept: number | null | undefined): CalibrationVerdict | null {
   if (intercept === null || intercept === undefined || !Number.isFinite(intercept)) return null
+  if (intercept <= -CALIBRATION_STRONG_LIMIT) return 'much-too-high'
   if (intercept < -CALIBRATION_LIMIT) return 'too-high'
+  if (intercept >= CALIBRATION_STRONG_LIMIT) return 'much-too-low'
   if (intercept > CALIBRATION_LIMIT) return 'too-low'
   return 'about-right'
 }
 
 const VERDICT_WORDS: Record<CalibrationVerdict, string> = {
+  'much-too-high': 'much too high',
   'too-high': 'somewhat too high',
-  'too-low': 'somewhat too low',
   'about-right': 'about right',
+  'too-low': 'somewhat too low',
+  'much-too-low': 'much too low',
 }
 
-/** "somewhat too high", "somewhat too low", "about right", or null. */
+/** "much too high", "somewhat too high", "about right", "somewhat too low", "much too low", or null. */
 export function calibrationWords(cal: Pick<CalibrationStats, 'intercept'> | null | undefined): string | null {
   const v = calibrationVerdict(cal?.intercept)
   return v ? VERDICT_WORDS[v] : null
+}
+
+/**
+ * A shown percentage `p` (0..1, exclusive) moved by a calibration
+ * intercept: roughly how often the condition was really present among
+ * images shown with `p` (calibration in the large, ignoring the slope).
+ * `calibratedShare(0.1, -1)` is about 0.04.
+ */
+export function calibratedShare(p: number, intercept: number): number {
+  const z = Math.log(p / (1 - p)) + intercept
+  return 1 / (1 + Math.exp(-z))
 }
 
 /**
@@ -365,15 +388,64 @@ export function testImagesSentence(a: Pick<TaskAccuracy, 'nPos' | 'nNeg' | 'test
   return `Measured on ${formatCount(a.nPos + a.nNeg)} test images${from}: ${formatCount(a.nPos)} with the condition and ${formatCount(a.nNeg)} without.`
 }
 
-/** The reasons of `experimental_reason` as a list (split at ";"), first letter capitalized. */
+/**
+ * One reason of `experimental_reason` in the site's words: "positive
+ * training images" becomes "training images with the condition" (the rest
+ * of the site never says "positive").
+ */
+function plainReason(r: string): string {
+  return r
+    .replace(/\bpositive (training|test|validation) images?\b/gi, '$1 images with the condition')
+    .replace(/\b1 (training|test|validation) images\b/g, '1 $1 image')
+}
+
+/** The reasons of `experimental_reason` as a list (split at ";"), in plain words, first letter capitalized. */
 export function experimentalReasons(task: TaskSpec): string[] {
   const r = experimentalReason(task)
   if (!r) return []
   return r
     .split(';')
-    .map((s) => s.trim())
+    .map((s) => plainReason(s.trim()))
     .filter(Boolean)
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+}
+
+/** First letter in lower case, unless the first word is an acronym or a name with inner capitals ("OCTDL", "RFMiD"). */
+function lowerFirstWord(s: string): string {
+  return /^[A-Z][a-z]*(\s|$)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
+}
+
+/**
+ * The reasons as one sentence without the final full stop: "Only 44
+ * training images with the condition; trained on a single data source".
+ * Null when the manifest gives no reason.
+ */
+export function experimentalReasonText(task: TaskSpec): string | null {
+  const reasons = experimentalReasons(task)
+  if (reasons.length === 0) return null
+  return reasons.map((r, i) => (i === 0 ? r : lowerFirstWord(r))).join('; ')
+}
+
+/**
+ * True when a reason quotes the sensitivity on one dataset ("misses more
+ * cases on OCTDL images (sensitivity 77 percent)"), so a sensitivity shown
+ * next to it must say that it is across all test images.
+ */
+export function reasonQuotesDatasetSensitivity(task: TaskSpec): boolean {
+  return /\bon .+ images \(sensitivity\b/i.test(experimentalReason(task) ?? '')
+}
+
+/**
+ * The sensitivity at the Possible cut-off as a count: `found` of the
+ * `withCondition` headline test images with the condition were shown as
+ * Possible or Likely. Null when the rate or the count is missing.
+ */
+export function sensitivityCount(task: TaskSpec): { found: number; withCondition: number } | null {
+  const m = obj(task.metrics)
+  const sens = num(m?.sensitivity)
+  const nPos = count(m?.n_pos)
+  if (sens === null || nPos === null || nPos === 0 || sens < 0 || sens > 1) return null
+  return { found: Math.round(sens * nPos), withCondition: nPos }
 }
 
 /** Why a one-class test dataset shows only one measure. */
@@ -393,6 +465,105 @@ export function oneClassNote(measures: SourceMeasures): string | null {
 /** A dataset's caveat (`note`), if given. */
 export function datasetNote(d: DatasetSpec): string | null {
   return str(d.note)
+}
+
+/** Lower-case words with punctuation trimmed at both ends: "OCTDL:" gives "octdl". */
+function words(s: string): string[] {
+  return s
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''))
+    .filter(Boolean)
+}
+
+/**
+ * The dataset entry (`models.<m>.datasets`) that a per-dataset result
+ * belongs to. Results are keyed by a short name ("OCTDL", "Kermany 2018
+ * OCT"), datasets carry a long one ("OCTDL: Optical Coherence Tomography
+ * Dataset for Deep Learning", "Kermany et al. 2018, labeled OCT images
+ * (v3)"). Matched on a `short_name` or `key` field if the manifest has one,
+ * on the exact name, or when every word of the short name is a word of the
+ * long one; only when exactly one dataset fits, else null.
+ */
+export function datasetForSource(source: string, datasets: readonly DatasetSpec[]): DatasetSpec | null {
+  const s = source.trim()
+  if (!s) return null
+  const one = (list: readonly DatasetSpec[]) => (list.length === 1 ? list[0] : null)
+  const byField = one(datasets.filter((d) => str(d.short_name) === s || str(d.key) === s))
+  if (byField) return byField
+  const exact = one(datasets.filter((d) => typeof d.name === 'string' && d.name.trim() === s))
+  if (exact) return exact
+  const want = words(s)
+  if (want.length === 0) return null
+  return one(
+    datasets.filter((d) => {
+      if (typeof d.name !== 'string') return false
+      const have = new Set(words(d.name))
+      return want.every((w) => have.has(w))
+    }),
+  )
+}
+
+/** A dataset caveat, under the name the results use (`source`) and the dataset's full name. */
+export interface DatasetNoteRef {
+  source: string
+  dataset: string
+  note: string
+}
+
+export interface ModelDatasetNotes {
+  /** Result name ("OCTDL") to the note of its dataset. */
+  bySource: Record<string, DatasetNoteRef>
+  /** Notes of datasets that no result name could be matched to: show them with every condition. */
+  unmatched: DatasetNoteRef[]
+}
+
+/** Every dataset name a model's results use: per-dataset results, test sets and validation sources. */
+function sourceNames(spec: Pick<ModelSpec, 'tasks'>): string[] {
+  const names = new Set<string>()
+  for (const t of Array.isArray(spec.tasks) ? spec.tasks : []) {
+    const m = obj(t?.metrics)
+    for (const n of [...strList(m?.test_sets), ...strList(m?.other_test_sets), ...Object.keys(obj(m?.per_source) ?? {})]) names.add(n)
+    for (const n of strList(obj((t as unknown as Record<string, unknown> | null)?.validation)?.sources)) names.add(n)
+  }
+  return [...names]
+}
+
+/** The dataset notes of a model, matched to the names its results use. */
+export function modelDatasetNotes(spec: Pick<ModelSpec, 'tasks' | 'datasets'>): ModelDatasetNotes {
+  const datasets = Array.isArray(spec.datasets) ? spec.datasets.filter((d) => obj(d) !== null) : []
+  const bySource: Record<string, DatasetNoteRef> = {}
+  const used = new Set<DatasetSpec>()
+  for (const source of sourceNames(spec)) {
+    const d = datasetForSource(source, datasets)
+    if (!d) continue
+    used.add(d)
+    const note = datasetNote(d)
+    if (note) bySource[source] = { source, dataset: d.name, note }
+  }
+  const unmatched = datasets.flatMap((d) => {
+    const note = datasetNote(d)
+    return note && !used.has(d) ? [{ source: String(d.name), dataset: String(d.name), note }] : []
+  })
+  return { bySource, unmatched }
+}
+
+/** The notes of these result names, in their order, each dataset once. */
+export function notesFor(sources: readonly string[], notes: ModelDatasetNotes): DatasetNoteRef[] {
+  const seen = new Set<string>()
+  return sources.flatMap((s) => {
+    const n = notes.bySource[s]
+    if (!n || seen.has(n.dataset)) return []
+    seen.add(n.dataset)
+    return [n]
+  })
+}
+
+/** True when any dataset of the manifest has a note. */
+export function hasDatasetNotes(manifest: Manifest): boolean {
+  return (['fundus', 'oct'] as const).some((k) =>
+    (Array.isArray(manifest.models[k]?.datasets) ? manifest.models[k].datasets : []).some((d) => obj(d) !== null && datasetNote(d) !== null),
+  )
 }
 
 export interface SourceMetric {

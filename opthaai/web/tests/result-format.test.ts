@@ -32,7 +32,7 @@ function textOf(html: string, testId: string): string[] {
 }
 
 describe('probabilities near a band threshold', () => {
-  // Any abnormality just below its screening threshold (Low), dr just below its high threshold (Possible).
+  // Any abnormality just below its Possible cut-off (Low), dr just below its Likely cut-off (Possible).
   const tasks = [task('dr', 0, 0.6996), task('glaucoma', 1, 0.05), task('abnormal', 2, 0.2996)]
   const result = {
     kind: 'fundus',
@@ -65,15 +65,15 @@ describe('probabilities near a band threshold', () => {
         createElement(List, { result, diseases: summary.diseases, spec: undefined, heatmapKey: null, onShowHeatmap: () => {}, heatmapAvailable: false }),
       ),
     )
-    // Any abnormality: 29.9% (Low), never "30% (Low)" next to a 30% screening threshold.
+    // Any abnormality: 29.9% (Low), never "30% (Low)" next to a 30% Possible cut-off.
     expect(textOf(summaryHtml, 'abnormal-p')).toEqual(['29.9%'])
-    expect(summaryHtml).toContain('Estimated probability 29.9%. Screening threshold 30.0%, high threshold 70.0%.')
+    expect(summaryHtml).toContain('Estimated probability 29.9%. Possible from 30%, Likely from 70%.')
     // The headline and its condition row agree: 69.9% (Possible), not 70%.
     const rows = Object.fromEntries(
       [...listHtml.matchAll(/data-key="([^"]+)"[\s\S]*?data-testid="condition-p"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]),
     )
     expect(rows.dr).toBe('69.9%')
     expect(summaryHtml).toMatch(new RegExp(`Most notable finding:</span> dr, ${rows.dr.replace('.', '\\.')} \\(\\s*Possible`))
-    expect(listHtml).toContain('Estimated probability 69.9%. Screening threshold 30.0%, high threshold 70.0%.')
+    expect(listHtml).toContain('Estimated probability 69.9%. Possible from 30%, Likely from 70%.')
   })
 })

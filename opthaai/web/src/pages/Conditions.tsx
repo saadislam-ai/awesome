@@ -5,9 +5,10 @@
  * By Dr. Saad Islam
  */
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { EmergencyNotice, MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import { conditionEntries, MODEL_KINDS, MODALITY_GROUP_LABEL, type ConditionEntry } from '../components/content/conditionList.ts'
+import { modelsHref } from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { ButtonLink } from '../components/ui/Button.tsx'
@@ -202,8 +203,13 @@ function ConditionSection({ entry }: { entry: ConditionEntry }) {
         <p className="mt-3 max-w-3xl text-lg leading-8 text-navy-700">{entry.summary}</p>
         {entry.experimental ? (
           <p className="mt-3 max-w-3xl text-sm leading-6 text-violet-900">
-            Experimental estimate: the model has limited or less reliable validation data for this condition
-            {entry.experimentalReason ? ` (${entry.experimentalReason})` : ''}, so its estimate is less reliable.
+            Experimental estimate: treat it with extra caution.{' '}
+            {entry.experimentalReason
+              ? `Why: ${entry.experimentalReason}.`
+              : 'The data for this condition are limited or less reliable.'}{' '}
+            <Link to={modelsHref(entry.kind, entry.key)} className="font-semibold underline underline-offset-2">
+              See the test results<span className="sr-only"> for {entry.name}</span>
+            </Link>
           </p>
         ) : null}
       </header>

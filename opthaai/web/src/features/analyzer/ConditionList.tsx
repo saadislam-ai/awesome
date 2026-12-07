@@ -2,10 +2,11 @@
  * Per-condition results, sorted by band then probability (the order of
  * summarizeResult, so a flagged condition never sits below a Low one even
  * though thresholds differ per condition): name, probability, bar with
- * threshold markers, risk band (color + icon + text), "experimental" tag,
- * a short metrics line (test AUC and sensitivity from the manifest,
- * "pending" when null) linking to the condition's accuracy details on the
- * Models page (/models#<kind>-<key>), an expandable
+ * threshold markers, risk band (color + icon + text), "experimental" tag
+ * with its reason in the row (also in print), a short metrics line (test
+ * AUC, and sensitivity with how many test images with the condition it was
+ * measured on; "pending" when null) linking to the condition's accuracy
+ * details on the Models page (/models#<kind>-<key>), an expandable
  * description with a link to the conditions guide, and a button to show the
  * condition's heatmap (the buttons pick which heatmap is on the image: the
  * one whose heatmap is drawn is pressed, none while the viewer shows the
@@ -20,7 +21,14 @@ import { RiskBadge } from '../../components/ui/RiskBadge.tsx'
 import { IconCheckCircle, IconChevronDown, IconFlask } from '../../components/ui/icons.tsx'
 import type { GradeResult, ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
 import { conditionHref } from '../../content/conditions.ts'
-import { experimentalReason, modelsHref } from '../../components/content/modelCard.ts'
+import {
+  experimentalReasonText,
+  formatCount,
+  modelsHref,
+  reasonQuotesDatasetSensitivity,
+  sensitivityCount,
+  thresholdPercent,
+} from '../../components/content/modelCard.ts'
 import { formatCI, formatMetric, type ModelKind, type ModelSpec, type TaskSpec } from '../../lib/manifest.ts'
 import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
@@ -102,7 +110,10 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
   const auc = formatMetric(m?.auc ?? null)
   const sensitivity = formatMetric(m?.sensitivity ?? null, 'percent')
   const hasCI = !!m?.auc_ci
-  const reason = spec ? experimentalReason(spec) : null
+  const reason = spec ? experimentalReasonText(spec) : null
+  const counted = spec ? sensitivityCount(spec) : null
+  // The reason quotes the sensitivity on one dataset: say that this one is across all test images.
+  const acrossAll = !!spec && task.experimental && reasonQuotesDatasetSensitivity(spec)
   const details = modelsHref(kind, task.key)
   return (
     <li className="print-avoid-break p-3 sm:p-4" data-testid="condition-row" data-key={task.key} data-band={task.band}>
@@ -111,11 +122,18 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
           <p className="font-semibold text-navy-950">
             <span className="mr-1.5">{task.name}</span>
             {task.experimental ? (
-              <Badge tone="experimental" icon={<IconFlask size={12} />} title="Limited or less reliable validation data" className="align-[0.1em]">
+              <Badge tone="experimental" icon={<IconFlask size={12} />} title="Less reliable: see why" className="align-[0.1em]">
                 Experimental
               </Badge>
             ) : null}
           </p>
+          {task.experimental ? (
+            // In the row itself (and in print), not only in the collapsed panel.
+            <p className="mt-0.5 text-xs leading-5 text-violet-900" data-testid="experimental-why">
+              Experimental: treat with extra caution.{' '}
+              {reason ? `Why: ${reason}.` : 'The data for this condition are limited or less reliable.'}
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-lg font-bold text-navy-950 tabular-nums" data-testid="condition-p">
@@ -132,7 +150,15 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
             <span className="max-sm:hidden">Test </span>AUC: <span className={cn('font-medium', auc === 'pending' ? 'text-navy-500 italic' : 'text-navy-800')}>{auc}</span>
             {sensitivity !== 'pending' ? (
               <>
-                , sensitivity: <span className="font-medium text-navy-800">{sensitivity}</span>
+                , sensitivity{acrossAll ? ' across all test images' : ''}:{' '}
+                <span className="font-medium text-navy-800">{sensitivity}</span>
+                {counted ? (
+                  <>
+                    {' '}
+                    ({formatCount(counted.found)} of {formatCount(counted.withCondition)}
+                    {acrossAll ? ' with the condition' : ' test images with the condition'})
+                  </>
+                ) : null}
               </>
             ) : null}
           </span>
@@ -182,9 +208,8 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
         {spec?.description ? <p>{spec.description}</p> : null}
         {task.experimental ? (
           <p className="text-violet-900">
-            Experimental: the model has limited or less reliable validation data for this condition
-            {reason ? ` (${reason})` : ''}, so the estimate is less reliable and is never shown as the main finding
-            unless nothing else is flagged.
+            Because it is experimental, this condition is never shown as the main finding unless nothing else is
+            flagged.
           </p>
         ) : null}
         <p className="text-xs text-navy-600">
@@ -192,8 +217,7 @@ function ConditionRow({ kind, task, spec, grade, qwk, shown, onShowHeatmap, heat
           {hasCI ? ` (95% range ${formatCI(m?.auc_ci ?? null)})` : ''}, sensitivity {sensitivity}, specificity{' '}
           {formatMetric(m?.specificity ?? null, 'percent')}
           {m?.test_sets && m.test_sets.length > 0 ? ` (${m.test_sets.join(', ')})` : ''}. Cut-offs, chosen on validation
-          images: Possible from {formatPercent(task.thresholds.screen, task.thresholds)}, Likely from{' '}
-          {formatPercent(task.thresholds.high, task.thresholds)}.
+          images: Possible from {thresholdPercent(task.thresholds.screen)}, Likely from {thresholdPercent(task.thresholds.high)}.
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <Link to={conditionHref(kind, task.key)} className="font-semibold text-brand-700 underline underline-offset-2">

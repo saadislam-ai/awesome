@@ -146,9 +146,9 @@ export function nextStepFor(
 
 /** One-line meaning of each band for a single condition. */
 export const BAND_MEANING: Record<Band, string> = {
-  low: 'Below the screening threshold',
-  possible: 'Between the screening and high thresholds',
-  likely: 'Above the high threshold',
+  low: 'Below the Possible cut-off',
+  possible: 'From the Possible cut-off up to the Likely cut-off',
+  likely: 'At or above the Likely cut-off',
 }
 
 /** Explanation of the heatmap, shown next to the viewer and in the report. */
@@ -161,4 +161,4 @@ export const HEATMAP_EXPLANATION = {
 
 /** Explanation of how probabilities work, shown once per result. */
 export const PROBABILITY_NOTE =
-  'Each percentage is an independent estimate for one condition, so they do not add up to 100%. Bars show the screening threshold (S) and the high threshold (H) used for the Low, Possible and Likely bands.'
+  'Each percentage is an independent estimate for one condition, so they do not add up to 100%. On each bar, S marks where Possible starts and H where Likely starts; each condition has its own cut-offs.'

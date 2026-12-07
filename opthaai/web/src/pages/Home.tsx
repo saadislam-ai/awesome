@@ -1,13 +1,13 @@
 /**
  * Home: hero with the analyzer entry point (UploadHero), how it works,
- * conditions screened for (from the manifest), privacy promise, validation
- * snapshot (from the manifest), audience, FAQ and the safety strip.
+ * conditions screened for (from the manifest), privacy promise, test
+ * results snapshot (from the manifest), audience, FAQ and the safety strip.
  * By Dr. Saad Islam
  */
 import { Link } from 'react-router-dom'
 import { EmergencyNotice, MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
 import { conditionEntries, MODEL_KINDS, MODALITY_GROUP_LABEL } from '../components/content/conditionList.ts'
-import { gateMetrics, gradeMetrics } from '../components/content/modelCard.ts'
+import { formatAucRange, gateMetrics, gradeMetrics } from '../components/content/modelCard.ts'
 import { StatTile } from '../components/content/StatTile.tsx'
 import { Container, Section } from '../components/layout/Container.tsx'
 import { Accordion } from '../components/ui/Disclosure.tsx'
@@ -35,7 +35,6 @@ import {
   abnormalTask,
   diseaseTasks,
   formatBytes,
-  formatCI,
   formatMetric,
   totalDownloadBytes,
   useManifest,
@@ -53,7 +52,7 @@ export default function Home() {
       <Steps />
       <ConditionsOverview manifest={manifest} />
       <PrivacyPromise manifest={manifest} />
-      <ValidationSnapshot manifest={manifest} />
+      <TestResultsSnapshot manifest={manifest} />
       <Audience />
       <Faq manifest={manifest} />
       <SafetyStrip />
@@ -223,9 +222,9 @@ function ConditionsOverview({ manifest }: { manifest: Manifest | null }) {
         <p className="mt-8 flex items-start gap-2 text-sm leading-6 text-navy-700">
           <IconFlask size={18} className="mt-0.5 shrink-0 text-violet-700" />
           <span>
-            Conditions marked <strong className="font-semibold">experimental</strong> have limited or less reliable
-            validation data (for example few training images, a single data source or lower measured accuracy). Their
-            estimates are less reliable.
+            A condition is marked <strong className="font-semibold">experimental</strong> when its data are thin (for
+            example few images with the condition, or a single data source) or it does clearly worse on any one test
+            dataset. Its estimates are less reliable; the Models page says why for each one.
           </span>
         </p>
       </Container>
@@ -323,7 +322,13 @@ function PrivacyPromise({ manifest }: { manifest: Manifest | null }) {
   )
 }
 
-function ValidationSnapshot({ manifest }: { manifest: Manifest | null }) {
+/** AUC with its 95 percent range as "AUC, 95% range 0.998 to 1.000", or the plain meaning when there is no range. */
+function aucNote(ci: [number, number] | null | undefined): string {
+  const range = formatAucRange(ci)
+  return range ? `AUC, 95% range ${range}` : 'AUC (area under the ROC curve)'
+}
+
+function TestResultsSnapshot({ manifest }: { manifest: Manifest | null }) {
   const fundus = manifest?.models.fundus
   const oct = manifest?.models.oct
   const fAbn = fundus ? abnormalTask(fundus) : undefined
@@ -340,30 +345,30 @@ function ValidationSnapshot({ manifest }: { manifest: Manifest | null }) {
     : []
 
   return (
-    <Section aria-labelledby="validation-title">
+    <Section aria-labelledby="test-results-title">
       <Container size="xl">
         <SectionHeading
-          id="validation-title"
-          eyebrow="Validation snapshot"
+          id="test-results-title"
+          eyebrow="Test results"
           title="How well do the models perform?"
           lead="Measured on test images from public datasets that the models never saw during training. Real-world performance is usually lower."
         />
         {manifest?.stub ? (
           <Callout tone="warning" title="Demo models installed" icon={<IconFlask />} className="mt-8 max-w-3xl">
-            The models on this site are currently placeholders with random predictions. Validation results will appear
-            here when the trained models are installed.
+            The models on this site are currently placeholders with random predictions. Test results will appear here
+            when the trained models are installed.
           </Callout>
         ) : null}
         <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile
             label="Fundus: any abnormality"
-            value={formatMetric(fAbn?.metrics?.auc ?? null, 'decimal', 2)}
-            note={fAbn?.metrics?.auc_ci ? `AUC, 95% CI ${formatCI(fAbn.metrics.auc_ci, 2)}` : 'AUC (area under the ROC curve)'}
+            value={formatMetric(fAbn?.metrics?.auc ?? null, 'decimal', 3)}
+            note={aucNote(fAbn?.metrics?.auc_ci)}
           />
           <StatTile
             label="OCT: any abnormality"
-            value={formatMetric(oAbn?.metrics?.auc ?? null, 'decimal', 2)}
-            note={oAbn?.metrics?.auc_ci ? `AUC, 95% CI ${formatCI(oAbn.metrics.auc_ci, 2)}` : 'AUC (area under the ROC curve)'}
+            value={formatMetric(oAbn?.metrics?.auc ?? null, 'decimal', 3)}
+            note={aucNote(oAbn?.metrics?.auc_ci)}
           />
           <StatTile
             label="Diabetic retinopathy grade"
@@ -399,7 +404,7 @@ function ValidationSnapshot({ manifest }: { manifest: Manifest | null }) {
                         : 'shrink-0 font-semibold text-navy-950 tabular-nums'
                     }
                   >
-                    {task.metrics?.auc == null ? 'Pending' : formatMetric(task.metrics.auc, 'decimal', 2)}
+                    {task.metrics?.auc == null ? 'Pending' : formatMetric(task.metrics.auc, 'decimal', 3)}
                   </span>
                 </li>
               ))}

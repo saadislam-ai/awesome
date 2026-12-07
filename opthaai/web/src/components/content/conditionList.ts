@@ -13,6 +13,7 @@ import {
   type ConditionContent,
 } from '../../content/conditions.ts'
 import { diseaseTasks, type Manifest, type ModelKind } from '../../lib/manifest.ts'
+import { experimentalReasonText } from './modelCard.ts'
 
 export interface ConditionEntry {
   kind: ModelKind
@@ -21,7 +22,7 @@ export interface ConditionEntry {
   /** Short summary (guide content, else the manifest description). */
   summary: string
   experimental: boolean
-  /** Why the task is experimental, when the manifest says so. */
+  /** Why the task is experimental, in plain words without a final full stop, when the manifest says so. */
   experimentalReason: string | null
   anchor: string
   href: string
@@ -47,14 +48,13 @@ export function conditionEntries(manifest: Manifest | null, kind: ModelKind): Co
   }
   return diseaseTasks(manifest.models[kind]).map((t) => {
     const content = conditionContent(kind, t.key)
-    const reason = (t as { experimental_reason?: unknown }).experimental_reason
     return {
       kind,
       key: t.key,
       name: t.name || content?.title || t.key,
       summary: content?.summary ?? t.description,
       experimental: t.experimental,
-      experimentalReason: typeof reason === 'string' && reason.trim() ? reason.trim() : null,
+      experimentalReason: experimentalReasonText(t),
       anchor: conditionAnchor(kind, t.key),
       href: conditionHref(kind, t.key),
       content,

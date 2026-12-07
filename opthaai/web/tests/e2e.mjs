@@ -24,7 +24,10 @@
  *    and the "Any abnormality" band against the Python results, and the
  *    probabilities of the JSON report (within the file's band_margin, 0.01).
  *    A probability within that margin of a threshold may take either
- *    neighbouring band. Otherwise this part prints SKIPPED.
+ *    neighbouring band. With trained models a missing file, or one made for
+ *    another manifest version or other model files, FAILS (the "forgot to
+ *    regenerate after make_manifest.py" case); E2E_ALLOW_STALE=1 turns that
+ *    into SKIPPED. With the stub manifest this part prints SKIPPED.
  *
  * The manifest checked is the one served (dist/models/manifest.json), so the
  * suite also runs against trained models copied into dist/models.
@@ -35,6 +38,8 @@
  *                       instead of the built ones (copied into the private dist copy)
  *   E2E_EXPECTATIONS    sample expectations file (default tests/fixtures/sample-expectations.json)
  *   E2E_ONLY=samples    run only the sample prediction comparison
+ *   E2E_ALLOW_STALE=1   skip (instead of failing) the sample comparison when the
+ *                       expectations are missing or for other models
  *
  * By Dr. Saad Islam
  */
@@ -58,6 +63,8 @@ const EXPECTATIONS = resolve(process.env.E2E_EXPECTATIONS || join(root, 'tests',
 const MODELS_OVERRIDE = process.env.E2E_MODELS_DIR ? resolve(process.env.E2E_MODELS_DIR) : null
 // E2E_ONLY=samples: run only the sample prediction comparison (quick check after installing models).
 const SAMPLES_ONLY = process.env.E2E_ONLY === 'samples'
+// E2E_ALLOW_STALE=1: missing or outdated sample expectations skip the comparison instead of failing.
+const ALLOW_STALE = process.env.E2E_ALLOW_STALE === '1'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -327,15 +334,28 @@ async function checkSamplePredictions(page, manifest) {
     console.log('  SKIPPED: the served manifest is a stub (random demo models)')
     return
   }
+  // Trained models: missing or outdated expectations mean the comparison was forgotten, so they fail.
+  const stale = (why) => {
+    const msg = `${why} (run training/make_sample_expectations.py WEB_DIR; E2E_ALLOW_STALE=1 skips this check)`
+    if (ALLOW_STALE) console.log(`  SKIPPED: ${msg}`)
+    else check(false, msg)
+  }
   if (!existsSync(EXPECTATIONS)) {
-    console.log(`  SKIPPED: ${EXPECTATIONS} does not exist (run training/make_sample_expectations.py WEB_DIR)`)
+    stale(`${EXPECTATIONS} does not exist`)
     return
   }
   const exp = JSON.parse(readFileSync(EXPECTATIONS, 'utf8'))
   if (exp.manifest_version !== manifest.version) {
-    console.log(
-      `  SKIPPED: sample expectations are for manifest version ${exp.manifest_version}, the served manifest is ${manifest.version}` +
-        ' (run training/make_sample_expectations.py WEB_DIR again)',
+    stale(`sample expectations are for manifest version ${exp.manifest_version}, the served manifest is ${manifest.version}`)
+    return
+  }
+  const served = { gate: manifest.gate?.file, fundus: manifest.models?.fundus?.file, oct: manifest.models?.oct?.file }
+  const otherFiles = Object.entries(served).filter(([k, f]) => exp.model_files?.[k] !== f)
+  if (otherFiles.length > 0) {
+    stale(
+      `sample expectations were made with other model files (${otherFiles
+        .map(([k, f]) => `${k}: ${exp.model_files?.[k] ?? 'none'}, served ${f}`)
+        .join('; ')})`,
     )
     return
   }
@@ -573,7 +593,8 @@ async function main() {
         const cardText = await c.innerText()
         check(!/\bNaN\b|\bundefined\b/.test(cardText), `${label}: no "NaN" or "undefined" on the card`)
         if (stub) {
-          check(/Validation AUC: pending/.test(cardText), `${label}: null metrics show "pending"`)
+          // "Test " is hidden below the sm breakpoint, so match "AUC: pending".
+          check(/AUC: pending/.test(cardText), `${label}: null metrics show "pending"`)
         } else {
           const kind = label === 'OCT' ? 'oct' : 'fundus'
           const rowsInfo = await c
@@ -585,7 +606,7 @@ async function main() {
               return typeof auc === 'number' && /AUC: pending/.test(r.text)
             })
             .map((r) => r.key)
-          check(wrong.length === 0, `${label}: conditions with a validation AUC do not show "pending"${wrong.length ? ` (${wrong.join(', ')})` : ''}`)
+          check(wrong.length === 0, `${label}: conditions with a test AUC do not show "pending"${wrong.length ? ` (${wrong.join(', ')})` : ''}`)
         }
         check((await c.locator('[data-testid="next-steps"]').count()) === 1, `${label}: next steps with emergency note are shown`)
         check(

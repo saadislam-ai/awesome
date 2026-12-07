@@ -56,7 +56,7 @@ export function ResultSummary({ summary }: { summary: Summary }) {
           {summary.raisedByCondition ? (
             <p className="mt-1 text-sm leading-6 text-navy-800" data-testid="summary-disagreement">
               This score is {BAND_LABEL[abnormal.band].toLowerCase()}, but at least one condition reached its own
-              threshold, so the overall result follows that condition.
+              Possible or Likely cut-off, so the overall result follows that condition.
             </p>
           ) : null}
         </div>
@@ -67,7 +67,7 @@ export function ResultSummary({ summary }: { summary: Summary }) {
           {BAND_LABEL[headline.band]}){headline.experimental ? ', experimental' : ''}.
         </p>
       ) : (
-        <p className="mt-3 text-sm text-navy-800">No individual condition reached its screening threshold.</p>
+        <p className="mt-3 text-sm text-navy-800">No individual condition reached its Possible cut-off.</p>
       )}
       <p className="mt-2 text-xs leading-5 text-navy-700" data-testid="percentage-meaning">
         The percentages are the AI&apos;s estimates, calibrated on research images with their own mix of healthy and

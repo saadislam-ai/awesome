@@ -90,6 +90,8 @@ PRETRAINED = [
 MIN_SOURCE_POS = 20        # per-source checks need at least this many positive test images
 MIN_SOURCE_SENS = 0.80     # sensitivity at the Possible cut-off on any such source
 MIN_SOURCE_AUC_LB = 0.75   # lower bound of the AUC 95 percent CI on any such source
+MIN_SOURCE_SPEC = 0.60     # specificity at the Possible cut-off on any source with 20+ negatives
+MIN_VAL_SENS = 0.85        # validation sensitivity at the final Possible cut-off
 
 
 def experimental_flag(key: str, m: dict, n_train_pos: int, n_sources: int) -> tuple[bool, str]:
@@ -105,12 +107,22 @@ def experimental_flag(key: str, m: dict, n_train_pos: int, n_sources: int) -> tu
         reasons.append(f"only {met['n_pos']} positive test images")
     elif met["auc_ci"] and met["auc_ci"][0] < 0.8:
         reasons.append("lower validated accuracy")
+    ops = (m.get("val") or {}).get("operating_points") or {}
+    if ops.get("sensitivity") is not None and ops["sensitivity"] < MIN_VAL_SENS:
+        reasons.append(f"finds fewer cases at the Possible cut-off (validation sensitivity {round(100 * ops['sensitivity'])} percent)")
     for src, e in met.get("per_source", {}).items():
-        if not e.get("informative") or e.get("n_pos", 0) < MIN_SOURCE_POS:
+        if not e.get("informative"):
             continue
-        if e.get("sensitivity") is not None and e["sensitivity"] < MIN_SOURCE_SENS:
-            reasons.append(f"misses more cases on {src} images (sensitivity {round(100 * e['sensitivity'])} percent)")
-        if e.get("auc_ci") and e["auc_ci"][0] < MIN_SOURCE_AUC_LB:
+        # DR: judge sensitivity on moderate or worse DR (needs referral) when
+        # the dataset has grades; mild DR is reported separately.
+        sens = e.get("sensitivity_referable", e.get("sensitivity"))
+        n_sens = e.get("n_referable", e.get("n_pos", 0))
+        if sens is not None and n_sens >= MIN_SOURCE_POS and sens < MIN_SOURCE_SENS:
+            what = "moderate or worse DR" if "sensitivity_referable" in e else "cases"
+            reasons.append(f"misses more {what} on {src} images (sensitivity {round(100 * sens)} percent)")
+        if e.get("n_neg", 0) >= MIN_SOURCE_POS and e.get("specificity") is not None and e["specificity"] < MIN_SOURCE_SPEC:
+            reasons.append(f"more false alarms on {src} images (specificity {round(100 * e['specificity'])} percent)")
+        if e.get("n_pos", 0) >= MIN_SOURCE_POS and e.get("auc_ci") and e["auc_ci"][0] < MIN_SOURCE_AUC_LB:
             reasons.append(f"lower accuracy on {src} images")
     return (len(reasons) > 0, "; ".join(reasons))
 

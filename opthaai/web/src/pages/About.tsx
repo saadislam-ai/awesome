@@ -25,7 +25,7 @@ const PRINCIPLES = [
   {
     icon: <IconEye size={22} />,
     title: 'Transparent',
-    text: 'Validation results, thresholds, datasets and limitations are published on the Models page, including results that are not good.',
+    text: 'Test results, cut-offs, datasets and limitations are published on the Models page, including results that are not good.',
   },
   {
     icon: <IconStethoscope size={22} />,

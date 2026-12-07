@@ -1,12 +1,13 @@
 /**
  * Horizontal probability bar with the band zones (Low / Possible / Likely)
- * tinted in the track and tick markers at the screening (S) and high (H)
- * thresholds. Never relies on color alone: the value and band are given in
+ * tinted in the track and tick markers where Possible (S) and Likely (H)
+ * start (the task's cut-offs, written as on the Models page). Never relies on color alone: the value and band are given in
  * text next to it, and the bar has a full text alternative.
  * By Dr. Saad Islam
  */
 import type { Thresholds } from '../../lib/manifest.ts'
 import { formatPercent, type Band } from '../../lib/math.ts'
+import { thresholdPercent } from '../../components/content/modelCard.ts'
 import { BAND_STYLES } from '../../components/ui/RiskBadge.tsx'
 import { cn } from '../../lib/cn.ts'
 
@@ -23,7 +24,7 @@ const pct = (x: number) => `${Math.max(0, Math.min(1, x)) * 100}%`
 
 export function ProbabilityBar({ p, band, thresholds, showLabels = true, className }: ProbabilityBarProps) {
   const { screen, high } = thresholds
-  const label = `Estimated probability ${formatPercent(p, thresholds)}. Screening threshold ${formatPercent(screen, thresholds)}, high threshold ${formatPercent(high, thresholds)}.`
+  const label = `Estimated probability ${formatPercent(p, thresholds)}. Possible from ${thresholdPercent(screen)}, Likely from ${thresholdPercent(high)}.`
   return (
     <div className={cn('print-exact', className)}>
       <div role="img" aria-label={label} className="relative h-3 w-full overflow-hidden rounded-full ring-1 ring-navy-200 ring-inset">
@@ -47,10 +48,10 @@ export function ProbabilityBar({ p, band, thresholds, showLabels = true, classNa
       </div>
       {showLabels ? (
         <div aria-hidden="true" className="relative mt-0.5 h-3.5 text-[0.65rem] leading-none font-semibold text-navy-500">
-          <span className="absolute -translate-x-1/2" style={{ left: pct(screen) }} title="Screening threshold">
+          <span className="absolute -translate-x-1/2" style={{ left: pct(screen) }} title="Possible starts here">
             S
           </span>
-          <span className="absolute -translate-x-1/2" style={{ left: pct(high) }} title="High threshold">
+          <span className="absolute -translate-x-1/2" style={{ left: pct(high) }} title="Likely starts here">
             H
           </span>
         </div>
