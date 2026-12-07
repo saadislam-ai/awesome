@@ -5,3 +5,18 @@ dist-ssr
 .vercel
 public/ort/
 *.tsbuildinfo
+
+# Stray screenshots and images saved in the web root by manual or e2e runs.
+# Anchored with a leading slash, so images under public/ (icons, samples,
+# og-image) are not affected.
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+
+# Test and coverage output folders
+/test-results/
+/playwright-report/
+/blob-report/
+/coverage/
+/shots/

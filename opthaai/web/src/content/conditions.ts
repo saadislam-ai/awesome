@@ -5,6 +5,11 @@
  *
  * Writing rules: plain language, medically conservative, no promises about
  * accuracy, and never suggest that an AI result replaces an eye examination.
+ * Whatever a condition's usual urgency, its urgency text must never ask
+ * someone to wait for the warning signs that need same-day care: sudden loss
+ * of vision, a curtain or shadow over vision, a shower of new floaters or
+ * flashes, or a new or sudden dark, missing or distorted spot in central
+ * vision (tests/content.test.ts checks this).
  * The manifest stays the source of truth for which tasks exist: a task with
  * no entry here falls back to its manifest name and description.
  *
@@ -91,7 +96,7 @@ const fundus: ConditionContent[] = [
       'Good control of blood sugar, blood pressure and cholesterol slows the disease at every stage. Advanced disease and macular edema are treated by eye specialists with injections of anti-VEGF medicines into the eye, laser treatment, steroid implants or, for bleeding or scar tissue, surgery (vitrectomy). Treatment works best before vision is lost.',
     urgency: {
       level: 'soon',
-      text: 'If the result suggests diabetic retinopathy, arrange a retinal examination with an eye care professional within a few weeks, or sooner if your vision has changed. Everyone with diabetes should have a retinal check at least as often as their care team recommends, usually every one to two years. Sudden loss of vision needs emergency care.',
+      text: 'If the result suggests diabetic retinopathy, arrange a retinal examination with an eye care professional within a few weeks, or sooner if your vision has changed. Everyone with diabetes should have a retinal check at least as often as their care team recommends, usually every one to two years. Sudden loss of vision, or a sudden shower of new floaters, needs emergency care the same day.',
     },
     aiLooksFor:
       'Microaneurysms (tiny red dots), dot and blot hemorrhages, hard exudates (bright yellow deposits), cotton wool spots (pale fluffy patches), beaded veins and abnormal new vessels. The fundus model also estimates the severity grade on the five-step international scale: no DR, mild, moderate or severe non-proliferative, and proliferative.',
@@ -167,7 +172,7 @@ const fundus: ConditionContent[] = [
       'Wet AMD is treated with repeated anti-VEGF injections into the eye, which work best when started early. For dry AMD, stopping smoking and a healthy diet help; specific vitamin and mineral supplements (the AREDS2 formula) can slow progression in people with intermediate or late AMD when advised by an eye care professional. Some countries offer newer treatments for geographic atrophy. Low-vision aids help make the most of remaining sight.',
     urgency: {
       level: 'soon',
-      text: 'Arrange an eye examination within a few weeks if the result suggests AMD. If you notice new distortion or a sudden dark spot in your central vision, see an eye care professional within days, because wet AMD needs prompt treatment.',
+      text: 'Arrange an eye examination within a few weeks if the result suggests AMD. If you notice new or sudden distortion, a sudden dark spot or a new loss of central vision, seek same-day eye care, because wet AMD needs treatment as soon as possible.',
     },
     aiLooksFor:
       'Drusen (small yellow deposits) around the macula, pigment clumping or loss, sharply bordered pale areas of atrophy, and hemorrhage or scarring at the center of the retina.',
@@ -239,7 +244,7 @@ const fundus: ConditionContent[] = [
       'Glasses or contact lenses correct the focus but not the stretching. Regular retinal checks find complications early: anti-VEGF injections treat myopic neovascularization, and laser or surgery treats retinal tears and detachments. In children, myopia control treatments (special lenses or low-dose atropine eye drops) can slow progression.',
     urgency: {
       level: 'routine',
-      text: 'Arrange regular eye examinations as advised. New distortion or loss of central vision needs care within days. Flashes, a shower of floaters or a curtain over your vision is an emergency.',
+      text: 'Arrange regular eye examinations as advised, and sooner if your central vision slowly gets worse. New or sudden distortion, a sudden dark spot or a new loss of central vision needs same-day eye care, because it can be a sign of abnormal blood vessel growth under the macula. Flashes, a shower of new floaters or a curtain or shadow over your vision is an emergency.',
     },
     aiLooksFor:
       'A "tigroid" or tessellated retina where the underlying blood vessels show through, a pale crescent of thinning next to the optic disc, a tilted disc, and patches of wasting (atrophy) around the disc and macula.',
@@ -378,7 +383,7 @@ const fundus: ConditionContent[] = [
       'Retinal tears can often be sealed with laser or freezing treatment. A detachment needs surgery, such as a gas bubble procedure (pneumatic retinopexy), a scleral buckle or a vitrectomy.',
     urgency: {
       level: 'emergency',
-      text: 'If you have flashes, a shower of new floaters or a curtain over your vision, seek emergency eye care today. Do not wait for an online result.',
+      text: 'If the result suggests a retinal detachment, or you have flashes, a shower of new floaters or a curtain or shadow over your vision, seek emergency eye care today. Do not wait for an online result.',
     },
     aiLooksFor:
       'Grey, raised or folded areas of retina in which the normal background pattern disappears, sometimes with a visible tear.',
@@ -409,7 +414,7 @@ const fundus: ConditionContent[] = [
       'Most types have no cure yet. Low-vision aids, mobility training and support services help people make the most of their sight. Complications such as cataract and macular swelling can be treated. A gene therapy is approved for one specific genetic type (RPE65), and many clinical trials are under way. Genetic counseling helps families understand inheritance.',
     urgency: {
       level: 'routine',
-      text: 'Not usually urgent. Arrange an assessment with an eye care professional, who may refer you to a specialist in inherited retinal disease.',
+      text: 'Not usually urgent. Arrange an assessment with an eye care professional, who may refer you to a specialist in inherited retinal disease. A sudden loss of vision, or a sudden dark or distorted spot in your central vision, needs same-day eye care.',
     },
     aiLooksFor:
       'Dark "bone spicule" pigment clumps in the mid-periphery of the retina, narrowed blood vessels and a pale, waxy optic disc.',
@@ -444,7 +449,7 @@ const fundus: ConditionContent[] = [
       'Often observation, because many cases resolve without treatment. If steroids may be the trigger, the prescribing doctor can advise whether they can safely be reduced; do not stop them on your own. Persistent cases may be treated with photodynamic therapy or laser.',
     urgency: {
       level: 'soon',
-      text: 'See an eye care professional within one to two weeks for new central blurring or distortion, to confirm the cause and rule out conditions such as wet AMD.',
+      text: 'See an eye care professional within one to two weeks to confirm the cause. If your central vision has suddenly become blurred or distorted, or you notice a new dark patch in it, seek same-day eye care instead, to rule out conditions such as wet AMD that need treatment straight away.',
     },
     aiLooksFor:
       'A round, slightly raised area or altered reflection at the macula, and pigment changes left by earlier episodes.',
@@ -473,7 +478,7 @@ const fundus: ConditionContent[] = [
       'An established scar cannot be reversed. Treatment targets any disease that is still active, for example anti-VEGF injections for active blood vessel growth or medicines for infection. Low-vision aids and rehabilitation help with daily tasks.',
     urgency: {
       level: 'soon',
-      text: 'If your central vision has changed recently, see an eye care professional promptly to check for active disease. Long-standing, stable scars need routine follow-up.',
+      text: 'See an eye care professional within a few weeks to check whether the disease that caused the scar is still active; long-standing, stable scars then need routine follow-up. A sudden change in your central vision, such as a new dark or distorted spot, needs same-day eye care, because active disease such as wet AMD needs prompt treatment.',
     },
     aiLooksFor: 'A well-defined white, grey or darkly pigmented patch at or near the center of the retina.',
   },
@@ -510,7 +515,7 @@ const oct: ConditionContent[] = [
       'Injections of anti-VEGF medicines into the eye, usually repeated over months to years. Treatment started early preserves more vision.',
     urgency: {
       level: 'prompt',
-      text: 'See an eye care professional within days. Wet AMD is one of the eye conditions where a short delay in treatment can cost vision.',
+      text: 'See an eye care professional within days. Wet AMD is one of the eye conditions where a short delay in treatment can cost vision. If your central vision has suddenly become blurred or distorted, or you notice a new dark spot in it, seek same-day eye care.',
     },
     aiLooksFor:
       'Fluid within or under the retina, an irregular or lifted retinal pigment epithelium (the dark band at the base of the retina), and grey or bright material under the retina.',
@@ -537,7 +542,7 @@ const oct: ConditionContent[] = [
       'Drusen themselves are not treated. Stopping smoking, a healthy diet rich in leafy green vegetables and fish, and, for intermediate AMD, the AREDS2 supplement formula when advised by an eye care professional can lower the risk of progression. Regular checks and home monitoring with an Amsler grid catch wet AMD early.',
     urgency: {
       level: 'routine',
-      text: 'Arrange a routine eye examination. If you notice new distortion or a dark spot in your central vision, see an eye care professional within days.',
+      text: 'Arrange a routine eye examination. If you notice new or sudden distortion, a sudden dark spot or a new loss of central vision, seek same-day eye care, because these can be signs of wet AMD.',
     },
     aiLooksFor: 'Bumps and small mounds in the retinal pigment epithelium line at the base of the retina.',
   },
@@ -570,7 +575,7 @@ const oct: ConditionContent[] = [
       'Anti-VEGF injections into the eye are the usual first treatment when the center of the macula is involved. Steroid implants and laser treatment are other options. Control of blood sugar, blood pressure and cholesterol remains essential.',
     urgency: {
       level: 'soon',
-      text: 'See an eye care professional within a few weeks, or sooner if your vision has dropped.',
+      text: 'See an eye care professional within a few weeks, or sooner if your vision has got worse. A sudden loss of vision, or a sudden dark or distorted spot in your central vision, needs same-day eye care.',
     },
     aiLooksFor:
       'A thickened retina, dark cyst-like pockets of fluid within the retina, fluid under the retina, and small bright spots (exudates).',
@@ -603,7 +608,7 @@ const oct: ConditionContent[] = [
       'Mild membranes are monitored. If distortion or blur interferes with daily life, surgery (vitrectomy with membrane peeling) can remove it.',
     urgency: {
       level: 'routine',
-      text: 'Not usually urgent: arrange a routine eye examination. Sudden loss or marked worsening of vision needs same-day care.',
+      text: 'Not usually urgent: arrange a routine eye examination. A sudden loss or marked worsening of vision, or a new dark or distorted spot in your central vision, needs same-day eye care.',
     },
     aiLooksFor:
       'A bright line on the inner surface of the retina, wrinkling of the retinal surface, thickening, and loss of the normal central dip of the fovea.',
@@ -666,7 +671,7 @@ const oct: ConditionContent[] = [
       'Traction sometimes releases on its own and is monitored. Macular holes are usually treated with vitrectomy surgery and a gas bubble, which closes most holes, with better results when done early.',
     urgency: {
       level: 'soon',
-      text: 'See an eye care professional within one to two weeks for a new blurred or missing spot in your central vision.',
+      text: 'See an eye care professional within one to two weeks to confirm the finding. If you notice a new or sudden dark, missing or distorted spot in your central vision, seek same-day eye care instead: only an examination can tell a macular hole apart from conditions such as wet AMD or a retinal detachment that need treatment straight away.',
     },
     aiLooksFor:
       'The vitreous attached to and lifting the center of the retina, or a gap through the retinal layers at the fovea.',

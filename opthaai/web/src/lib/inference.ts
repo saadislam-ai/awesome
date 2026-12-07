@@ -5,19 +5,24 @@
  *   const client = getInferenceClient()
  *   await client.init(manifest)
  *   const off = client.onProgress((e) => ...)
- *   const img = await decodeImage(file)
- *   const handle = await client.putImage(img)         // keeps one copy in the worker
+ *   const handle = await client.decode(file)          // decoded in the worker, pixels stay there
  *   const gate = await client.runGate(handle)
  *   const res = await client.runModel(gate.suggested ?? 'fundus', handle)
  *   client.releaseImage(handle)
  *
+ * `decode` sends the File itself (a Blob is passed by reference, not copied)
+ * and the worker decodes it and reads its pixels, so a large photo never
+ * blocks the page. Browsers whose workers cannot read pixels (no 2D
+ * OffscreenCanvas) fall back to decoding on the page plus `putImage`.
  * runGate/runModel also accept a raw RGBAImage (copied to the worker).
  * All computation happens on the device.
  *
  * By Dr. Saad Islam
  */
 import type { AnyModelKind, Manifest, ModelKind } from './manifest.ts'
+import { decodeImage, ImageDecodeError } from './decode.ts'
 import type {
+  DecodedImageInfo,
   GateResult,
   InitInfo,
   ModelResult,
@@ -31,12 +36,15 @@ import type { RGBAImage } from './preprocess.ts'
 export type * from './inference-protocol.ts'
 export { decodeImage, ImageDecodeError, ACCEPTED_IMAGE_TYPES, MAX_DECODE_PIXELS } from './decode.ts'
 
-/** Reference to an image stored in the worker by `putImage`. */
+/** Reference to an image stored in the worker by `putImage` or `decode`. */
 export interface ImageHandle {
   id: string
   width: number
   height: number
 }
+
+/** Image decoded by `decode`: the handle plus the sizes the UI shows. */
+export type DecodedImageHandle = ImageHandle & Omit<DecodedImageInfo, 'imageId'>
 
 export type ProgressListener = (event: ProgressEvent, requestId?: number) => void
 
@@ -54,6 +62,10 @@ function isHandle(x: RGBAImage | ImageHandle): x is ImageHandle {
 
 let imageCounter = 0
 
+function newImageId(): string {
+  return `img-${Date.now().toString(36)}-${++imageCounter}`
+}
+
 export class InferenceClient {
   private worker: Worker | null = null
   private nextId = 1
@@ -61,12 +73,20 @@ export class InferenceClient {
   private listeners = new Set<ProgressListener>()
   private initPromise: Promise<InitInfo> | null = null
   private initVersion: string | null = null
+  /** Whether the worker can decode images (null: not known yet, try it). */
+  private workerDecode: boolean | null = null
   private readonly factory: () => Worker
+  private readonly decodeOnPage: (file: Blob) => ReturnType<typeof decodeImage>
 
-  constructor(factory?: () => Worker) {
+  /**
+   * @param factory creates the worker (tests pass a fake).
+   * @param decodeOnPage page-side decoder for the fallback (tests pass a fake).
+   */
+  constructor(factory?: () => Worker, decodeOnPage: (file: Blob) => ReturnType<typeof decodeImage> = decodeImage) {
     this.factory =
       factory ??
       (() => new Worker(new URL('./inference.worker.ts', import.meta.url), { type: 'module', name: 'opthaai-inference' }))
+    this.decodeOnPage = decodeOnPage
   }
 
   private ensureWorker(): Worker {
@@ -91,7 +111,7 @@ export class InferenceClient {
     if (!p) return
     this.pending.delete(msg.id)
     if (msg.type === 'result') p.resolve(msg.result)
-    else p.reject(new Error(msg.message))
+    else p.reject(msg.decodeFailure ? new ImageDecodeError(msg.message, msg.decodeFailure) : new Error(msg.message))
   }
 
   private failAll(err: Error): void {
@@ -127,12 +147,19 @@ export class InferenceClient {
   init(manifest: Manifest): Promise<InitInfo> {
     if (this.initPromise && this.initVersion === manifest.version) return this.initPromise
     this.initVersion = manifest.version
-    this.initPromise = this.request({ type: 'init', manifest, baseUrl: import.meta.env.BASE_URL || '/' })
-    this.initPromise.catch(() => {
-      this.initPromise = null
-      this.initVersion = null
-    })
-    return this.initPromise
+    const p = this.request({ type: 'init', manifest, baseUrl: import.meta.env.BASE_URL || '/' })
+    this.initPromise = p
+    p.then(
+      (info) => {
+        this.workerDecode = info.workerDecode
+      },
+      () => {
+        if (this.initPromise !== p) return
+        this.initPromise = null
+        this.initVersion = null
+      },
+    )
+    return p
   }
 
   /** Downloads and compiles a model ahead of time (optional; runs do it lazily). */
@@ -147,13 +174,41 @@ export class InferenceClient {
    */
   async putImage(image: RGBAImage, options: { transfer?: boolean } = {}): Promise<ImageHandle> {
     const transfer = options.transfer ?? true
-    const imageId = `img-${Date.now().toString(36)}-${++imageCounter}`
+    const imageId = newImageId()
     const plain: RGBAImage = { data: image.data, width: image.width, height: image.height }
     const res = await this.request({ type: 'putImage', imageId, image: plain }, transfer ? [image.data.buffer as ArrayBuffer] : [])
     return { id: res.imageId, width: res.width, height: res.height }
   }
 
-  /** Frees an image stored with putImage. */
+  /**
+   * Decodes an image file and keeps its pixels in the worker for runGate /
+   * runModel. The decode runs in the worker when it can read pixels;
+   * otherwise (older browsers) on the page, followed by putImage. Rejects
+   * with ImageDecodeError (with a `reason`) when the file cannot be decoded.
+   */
+  async decode(file: Blob): Promise<DecodedImageHandle> {
+    if (this.workerDecode !== false) {
+      try {
+        const info = await this.request({ type: 'decodeImage', imageId: newImageId(), file })
+        return { ...info, id: info.imageId }
+      } catch (e) {
+        if (!(e instanceof ImageDecodeError && e.reason === 'no-pixel-access')) throw e
+        // The worker cannot read pixels in this browser: decode on the page from now on.
+        this.workerDecode = false
+      }
+    }
+    const img = await this.decodeOnPage(file)
+    const handle = await this.putImage(img)
+    return {
+      ...handle,
+      naturalWidth: img.naturalWidth,
+      naturalHeight: img.naturalHeight,
+      downscaled: img.downscaled,
+      transparencyLost: img.transparencyLost,
+    }
+  }
+
+  /** Frees an image stored with putImage or decode. */
   releaseImage(handle: ImageHandle): void {
     if (!this.worker) return
     void this.request({ type: 'releaseImage', imageId: handle.id }).catch(() => undefined)

@@ -5,20 +5,24 @@
  * coming back), and so the Home page can hand images to the analyzer.
  * Nothing is persisted: closing or reloading the tab forgets everything.
  *
- * Images are processed one at a time: decode in the page, send to the
- * inference worker, run the gate (image type check), then the fundus or OCT
- * model. When the gate is unsure and the user has not chosen a modality, the
- * item waits in "needs-modality" until the user picks one or removes it.
+ * Images are processed one at a time: the file is handed to the inference
+ * worker, which decodes it and reads its pixels off the main thread (see
+ * InferenceClient.decode), then runs the gate (image type check) and the
+ * fundus or OCT model. The page keeps only an object URL for the preview and
+ * the image sizes. When the gate is unsure and the user has not chosen a
+ * modality, the item waits in "needs-modality" until the user picks one or
+ * removes it.
  *
  * By Dr. Saad Islam
  */
 import { useSyncExternalStore } from 'react'
-import { decodeImage, getInferenceClient, type ImageHandle, type InferenceClient } from '../../lib/inference.ts'
+import { DECODE_MESSAGES } from '../../lib/decode.ts'
+import { getInferenceClient, ImageDecodeError, type ImageHandle, type InferenceClient } from '../../lib/inference.ts'
 import { loadManifest, publicUrl, type SampleSpec } from '../../lib/manifest.ts'
 import { BAND_LABEL, formatPercent } from '../../lib/math.ts'
 import { summarizeResult } from '../../lib/results.ts'
 import { isEngineStartError, isUnsupportedEngineError } from '../../lib/support.ts'
-import { checkFile, MAX_ITEMS } from './files.ts'
+import { checkFile, MAX_ITEMS, type FileCheck } from './files.ts'
 import {
   BUSY_STATUSES,
   INITIAL_STATE,
@@ -44,8 +48,44 @@ export interface FriendlyError {
 export const UNSUPPORTED_BROWSER_MESSAGE =
   'This browser cannot run the on-device AI (it needs WebAssembly with SIMD). Please try a current version of Chrome, Edge, Firefox or Safari. On iPhone and iPad, Lockdown Mode turns this feature off.'
 
-/** Turns any error into a short message for the user (no raw engine text). */
-export function friendlyError(e: unknown): FriendlyError {
+/**
+ * Messages for files the browser could not decode. Nothing about the file
+ * changes when the user tries again, so these are never retryable (except
+ * running out of memory, where closing other tabs can help).
+ * `file` is the header check of the file (files.ts `checkFile`), used to tell
+ * a damaged image from one whose type this browser cannot open.
+ */
+function friendlyDecodeError(e: ImageDecodeError, file?: FileCheck): FriendlyError {
+  const final = (message: string): FriendlyError => ({ message, retryable: false, resetEngine: false })
+  switch (e.reason) {
+    case 'unreadable':
+      // The header is not a supported image (a TIFF renamed to .jpg, a HEIC
+      // sample, a file that can no longer be read): explain that instead.
+      if (file && !file.ok) return final(file.message)
+      // Formats that older browsers cannot open: the file may be fine.
+      if (file?.ok && (file.format === 'avif' || file.format === 'webp')) {
+        const name = file.format.toUpperCase()
+        return final(
+          `This ${name} image could not be opened. This browser may not support ${name} images, or the file may be damaged. Please convert it to JPG or PNG and add it again.`,
+        )
+      }
+      return final(DECODE_MESSAGES.unreadable)
+    case 'out-of-memory':
+      return { message: e.message, retryable: true, resetEngine: false }
+    case 'unsupported-format':
+    case 'too-large':
+    case 'no-pixel-access':
+    default:
+      return final(e.message || DECODE_MESSAGES.unreadable)
+  }
+}
+
+/**
+ * Turns any error into a short message for the user (no raw engine text).
+ * `file`: header check of the image, used for decode errors (see friendlyDecodeError).
+ */
+export function friendlyError(e: unknown, file?: FileCheck): FriendlyError {
+  if (e instanceof ImageDecodeError) return friendlyDecodeError(e, file)
   const msg = e instanceof Error ? e.message : String(e)
   if (isUnsupportedEngineError(msg)) {
     return { message: UNSUPPORTED_BROWSER_MESSAGE, retryable: false, resetEngine: true }
@@ -334,7 +374,9 @@ export class AnalyzerStore {
       if (!this.state.engine) {
         this.setState({ engine: { threads: info.threads, crossOriginIsolated: info.crossOriginIsolated } })
       }
-      const img = await decodeImage(start.file)
+      // Decoded in the worker; the pixels stay there (released in finally).
+      const img = await client.decode(start.file)
+      handle = img
       if (!this.find(id)) return
       this.patchItem(id, {
         dims: {
@@ -346,7 +388,6 @@ export class AnalyzerStore {
           transparencyLost: img.transparencyLost,
         },
       })
-      handle = await client.putImage(img)
 
       let item = this.find(id)
       if (!item) return
@@ -398,7 +439,12 @@ export class AnalyzerStore {
       }
       this.announce(`Analysis complete for "${item.name}": ${parts.join('; ')}.`)
     } catch (e) {
-      const err = friendlyError(e)
+      // For a file the browser could not decode, look at its header to say why.
+      const check =
+        e instanceof ImageDecodeError && e.reason === 'unreadable'
+          ? await checkFile(start.file, start.name).catch(() => undefined)
+          : undefined
+      const err = friendlyError(e, check)
       if (err.resetEngine) {
         // onnxruntime keeps a failed backend start (for example a dropped
         // runtime download) inside the worker, so every later run would fail

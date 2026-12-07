@@ -8,10 +8,43 @@
  * preprocessed canvas (the exact image the model saw), not the original upload.
  *
  * `camToRGBA` is pure (works in a worker or in tests); `drawCamOverlay` is a
- * small DOM helper.
+ * small DOM helper. `camDisplayAspect` says at which aspect ratio to show the
+ * canvas and its overlay (they are drawn together and stretched together, so
+ * they stay aligned).
  *
  * By Dr. Saad Islam
  */
+import type { ModelKind } from './manifest.ts'
+
+/**
+ * Limits of the displayed aspect ratio (width / height) of a canvas: a
+ * 3:1 B-scan in a 26rem column is still about 9rem tall, and a tall image
+ * is not narrower than a third of its height.
+ */
+export const CAM_ASPECT_LIMITS = { min: 1 / 3, max: 3 } as const
+
+/**
+ * Aspect ratio (width / height) at which to show the preprocessed canvas the
+ * model saw, with its CAM overlay.
+ *
+ * - OCT: the model input is the whole B-scan squashed to a square
+ *   (`oct_canvas` in preprocess.py), so it is stretched back to the aspect
+ *   ratio of the upload, clamped to `CAM_ASPECT_LIMITS` for extreme shapes.
+ * - Fundus: the canvas is a letterboxed square crop of the field of view and
+ *   is shown square.
+ *
+ * Missing or invalid sizes fall back to square.
+ */
+export function camDisplayAspect(
+  kind: ModelKind,
+  original: { width: number; height: number } | null | undefined,
+): number {
+  if (kind !== 'oct' || !original) return 1
+  const { width, height } = original
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 1
+  const ratio = width / height
+  return ratio < CAM_ASPECT_LIMITS.min ? CAM_ASPECT_LIMITS.min : ratio > CAM_ASPECT_LIMITS.max ? CAM_ASPECT_LIMITS.max : ratio
+}
 
 /**
  * Turbo colormap (Google, polynomial approximation by Ruofei Du).

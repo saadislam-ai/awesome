@@ -5,15 +5,16 @@
  * threshold markers, risk band (color + icon + text), "experimental" tag,
  * validation AUC from the manifest ("pending" when null), an expandable
  * description with a link to the conditions guide, and a button to show the
- * condition's heatmap. The DR severity distribution sits under diabetic
- * retinopathy.
+ * condition's heatmap (the buttons pick which heatmap is on the image: the
+ * selected one is pressed, the label never changes). The DR severity
+ * distribution sits under diabetic retinopathy.
  * By Dr. Saad Islam
  */
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../../components/ui/Badge.tsx'
 import { RiskBadge } from '../../components/ui/RiskBadge.tsx'
-import { IconChevronDown, IconFlask } from '../../components/ui/icons.tsx'
+import { IconCheckCircle, IconChevronDown, IconFlask } from '../../components/ui/icons.tsx'
 import type { GradeResult, ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
 import { conditionHref } from '../../content/conditions.ts'
 import { experimentalReason } from '../../components/content/modelCard.ts'
@@ -22,6 +23,7 @@ import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
 import { PROBABILITY_NOTE } from './advice.ts'
 import { GradeDistribution } from './GradeDistribution.tsx'
+import { requestHeatmapView } from './heatmapView.ts'
 import { IconLayers } from './icons.tsx'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
 
@@ -40,6 +42,7 @@ export interface ConditionListProps {
 
 export function ConditionList({ result, diseases, spec, camKey, onShowHeatmap, heatmapAvailable }: ConditionListProps) {
   const headingId = useId()
+  const heatmapHintId = useId()
   const rows = diseases
   const hasGradeRow = rows.some((t) => t.key === GRADE_TASK_KEY)
   return (
@@ -48,6 +51,11 @@ export function ConditionList({ result, diseases, spec, camKey, onShowHeatmap, h
         Conditions checked <span className="font-normal text-navy-600">({rows.length})</span>
       </h4>
       <p className="mt-1 text-sm leading-6 text-navy-600">{PROBABILITY_NOTE}</p>
+      {heatmapAvailable ? (
+        <p id={heatmapHintId} hidden>
+          Shows this condition&apos;s heatmap on the image. One heatmap is shown at a time.
+        </p>
+      ) : null}
       <ul className="mt-3 divide-y divide-navy-100 rounded-xl border border-navy-100" data-testid="condition-list">
         {rows.map((t) => (
           <ConditionRow
@@ -58,7 +66,15 @@ export function ConditionList({ result, diseases, spec, camKey, onShowHeatmap, h
             grade={t.key === GRADE_TASK_KEY ? result.grade : null}
             qwk={spec?.grade?.metrics?.qwk ?? null}
             selected={camKey === t.key}
-            onShowHeatmap={heatmapAvailable ? () => onShowHeatmap(t.key) : undefined}
+            onShowHeatmap={
+              heatmapAvailable
+                ? () => {
+                    requestHeatmapView(result)
+                    onShowHeatmap(t.key)
+                  }
+                : undefined
+            }
+            heatmapHintId={heatmapHintId}
           />
         ))}
       </ul>
@@ -75,11 +91,14 @@ interface ConditionRowProps {
   spec: TaskSpec | undefined
   grade: GradeResult | null
   qwk: number | null
+  /** This condition's heatmap is the one on the image. */
   selected: boolean
   onShowHeatmap?: () => void
+  /** Id of the hidden description of the heatmap buttons. */
+  heatmapHintId: string
 }
 
-function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap }: ConditionRowProps) {
+function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap, heatmapHintId }: ConditionRowProps) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const m = spec?.metrics ?? null
@@ -101,7 +120,7 @@ function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap }:
         </div>
         <div className="flex items-center gap-2">
           <span className="text-lg font-bold text-navy-950 tabular-nums" data-testid="condition-p">
-            {formatPercent(task.p)}
+            {formatPercent(task.p, task.thresholds)}
           </span>
           <RiskBadge band={task.band} size="sm" />
         </div>
@@ -126,17 +145,26 @@ function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap }:
           </button>
         </div>
         {onShowHeatmap ? (
+          // One of a set: the condition whose heatmap is on the image is pressed.
+          // The label stays the same in both states (the pressed state carries
+          // the meaning). Pressing any of them, the selected one included,
+          // switches the viewer back to the heatmap view and brings it into
+          // view; the selected one stays pressed (one heatmap is always chosen).
           <button
             type="button"
             onClick={onShowHeatmap}
             aria-pressed={selected}
+            aria-describedby={heatmapHintId}
+            data-testid="show-heatmap"
             className={cn(
               'no-print inline-flex min-h-8 items-center gap-1 rounded-lg px-2 font-semibold transition-colors',
-              selected ? 'bg-brand-50 text-brand-800 ring-1 ring-brand-200' : 'text-brand-700 hover:bg-brand-50',
+              selected
+                ? 'bg-brand-700 text-white shadow-sm hover:bg-brand-800'
+                : 'text-brand-700 ring-1 ring-brand-200 ring-inset hover:bg-brand-50',
             )}
           >
-            <IconLayers size={14} />
-            {selected ? 'Heatmap shown' : 'Show heatmap'}
+            {selected ? <IconCheckCircle size={14} /> : <IconLayers size={14} />}
+            Show heatmap
             <span className="sr-only"> for {task.name}</span>
           </button>
         ) : null}
@@ -155,7 +183,7 @@ function ConditionRow({ kind, task, spec, grade, qwk, selected, onShowHeatmap }:
           {hasCI ? ` (95% CI ${formatCI(m?.auc_ci ?? null)})` : ''}, sensitivity {formatMetric(m?.sensitivity ?? null, 'percent')},
           specificity {formatMetric(m?.specificity ?? null, 'percent')}
           {m?.test_sets && m.test_sets.length > 0 ? `, test sets: ${m.test_sets.join(', ')}` : ''}. Thresholds: screening{' '}
-          {formatPercent(task.thresholds.screen)}, high {formatPercent(task.thresholds.high)}.
+          {formatPercent(task.thresholds.screen, task.thresholds)}, high {formatPercent(task.thresholds.high, task.thresholds)}.
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <Link to={conditionHref(kind, task.key)} className="font-semibold text-brand-700 underline underline-offset-2">

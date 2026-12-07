@@ -35,7 +35,8 @@ describe('math', () => {
     expect(band(0.7, th)).toBe('likely')
   })
   it('formats percentages without misleading 0% or 100%', () => {
-    expect(formatPercent(0.001)).toBe('<1%')
+    expect(formatPercent(0.0001)).toBe('<0.1%')
+    expect(formatPercent(0.001)).toBe('0.1%')
     expect(formatPercent(0.999)).toBe('>99%')
     expect(formatPercent(0.425)).toBe('43%')
   })
@@ -156,10 +157,12 @@ describe('manifest', () => {
 })
 
 describe('decode sizing', () => {
-  it('keeps images up to 40 megapixels and shrinks larger ones', () => {
+  it('keeps images up to the 64 MiP cap at full size and shrinks larger ones', () => {
     expect(fitWithinPixels(4000, 3000)).toEqual({ width: 4000, height: 3000 })
-    const s = fitWithinPixels(10000, 8000)
-    expect(s.width * s.height).toBeLessThanOrEqual(40_000_000)
+    // 50 MP camera photo: full resolution (see tests/decode.test.ts for more sizes).
+    expect(fitWithinPixels(8192, 6144)).toEqual({ width: 8192, height: 6144 })
+    const s = fitWithinPixels(12000, 9600)
+    expect(s.width * s.height).toBeLessThanOrEqual(64 * 1024 * 1024)
     expect(s.width / s.height).toBeCloseTo(1.25, 2)
   })
 })

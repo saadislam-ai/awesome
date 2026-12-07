@@ -174,10 +174,13 @@ export default function HowItWorks() {
 
       <Step id="probabilities" n={5} title="Calibrated probabilities and risk bands">
         <p>
-          A network's raw output is a score, not a probability. OpthaAI converts each score with a calibration fitted
-          on separate validation images, so that, on images like the validation set, a 30 percent estimate means that
-          roughly 30 in 100 similar images had the condition. In a different population the true chance can be quite
-          different.
+          A network's raw output is a score, not a probability. For most conditions OpthaAI converts the score with a
+          calibration fitted on separate validation images, so that, on images like the validation set, a 30 percent
+          estimate means that roughly 30 in 100 similar images had the condition. When there were too few validation
+          images with the condition (or without it) to fit a calibration, or the fit was unreliable, the score is
+          converted to a percentage without that correction. This mostly affects experimental conditions, whose
+          percentages may be less well calibrated. For every condition, the true chance can be quite different in a
+          different population.
         </p>
         <p>Each probability is then placed in one of three bands, using two thresholds set separately for each condition:</p>
         <BandLegend />
@@ -231,7 +234,11 @@ export default function HowItWorks() {
           <li>Performance was measured on public research images, not in a clinical study. Real-world accuracy is usually lower.</li>
           <li>Image quality, camera type and population all affect results. Probabilities depend on how common a condition is.</li>
           <li>A single image is not an eye examination. Many conditions need other tests, and the edges of the retina are often not visible.</li>
-          <li>The models were trained on adults and only on color fundus photos and OCT B-scans.</li>
+          <li>
+            The disease models were trained only on color fundus photos and OCT B-scans, mostly from adult screening
+            and eye clinic populations. They were not validated for children, so results for children (including
+            babies born prematurely) are not reliable.
+          </li>
         </ul>
         <p>
           Read the full list on the <Link to="/models#limitations">Models page</Link>.

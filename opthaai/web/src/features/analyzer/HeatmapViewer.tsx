@@ -5,20 +5,23 @@
  * opacity, and a view toggle (heatmap / image only / original upload).
  *
  * The visible canvas is composited (base image + overlay at the chosen
- * opacity), so it also prints correctly in the report.
+ * opacity), so it also prints correctly in the report. Base and overlay are
+ * stretched together to the display aspect ratio (`camDisplayAspect`): square
+ * for fundus photos, the shape of the upload for OCT B-scans (the model saw
+ * them squashed to a square), so the two always stay aligned.
  *
  * By Dr. Saad Islam
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx'
-import { camGrid, camToRGBA, turbo } from '../../lib/cam.ts'
+import { camDisplayAspect, camGrid, camToRGBA, turbo } from '../../lib/cam.ts'
 import type { ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
 import { formatPercent } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
 import { HEATMAP_EXPLANATION } from './advice.ts'
-import { MODALITY_NOUN } from './model.ts'
+import { heatmapImageLabel, onHeatmapViewRequest, type HeatmapView } from './heatmapView.ts'
 
-export type HeatmapView = 'heatmap' | 'image' | 'original'
+export type { HeatmapView }
 
 export interface HeatmapViewerProps {
   result: ModelResult
@@ -62,6 +65,10 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
 
   const { canvas, cam } = result
   const task = tasks.find((t) => t.key === camKey) ?? null
+  const aspect = camDisplayAspect(result.kind, result.original)
+
+  // The "Show heatmap" buttons of the condition list bring the heatmap view back.
+  useEffect(() => onHeatmapViewRequest(result, () => setView('heatmap')), [result])
 
   const base = useMemo(() => makeCanvas(canvas.data, canvas.width, canvas.height), [canvas])
 
@@ -91,12 +98,10 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
   }, [base, overlay, opacity, view, canvas.width, canvas.height, task?.key])
 
   const noHeatmap = !cam || !task || !overlay
-  const viewLabel =
-    view === 'original'
-      ? `Original upload: ${fileName}`
-      : view === 'image' || noHeatmap
-        ? `The ${MODALITY_NOUN[result.kind].toLowerCase()} as seen by the AI model, without heatmap`
-        : `The ${MODALITY_NOUN[result.kind].toLowerCase()} as seen by the AI model, with the heatmap for ${task?.name} overlaid`
+  const viewLabel = heatmapImageLabel({ kind: result.kind, view, fileName, heatmapFor: noHeatmap ? null : (task?.name ?? null) })
+  // At most 26rem wide and 26rem tall on screen (16rem in print): a tall image
+  // gets a narrower box instead of a taller one.
+  const frameStyle = { aspectRatio: String(aspect), '--frame-w': String(Math.min(1, aspect)) } as CSSProperties
 
   return (
     <section className={cn('space-y-3', className)} aria-label="Image and heatmap">
@@ -115,7 +120,11 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
       </div>
 
       <figure className="print-avoid-break">
-        <div className="relative mx-auto aspect-square w-full max-w-[26rem] overflow-hidden rounded-xl bg-black ring-1 ring-navy-200 print:max-w-[16rem]">
+        <div
+          style={frameStyle}
+          data-aspect={aspect.toFixed(3)}
+          className="relative mx-auto w-full max-w-[calc(26rem*var(--frame-w))] overflow-hidden rounded-xl bg-black ring-1 ring-navy-200 print:max-w-[calc(16rem*var(--frame-w))]"
+        >
           <canvas
             ref={canvasRef}
             width={canvas.width}
@@ -135,9 +144,11 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
             <span className="print:hidden">Your original image (shown for reference; it was not uploaded).</span>
           ) : null}
           <span className={cn(view === 'original' && 'hidden print:inline')}>
-            {noHeatmap || view === 'image'
-              ? 'The image as the AI model saw it (cropped and resized).'
-              : `Heatmap for ${task?.name} (${formatPercent(task?.p ?? 0)}) on the image as the AI model saw it.`}
+            {noHeatmap || view === 'image' || !task
+              ? result.kind === 'oct'
+                ? 'The scan as the AI model saw it (grayscale and resized), shown at the shape of your scan.'
+                : 'The image as the AI model saw it (cropped and resized).'
+              : `Heatmap for ${task.name} (${formatPercent(task.p, task.thresholds)}) on the image as the AI model saw it.`}
           </span>
         </figcaption>
       </figure>
@@ -158,7 +169,7 @@ export function HeatmapViewer({ result, tasks, camKey, onCamKeyChange, previewUr
             >
               {tasks.map((t) => (
                 <option key={t.key} value={t.key}>
-                  {t.name} ({formatPercent(t.p)})
+                  {t.name} ({formatPercent(t.p, t.thresholds)})
                 </option>
               ))}
             </select>

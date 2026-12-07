@@ -32,9 +32,9 @@ npm run dev        # http://localhost:5173 (runs prepare-ort first)
 | script | what it does |
 |---|---|
 | `npm run prepare-ort` | copies the onnxruntime-web `.wasm`/`.mjs` runtime into `public/ort/` (runs automatically before `dev` and `build`) |
-| `npm run dev` | Vite dev server with COOP/COEP headers (so `crossOriginIsolated` is true) |
+| `npm run dev` | Vite dev server with the production headers from `vercel.json` except the CSP, which would break hot reload (COOP/COEP stay, so `crossOriginIsolated` is true) |
 | `npm run build` | `tsc -b && vite build` into `dist/` |
-| `npm run preview` | serves `dist/` locally with the same headers |
+| `npm run preview` | serves `dist/` locally with exactly the production security headers, CSP included, read from `vercel.json` by `vite.config.ts` |
 | `npm test` | vitest: preprocessing parity with the Python reference, plus unit tests (including a scan of every text file for em and en dashes) |
 | `npm run typecheck` | TypeScript project check |
 | `npm run smoke-ort` | loads the three ONNX models (onnxruntime-web in Node) and checks names and shapes against the manifest |
@@ -69,13 +69,13 @@ Preprocessing (`src/lib/preprocess.ts`) is an exact port of
 
 ```
 src/
-  App.tsx                 routes: / /analyze /how-it-works /models /conditions /privacy /disclaimer /about, 404
+  App.tsx                 routes: / /analyze /how-it-works /models /conditions /privacy /disclaimer /about, 404, /index.html redirect; Home is in the main bundle, every other page is a lazy chunk
   pages/                  one file per route
   content/                page copy: conditions guide (conditions.ts, keyed by manifest task key), FAQ, citations, credits
   components/content/     content helpers: manifest-driven condition lists, model card readers, stat tile, external link
   components/seo/         RouteMeta: canonical URL and og:url per route
   components/ui/          Button, Card, Badge, Callout, ProgressBar, SegmentedControl, Tabs, Disclosure, Spinner, RiskBadge, icons
-  components/layout/      Layout, Header, Footer, StubBanner, Logo, Container/PageHeader/Section, nav
+  components/layout/      Layout, Header, Footer, StubBanner, Logo, Container/PageHeader/Section, nav, PageOutlet (Suspense and error boundary for lazy pages, inside the Layout)
   components/common/      SafetyNotices (emergency, disclaimer, on-device note, byline)
   lib/manifest.ts         manifest types, loader, ManifestProvider/useManifest, formatting helpers
   lib/preprocess.ts       exact TypeScript port of training/preprocess.py (pure, no DOM)
@@ -83,12 +83,14 @@ src/
   lib/quality.ts          image quality hints (dark, low contrast, blurry, small field of view)
   lib/cam.ts              heatmap rendering (min-max, bilinear, turbo colormap)
   lib/results.ts          headline finding and summary rules (overall band never below a flagged condition)
-  lib/decode.ts           image decoding (createImageBitmap + OffscreenCanvas, raw RGB of transparent pixels via WebGL, 16 MP cap for iOS)
+  lib/decode.ts           image decoding, run in the inference worker: createImageBitmap, full-resolution tiled canvas reads up to 64 MiP (browser pre-shrink only above that), raw RGB of transparent pixels via WebGL, error reasons
   lib/support.ts          browser support check (WebAssembly SIMD, workers, image decoding) and engine error classes
   lib/runtime.ts          size and file name of the onnxruntime WebAssembly runtime (injected by vite.config.ts)
   lib/scroll.ts           scrolling to #fragment targets and new result cards once they render
-  lib/inference.ts        promise API around the worker (getInferenceClient)
-  lib/inference.worker.ts onnxruntime-web worker: lazy model and runtime download with progress, preprocessing, inference
+  lib/inference.ts        promise API around the worker (getInferenceClient); decode() hands the File to the worker, with a page fallback
+  lib/inference.worker.ts onnxruntime-web worker: image decoding, lazy model and runtime download with progress, preprocessing, inference
+  lib/model-files.ts      model URLs from the manifest `file` field (content-hashed names, ?v= only for unhashed ones)
+  lib/lazyPage.ts         React.lazy with preload() and a one-time reload when a chunk of an older deploy is gone
   features/analyzer/      analyzer UI: in-memory store (queue, gate, override), drop zone, samples, result cards, heatmap viewer, report
 ```
 
@@ -106,9 +108,16 @@ The headers:
 COOP `same-origin` and COEP `require-corp` (needed for multithreaded WASM), a
 Content-Security-Policy (`'self'`, `blob:`/`data:` images, `'wasm-unsafe-eval'`,
 `worker-src 'self' blob:`), `nosniff`, `Referrer-Policy`, `Permissions-Policy`
-(camera, microphone and geolocation off), long immutable caching for `/assets/*` and `/ort/*` (the runtime URLs
-carry the onnxruntime-web version as a query string), and one hour revalidated caching
-for the models and the manifest.
+(camera, microphone and geolocation off), `X-Frame-Options: DENY`, and caching:
+
+- `/assets/*` and `/ort/*`: one year, immutable (the runtime URLs carry the onnxruntime-web version as a query string);
+- `/models/manifest.json`: `no-cache` (always revalidated, so a deploy is picked up at once);
+- content-hashed model files (`/models/<name>-<8 hex>.onnx`): one year, immutable. The page loads
+  them by the manifest `file` field without a query string, so an unchanged model stays cached across deploys;
+- any other name under `/models/` (for example the demo stub `gate.onnx`): five minutes, `must-revalidate`
+  (the page adds `?v=<manifest version>` to these names).
+
+`vite preview` reads the site-wide header rule of `vercel.json`, so the e2e suite runs under the production CSP.
 
 Any static host works if it sends the same headers; without COOP/COEP the site still
 works, single threaded.

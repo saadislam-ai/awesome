@@ -1,10 +1,13 @@
 /**
- * Inference Web Worker: loads the ONNX models lazily with onnxruntime-web
- * (WebAssembly execution provider), preprocesses images (so the main thread
- * stays responsive), runs the models and post-processes the outputs.
+ * Inference Web Worker: decodes uploaded images, loads the ONNX models lazily
+ * with onnxruntime-web (WebAssembly execution provider), preprocesses images,
+ * runs the models and post-processes the outputs. All the heavy work happens
+ * here so the page stays responsive, even for very large photos.
  *
- * Nothing leaves the device: images arrive by postMessage and only the model
- * files are fetched (same origin). Protocol: see inference-protocol.ts.
+ * Nothing leaves the device: image files arrive by postMessage (a Blob is
+ * passed by reference, not copied) and only the model files are fetched
+ * (same origin, by the name in the manifest `file` field, see
+ * model-files.ts). Protocol: see inference-protocol.ts.
  *
  * By Dr. Saad Islam
  */
@@ -23,7 +26,9 @@ import type {
   WorkerResponse,
   WorkerResultMap,
 } from './inference-protocol.ts'
+import { canReadPixelsHere, decodeImage, ImageDecodeError } from './decode.ts'
 import { argmax, band, calibratedProbability, softmax } from './math.ts'
+import { modelFileUrl } from './model-files.ts'
 import { canvasToRGBA, preprocess, type RGBAImage } from './preprocess.ts'
 import { assessQuality } from './quality.ts'
 import { ORT_WASM_BYTES, ORT_WASM_FILE } from './runtime.ts'
@@ -37,7 +42,10 @@ let baseUrl = '/'
 const sessions = new Map<AnyModelKind, Promise<ort.InferenceSession>>()
 let runtimeReady: Promise<void> | null = null
 const images = new Map<string, RGBAImage>()
+/** Images kept at most (the page releases each one after its analysis). */
 const MAX_IMAGES = 3
+/** Memory budget for kept images; the newest image is always kept. */
+const MAX_IMAGE_BYTES = 512 * 1024 * 1024
 let runQueue: Promise<unknown> = Promise.resolve()
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []): void {
@@ -82,11 +90,14 @@ function specOf(kind: AnyModelKind): { file: string; bytes: number } {
   return kind === 'gate' ? m.gate : m.models[kind]
 }
 
-/** Fetches a model file, streaming it to report download progress. */
-function download(kind: AnyModelKind): Promise<Uint8Array> {
+/**
+ * Fetches a model file named by the manifest `file` field (content-hashed on
+ * the live site, see model-files.ts), streaming it to report download progress.
+ */
+async function download(kind: AnyModelKind): Promise<Uint8Array> {
   const m = requireManifest()
   const spec = specOf(kind)
-  const url = `${baseUrl}models/${spec.file}?v=${encodeURIComponent(m.version)}`
+  const url = modelFileUrl(baseUrl, spec.file, m.version)
   return fetchWithProgress(url, kind, spec.bytes, `the ${kind} model`)
 }
 
@@ -198,7 +209,12 @@ function resolveImage(req: { imageId?: string; image?: RGBAImage }): RGBAImage {
 function storeImage(imageId: string, image: RGBAImage): void {
   images.delete(imageId)
   images.set(imageId, image)
-  while (images.size > MAX_IMAGES) {
+  const bytes = () => {
+    let total = 0
+    for (const img of images.values()) total += img.data.byteLength
+    return total
+  }
+  while (images.size > 1 && (images.size > MAX_IMAGES || bytes() > MAX_IMAGE_BYTES)) {
     const oldest = images.keys().next().value
     if (oldest === undefined) break
     images.delete(oldest)
@@ -340,7 +356,12 @@ async function handle(req: WorkerRequest): Promise<{ result: WorkerResultMap[key
         sessions.clear()
         for (const s of old) s.then((x) => x.release()).catch(() => undefined)
       }
-      const info: InitInfo = { crossOriginIsolated: ctx.crossOriginIsolated, threads, manifestVersion: manifest.version }
+      const info: InitInfo = {
+        crossOriginIsolated: ctx.crossOriginIsolated,
+        threads,
+        manifestVersion: manifest.version,
+        workerDecode: canReadPixelsHere(),
+      }
       return { result: info }
     }
     case 'load': {
@@ -349,6 +370,24 @@ async function handle(req: WorkerRequest): Promise<{ result: WorkerResultMap[key
       await getSession(req.kind)
       if (cached) progress({ model: req.kind, stage: 'ready', fraction: 1, cached: true }, req.id)
       return { result: { kind: req.kind, ms: now() - t0 } }
+    }
+    case 'decodeImage': {
+      // Decoding and pixel extraction (createImageBitmap, canvas reads) run
+      // here, off the main thread. Only the small info object goes back; the
+      // pixels stay in the worker for runGate / runModel.
+      const img = await decodeImage(req.file)
+      storeImage(req.imageId, { data: img.data, width: img.width, height: img.height })
+      return {
+        result: {
+          imageId: req.imageId,
+          width: img.width,
+          height: img.height,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          downscaled: img.downscaled,
+          transparencyLost: img.transparencyLost,
+        },
+      }
     }
     case 'putImage':
       storeImage(req.imageId, req.image)
@@ -378,7 +417,8 @@ ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
     ({ result, transfer }) => post({ type: 'result', id: req.id, result }, transfer ?? []),
     (err: unknown) => {
       const message = err instanceof Error ? err.message : String(err)
-      post({ type: 'error', id: req.id, message })
+      const decodeFailure = err instanceof ImageDecodeError ? err.reason : undefined
+      post({ type: 'error', id: req.id, message, decodeFailure })
     },
   )
 }

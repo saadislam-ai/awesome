@@ -5,6 +5,7 @@
  *
  * By Dr. Saad Islam
  */
+import type { DecodeFailure } from './decode.ts'
 import type { AnyModelKind, GateLabel, Manifest, ModelKind, Thresholds } from './manifest.ts'
 import type { Band } from './math.ts'
 import type { Box, RGBAImage } from './preprocess.ts'
@@ -89,7 +90,11 @@ export interface ModelResult {
   canvas: RGBAPixels
   /** Fundus only: field of view crop box in original pixel coordinates. */
   box: Box | null
-  /** Size of the decoded upload. */
+  /**
+   * Size of the pixels the model was run on (the decoded upload). Equal to
+   * the file's own size unless the image was reduced while decoding (see
+   * DecodedImageInfo.downscaled); `box` is in these coordinates.
+   */
   original: { width: number; height: number }
   quality: QualityReport
   timing: Timing
@@ -117,12 +122,33 @@ export interface InitInfo {
   crossOriginIsolated: boolean
   threads: number
   manifestVersion: string
+  /**
+   * True when the worker can decode images itself (createImageBitmap and a 2D
+   * OffscreenCanvas in workers). Otherwise the client decodes on the page.
+   */
+  workerDecode: boolean
+}
+
+/** Result of decoding an image in the worker. The pixels stay in the worker under `imageId`. */
+export interface DecodedImageInfo {
+  imageId: string
+  /** Size of the pixels kept for analysis. */
+  width: number
+  height: number
+  /** Size of the image in the file (after EXIF orientation), before any reduction. */
+  naturalWidth: number
+  naturalHeight: number
+  /** True when the browser shrank the image while decoding (see lib/decode.ts). */
+  downscaled: boolean
+  /** Transparent areas could not be read exactly (see lib/decode.ts). */
+  transparencyLost: boolean
 }
 
 /** Requests from the main thread to the worker. Every request carries a unique `id`. */
 export type WorkerRequest =
   | { id: number; type: 'init'; manifest: Manifest; baseUrl: string }
   | { id: number; type: 'load'; kind: AnyModelKind }
+  | { id: number; type: 'decodeImage'; imageId: string; file: Blob }
   | { id: number; type: 'putImage'; imageId: string; image: RGBAImage }
   | { id: number; type: 'releaseImage'; imageId: string }
   | { id: number; type: 'runGate'; imageId?: string; image?: RGBAImage }
@@ -133,6 +159,7 @@ export type WorkerRequest =
 export interface WorkerResultMap {
   init: InitInfo
   load: { kind: AnyModelKind; ms: number }
+  decodeImage: DecodedImageInfo
   putImage: { imageId: string; width: number; height: number }
   releaseImage: { imageId: string }
   runGate: GateResult
@@ -143,5 +170,11 @@ export interface WorkerResultMap {
 /** Messages from the worker to the main thread. */
 export type WorkerResponse =
   | { type: 'result'; id: number; result: WorkerResultMap[keyof WorkerResultMap] }
-  | { type: 'error'; id: number; message: string }
+  | {
+      type: 'error'
+      id: number
+      message: string
+      /** Set when the error is an ImageDecodeError, so the client can rebuild it. */
+      decodeFailure?: DecodeFailure
+    }
   | { type: 'progress'; id?: number; event: ProgressEvent }

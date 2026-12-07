@@ -158,8 +158,11 @@ export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
       question: 'Can it be used for children?',
       answer: (
         <p>
-          No. The models were trained on images of adults, and children's eyes and eye diseases are different. For
-          any concern about a child's eyes or vision, see a pediatric eye care professional.
+          No. The training images come mostly from adult screening and eye clinic populations, and the models were
+          not validated for children, so their results for children, including babies born prematurely, are not
+          reliable. Children's eyes and eye diseases also differ from those of adults. For any concern about a
+          child's eyes or vision, see a pediatric eye care professional. Babies born prematurely need retinal
+          screening arranged by their neonatal care team.
         </p>
       ),
     },

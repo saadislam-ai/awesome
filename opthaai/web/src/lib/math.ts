@@ -102,15 +102,76 @@ export function mean(values: ArrayLike<number>): number {
   return s / values.length
 }
 
+/** Band thresholds as a task's `{ screen, high }` or a plain list of probabilities (0..1). */
+export type ThresholdsLike = Thresholds | readonly number[]
+
+/** Usable thresholds (finite, strictly between 0 and 1), as probabilities. */
+function thresholdList(thresholds: ThresholdsLike | null | undefined): number[] {
+  if (!thresholds) return []
+  const list: readonly number[] = 'screen' in thresholds ? [thresholds.screen, thresholds.high] : thresholds
+  return list.filter((t) => Number.isFinite(t) && t > 0 && t < 1)
+}
+
+/** Most decimals ever shown (only reached when two thresholds are less than 0.1 points apart). */
+const MAX_DECIMALS = 3
+
+/** Tolerance for float noise when a threshold sits exactly on the display grid (0.3 * 100 is 30.000000000000004). */
+const GRID_EPS = 1e-9
+
 /**
- * Formats a probability for display as a whole percentage, avoiding a
- * misleading "0%" or "100%": values below 1 percent show as "<1%", above
- * 99 percent as ">99%".
+ * Formats a probability as a percentage for display.
+ *
+ * - Whole percent from 10 percent up; one decimal below 10 percent and
+ *   within 1 percentage point of a band threshold.
+ * - Never a misleading "0%" or "100%": tiny values show as "<0.1%" and
+ *   values that round to 100 as ">99%" (or ">99.9%").
+ * - With `thresholds` (the task's band thresholds) the displayed number
+ *   never contradicts the band (`band()`: `p >= t` is at or above the
+ *   threshold): a value below a threshold always shows a smaller number
+ *   than the threshold, and a value at or above it never shows a smaller
+ *   one, so two values in different bands never share a label and a value
+ *   at or above a threshold is never shown as "<0.1%". Near a threshold the
+ *   number is rounded towards the band side (at most 0.1 points off).
+ *   Format the thresholds themselves with the same call
+ *   (`formatPercent(t.screen, t)`): they are rounded up onto the display
+ *   grid, which is exactly the boundary the probabilities respect.
  */
-export function formatPercent(p: number, digits = 0): string {
+export function formatPercent(p: number, thresholds?: ThresholdsLike | null): string {
   if (!Number.isFinite(p)) return 'n/a'
-  const v = p * 100
-  if (v < 1 && digits === 0) return '<1%'
-  if (v > 99 && digits === 0) return '>99%'
-  return `${v.toFixed(digits)}%`
+  const x = clamp(p, 0, 1)
+  const v = x * 100
+  const ts = thresholdList(thresholds)
+  let decimals = v < 10 || ts.some((t) => Math.abs(v - t * 100) < 1) ? 1 : 0
+  let units = bandSafeUnits(x, ts, decimals)
+  while (units === null && decimals < MAX_DECIMALS) {
+    decimals += 1
+    units = bandSafeUnits(x, ts, decimals)
+  }
+  const scale = 10 ** decimals
+  // No consistent value at any precision (thresholds closer than 0.001 points): plain rounding.
+  const u = units ?? Math.round(v * scale + GRID_EPS)
+  const step = 1 / scale
+  if (u <= 0) return `<${step.toFixed(decimals)}%`
+  if (u >= 100 * scale) return `>${(100 - step).toFixed(decimals)}%`
+  return `${(u / scale).toFixed(decimals)}%`
+}
+
+/**
+ * The display value of `x` in units of `10^-decimals` percent, moved onto the
+ * band side of every threshold: at least the threshold rounded up onto the
+ * grid when `x >= t`, strictly below it when `x < t`. Null when no grid value
+ * fits (thresholds closer together than one grid step).
+ */
+function bandSafeUnits(x: number, ts: readonly number[], decimals: number): number | null {
+  const scale = 10 ** decimals
+  let lo = -Infinity
+  let hi = Infinity
+  for (const t of ts) {
+    const tUnits = Math.ceil(t * 100 * scale - GRID_EPS)
+    if (x >= t) lo = Math.max(lo, tUnits)
+    else hi = Math.min(hi, tUnits - 1)
+  }
+  if (lo > hi) return null
+  const u = Math.round(x * 100 * scale + GRID_EPS)
+  return Math.min(Math.max(u, lo), hi)
 }

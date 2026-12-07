@@ -61,13 +61,25 @@ export default function Home() {
   )
 }
 
-/** Faint concentric rings evoking a retina, purely decorative. */
+/**
+ * Faint concentric rings evoking a retina, purely decorative.
+ *
+ * Drawn only in the two-column hero (lg and up), inside the analyzer column
+ * (behind its card) and sized from that column's width W: the svg is 2W
+ * wide, its centre sits 0.2W beyond the column's top-right corner and the
+ * outer ring (radius 190/400 of 2W, so 0.95W) ends 0.25W inside the
+ * column's left edge. The rings never reach the grid gap or the heading,
+ * whatever the viewport width. In the one-column layout (below lg) the
+ * heading runs across the full width, so there is no free space for them
+ * and they are not drawn.
+ */
 function HeroBackdrop() {
   return (
     <svg
       aria-hidden="true"
       focusable="false"
-      className="pointer-events-none absolute -top-40 -right-40 hidden h-[44rem] w-[44rem] text-brand-200 opacity-50 md:block"
+      data-testid="hero-backdrop"
+      className="pointer-events-none absolute top-0 right-0 hidden aspect-square w-[200%] translate-x-[60%] -translate-y-[60%] text-brand-200 opacity-50 lg:block"
       viewBox="0 0 400 400"
       fill="none"
     >
@@ -85,7 +97,6 @@ function Hero() {
       aria-labelledby="hero-title"
       className="relative overflow-hidden border-b border-navy-100 bg-gradient-to-b from-navy-50 via-white to-white"
     >
-      <HeroBackdrop />
       <Container
         size="xl"
         className="relative grid gap-8 py-10 sm:py-16 lg:grid-cols-[1.1fr_1fr] lg:grid-rows-[1fr_auto_auto_1fr] lg:gap-x-14 lg:gap-y-0 lg:py-20"
@@ -105,8 +116,9 @@ function Hero() {
             browser, so your image never leaves your device.
           </p>
         </div>
-        <div className="w-full lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:max-w-xl lg:self-center lg:justify-self-end">
-          <UploadHero />
+        <div className="relative w-full lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:max-w-xl lg:self-center lg:justify-self-end">
+          <HeroBackdrop />
+          <UploadHero className="relative" />
         </div>
         <div className="lg:col-start-1 lg:row-start-3">
           <ul className="grid gap-3 text-sm font-medium text-navy-800 sm:grid-cols-3 lg:mt-7">

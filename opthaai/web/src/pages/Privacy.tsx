@@ -56,10 +56,10 @@ export default function Privacy() {
           <div className="prose-opthaai">
             <h2>Your images are never uploaded</h2>
             <p>
-              When you choose, drop, paste or photograph an image on OpthaAI, it is opened by your web browser on your
-              own phone or computer. The image check, the preparation of the image, the AI models and the heatmaps all
-              run inside your browser. The image is never sent to OpthaAI or to anyone else, and the results are
-              calculated and displayed on your device.
+              When you add an image to OpthaAI, whether you choose a file, drag and drop it or paste it, it is opened
+              by your web browser on your own phone or computer. The image check, the preparation of the image, the AI
+              models and the heatmaps all run inside your browser. The image is never sent to OpthaAI or to anyone
+              else, and the results are calculated and displayed on your device.
             </p>
             <p>
               You can verify this yourself: after the models have downloaded, the developer tools of your browser
@@ -107,7 +107,10 @@ export default function Privacy() {
 
             <h2>Children</h2>
             <p>
-              OpthaAI is not intended for children, and its models were not trained on images of children's eyes.
+              OpthaAI is not intended for children. Its training images come mostly from adult screening and eye
+              clinic populations, and the models were not validated for children, so results for children (including
+              babies born prematurely) are not reliable. OpthaAI collects no personal information from anyone,
+              including children.
             </p>
 
             <h2>Changes to this page</h2>

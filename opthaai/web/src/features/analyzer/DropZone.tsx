@@ -5,7 +5,8 @@
  * There is deliberately no "take a photo" (camera capture) button: a phone
  * camera cannot photograph the retina without a fundus adapter, and photos of
  * the front of the eye give meaningless results. On touch devices the hint
- * text leaves out drag and drop and keyboard paste, which do not apply there.
+ * text leaves out drag and drop and keyboard paste, which do not apply there
+ * (see dropZoneHint.ts for every wording).
  *
  * Keyboard and screen reader users operate it through its real buttons; the
  * surrounding area also opens the picker on click and accepts dropped files.
@@ -18,6 +19,7 @@ import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { Button } from '../../components/ui/Button.tsx'
 import { IconLock, IconUpload } from '../../components/ui/icons.tsx'
 import { cn } from '../../lib/cn.ts'
+import { dropZoneHint } from './dropZoneHint.ts'
 import { FILE_INPUT_ACCEPT } from './files.ts'
 import { useCoarsePointer } from './hooks.ts'
 import type { ItemSource } from './model.ts'
@@ -190,13 +192,7 @@ export function DropZone({ onFiles, compact = false, pageWide = false, disabled 
           {active ? 'Drop the images to analyze them' : compact ? 'Add more images' : 'Add a fundus photo or OCT scan'}
         </Heading>
         <p id={hintId} className={cn('mx-auto mt-1.5 max-w-md text-navy-700', compact ? 'text-sm' : 'text-[0.95rem] leading-6')}>
-          {coarse
-            ? compact
-              ? 'Choose more image files.'
-              : 'Choose retinal photo or OCT scan files saved on this device. JPG, PNG, WebP, BMP or GIF. You can add several images at once.'
-            : compact
-              ? 'Drag and drop, choose files' + (pageWide ? ' or paste an image.' : '.')
-              : `Drag and drop images here, choose files${pageWide ? ', or paste an image (Ctrl+V or Cmd+V)' : ''}. JPG, PNG, WebP, BMP or GIF. You can add several images at once.`}
+          {dropZoneHint({ coarse, compact, paste: pageWide })}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2.5">

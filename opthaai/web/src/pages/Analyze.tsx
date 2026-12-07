@@ -27,6 +27,12 @@ import { SampleGallery } from '../features/analyzer/SampleGallery.tsx'
 import { analyzerStore, useAnalyzer } from '../features/analyzer/store.ts'
 import { UnsupportedBrowser } from '../features/analyzer/UnsupportedBrowser.tsx'
 import '../features/analyzer/analyzer.css'
+import {
+  MANIFEST_ERROR_TEXT,
+  MANIFEST_ERROR_TITLE,
+  manifestErrorDetail,
+  manifestErrorKind,
+} from '../features/analyzer/loadError.ts'
 import { useManifest, type SampleSpec } from '../lib/manifest.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 import { scrollWhenReady } from '../lib/scroll.ts'
@@ -41,6 +47,39 @@ const TIPS = [
   'Sharp, evenly lit images without text overlays or heavy compression give the most reliable estimates.',
   'Photos of the outside of the eye (the iris or eyelids) cannot be analyzed.',
 ]
+
+/**
+ * Shown when the model manifest cannot be loaded: a plain-language reason and
+ * Try again. The raw browser or validation message stays in a collapsed
+ * "Technical details" section and the console.
+ */
+function ManifestError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  useEffect(() => {
+    console.error('OpthaAI: the model manifest could not be loaded.', error)
+  }, [error])
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false
+  const kind = manifestErrorKind(error, online)
+  return (
+    <Callout
+      tone="warning"
+      title={MANIFEST_ERROR_TITLE}
+      role="alert"
+      action={
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      }
+    >
+      <div data-testid="manifest-error" data-kind={kind}>
+        <p>{MANIFEST_ERROR_TEXT[kind]}</p>
+        <details className="mt-2 text-xs text-navy-700">
+          <summary className="cursor-pointer font-medium text-navy-800 select-none">Technical details</summary>
+          <p className="mt-1 font-mono break-words">{manifestErrorDetail(error)}</p>
+        </details>
+      </div>
+    </Callout>
+  )
+}
 
 export default function Analyze() {
   usePageMeta({
@@ -65,7 +104,7 @@ export default function Analyze() {
 
   // Bring newly added images into view (deferred so the layout's own
   // scroll-to-top on navigation runs first). The page above the card is still
-  // changing at that point (compact drop zone, sample strip, download panel),
+  // changing at that point (compact drop zone, compact samples, download panel),
   // so the card is scrolled into place without animation and held there for a
   // moment unless the reader scrolls (a smooth scroll would aim at a stale
   // position and leave the card under the sticky header). Keyboard focus moves
@@ -163,20 +202,7 @@ export default function Analyze() {
               <MedicalDisclaimer />
             </div>
 
-            {error ? (
-              <Callout
-                tone="danger"
-                title="The AI models could not be loaded"
-                role="alert"
-                action={
-                  <Button size="sm" variant="outline" onClick={reload}>
-                    Try again
-                  </Button>
-                }
-              >
-                <p>{error.message}. Check your internet connection and try again.</p>
-              </Callout>
-            ) : null}
+            {error ? <ManifestError error={error} onRetry={reload} /> : null}
 
             {!support.ok ? (
               <UnsupportedBrowser support={support} />
@@ -194,7 +220,7 @@ export default function Analyze() {
                     <SampleGallery
                       samples={manifest.samples}
                       onSample={onSample}
-                      layout={hasItems ? 'strip' : 'grid'}
+                      layout={hasItems ? 'compact' : 'grid'}
                       limit={hasItems ? undefined : 6}
                     />
                   </Card>

@@ -27,7 +27,15 @@ export interface ReportTask {
 export interface ReportImage {
   file_name: string
   source: string
+  /** Size of the user's image (after EXIF orientation), as shown on the card. */
   image_size: { width: number; height: number } | null
+  /**
+   * Size of the pixels the models analysed. Differs from image_size only
+   * when the image was reduced while decoding (very large photos).
+   */
+  analyzed_size: { width: number; height: number } | null
+  /** True when the image was reduced for analysis (analyzed_size is smaller than image_size). */
+  reduced_for_analysis: boolean
   modality: string
   modality_decided_by: string | null
   image_type_check: {
@@ -58,6 +66,31 @@ export interface Report {
   images: ReportImage[]
 }
 
+type Size = { width: number; height: number }
+
+/**
+ * Original and analysed size of an item. The card shows the file's own size
+ * (item.dims.natural*), while the result carries the size of the decoded
+ * pixels, which is smaller for photos reduced while decoding.
+ */
+export function reportSizes(item: Pick<AnalyzerItem, 'dims' | 'result'>): {
+  image_size: Size | null
+  analyzed_size: Size | null
+  reduced_for_analysis: boolean
+} {
+  const d = item.dims
+  const r = item.result
+  const analyzed: Size | null = r?.original
+    ? { width: r.original.width, height: r.original.height }
+    : d
+      ? { width: d.width, height: d.height }
+      : null
+  const original: Size | null = d ? { width: d.naturalWidth, height: d.naturalHeight } : analyzed
+  const reduced =
+    !!original && !!analyzed && (original.width !== analyzed.width || original.height !== analyzed.height || !!d?.downscaled)
+  return { image_size: original, analyzed_size: analyzed, reduced_for_analysis: reduced }
+}
+
 /** Builds the JSON report of all completed results. */
 export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'version' | 'stub' | 'models'> | null, now = new Date()): Report {
   const images: ReportImage[] = []
@@ -71,7 +104,7 @@ export function buildReport(items: AnalyzerItem[], manifest: Pick<Manifest, 'ver
     images.push({
       file_name: item.name,
       source: item.source,
-      image_size: r.original ? { width: r.original.width, height: r.original.height } : null,
+      ...reportSizes(item),
       modality: r.kind,
       modality_decided_by: item.resultSource,
       image_type_check: gate

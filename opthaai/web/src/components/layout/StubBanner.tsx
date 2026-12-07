@@ -1,14 +1,20 @@
 /**
  * Top banner shown only while the manifest describes stub models
  * (`manifest.stub === true`). Dismissible for the current browser session.
+ * Dismissing it removes the focused button, so focus moves to the main
+ * content landmark (`#main`, tabIndex -1 in Layout) instead of falling back
+ * to the document body.
  * By Dr. Saad Islam
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useManifest } from '../../lib/manifest.ts'
 import { IconFlask, IconX } from '../ui/icons.tsx'
 import { Container } from './Container.tsx'
 
 const KEY = 'opthaai.stubBannerDismissed'
+
+/** Id of the main content landmark (Layout), where focus goes after dismissing. */
+const MAIN_ID = 'main'
 
 function isDismissed(version: string): boolean {
   try {
@@ -21,6 +27,7 @@ function isDismissed(version: string): boolean {
 export function StubBanner() {
   const { manifest } = useManifest()
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null)
+  const regionRef = useRef<HTMLDivElement>(null)
   if (!manifest?.stub) return null
   if (dismissedVersion === manifest.version || isDismissed(manifest.version)) return null
 
@@ -31,11 +38,17 @@ export function StubBanner() {
     } catch {
       // Storage can be unavailable (private mode); hiding for this render is enough.
     }
+    // Move focus before the button disappears, only when it is in the banner
+    // (a pointer user's focus elsewhere is left alone), without scrolling.
+    const active = document.activeElement
+    if (active && regionRef.current?.contains(active)) {
+      document.getElementById(MAIN_ID)?.focus({ preventScroll: true })
+    }
     setDismissedVersion(manifest.version)
   }
 
   return (
-    <div role="region" aria-label="Demo models notice" className="no-print border-b border-amber-300 bg-amber-50 text-amber-950">
+    <div ref={regionRef} role="region" aria-label="Demo models notice" className="no-print border-b border-amber-300 bg-amber-50 text-amber-950">
       <Container size="xl" className="flex items-start gap-3 py-2.5 text-sm sm:items-center">
         <IconFlask size={18} className="mt-0.5 shrink-0 text-amber-800 sm:mt-0" />
         <p className="flex-1">

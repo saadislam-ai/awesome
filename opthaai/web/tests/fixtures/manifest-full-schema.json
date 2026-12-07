@@ -1,0 +1,969 @@
+{
+ "_comment": "Test fixture only: a manifest in the full schema written by training/make_manifest.py, with made-up numbers. Not a real model card. By Dr. Saad Islam",
+ "schema": 1,
+ "version": "2026.12.0",
+ "stub": false,
+ "author": "By Dr. Saad Islam",
+ "normalization": {
+  "mean": [
+   0.485,
+   0.456,
+   0.406
+  ],
+  "std": [
+   0.229,
+   0.224,
+   0.225
+  ]
+ },
+ "gate": {
+  "file": "gate.onnx",
+  "bytes": 6064356,
+  "size": 224,
+  "pipeline": "gate",
+  "input": "input",
+  "output": "logits",
+  "labels": [
+   "fundus",
+   "oct",
+   "other"
+  ],
+  "min_confidence": 0.6,
+  "metrics": {
+   "accuracy": 0.994,
+   "balanced_accuracy": 0.991,
+   "n_test": 3120
+  }
+ },
+ "models": {
+  "fundus": {
+   "file": "fundus.onnx",
+   "bytes": 16005115,
+   "size": 384,
+   "pipeline": "fundus",
+   "input": "input",
+   "outputs": {
+    "logits": "logits",
+    "cam": "cam",
+    "grade": "grade_logits"
+   },
+   "cam_size": 12,
+   "tasks": [
+    {
+     "key": "dr",
+     "name": "Diabetic retinopathy",
+     "description": "Damage to retinal blood vessels caused by diabetes: microaneurysms, haemorrhages, exudates.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1739,
+      "high": 0.5798
+     },
+     "metrics": {
+      "auc": 0.8069,
+      "auc_ci": [
+       0.7769,
+       0.8269
+      ],
+      "sensitivity": 0.9271,
+      "specificity": 0.8291,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 281,
+      "n_neg": 982,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.7969,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "glaucoma",
+     "name": "Glaucoma (suspect)",
+     "description": "Optic nerve damage, usually seen as enlarged cupping of the optic disc.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1582,
+      "high": 0.7049
+     },
+     "metrics": {
+      "auc": 0.9103,
+      "auc_ci": [
+       0.8803,
+       0.9303
+      ],
+      "sensitivity": 0.9183,
+      "specificity": 0.6282,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 49,
+      "n_neg": 2096,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.9003,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "amd",
+     "name": "Age-related macular degeneration",
+     "description": "Degeneration of the macula: drusen, pigment changes, atrophy or neovascular scarring.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2863,
+      "high": 0.7606
+     },
+     "metrics": {
+      "auc": 0.7804,
+      "auc_ci": [
+       0.7504,
+       0.8004
+      ],
+      "sensitivity": 0.8668,
+      "specificity": 0.8165,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 254,
+      "n_neg": 2921,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.7704,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "cataract",
+     "name": "Cataract / media opacity",
+     "description": "Clouding of the lens or other ocular media that blurs the fundus view.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2923,
+      "high": 0.6903
+     },
+     "metrics": {
+      "auc": 0.7861,
+      "auc_ci": [
+       0.7561,
+       0.8061
+      ],
+      "sensitivity": 0.8038,
+      "specificity": 0.7624,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 410,
+      "n_neg": 1387,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.7761,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "myopia",
+     "name": "Pathologic myopia",
+     "description": "Degenerative changes from high myopia: tessellation, atrophy, tilted disc.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1364,
+      "high": 0.6707
+     },
+     "metrics": {
+      "auc": 0.8855,
+      "auc_ci": [
+       0.8555,
+       0.9055
+      ],
+      "sensitivity": 0.9146,
+      "specificity": 0.8818,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 586,
+      "n_neg": 1454,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.8755,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "hypertensive",
+     "name": "Hypertensive retinopathy",
+     "description": "Retinal vessel changes from high blood pressure.",
+     "experimental": true,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2805,
+      "high": 0.44
+     },
+     "metrics": {
+      "auc": 0.9322,
+      "auc_ci": [
+       0.9022,
+       0.9522
+      ],
+      "sensitivity": 0.9428,
+      "specificity": 0.878,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 446,
+      "n_neg": 2779,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.9222,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     },
+     "experimental_reason": "only 120 positive training images; trained on a single data source"
+    },
+    {
+     "key": "rvo",
+     "name": "Retinal vein occlusion",
+     "description": "Blocked retinal vein with haemorrhages and swelling.",
+     "experimental": true,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2739,
+      "high": 0.7893
+     },
+     "metrics": {
+      "auc": 0.9059,
+      "auc_ci": [
+       0.8759,
+       0.9259
+      ],
+      "sensitivity": 0.9085,
+      "specificity": 0.6889,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 780,
+      "n_neg": 1862,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.8959,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     },
+     "experimental_reason": "only 120 positive training images; trained on a single data source"
+    },
+    {
+     "key": "disc_edema",
+     "name": "Optic disc edema",
+     "description": "Swelling of the optic disc, e.g. papilloedema.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1258,
+      "high": 0.635
+     },
+     "metrics": {
+      "auc": null,
+      "auc_ci": [
+       0.8502,
+       0.9002
+      ],
+      "sensitivity": 0.9451,
+      "specificity": 0.7523,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 706,
+      "n_neg": 1277,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.8702,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "retinal_detachment",
+     "name": "Retinal detachment",
+     "description": "Separation of the retina from the underlying tissue.",
+     "experimental": true,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1701,
+      "high": 0.6975
+     },
+     "metrics": {
+      "auc": 0.9565,
+      "auc_ci": [
+       0.9265,
+       0.9765
+      ],
+      "sensitivity": 0.9269,
+      "specificity": 0.7516,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 623,
+      "n_neg": 641,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.9465,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     },
+     "experimental_reason": "only 120 positive training images; trained on a single data source"
+    },
+    {
+     "key": "retinitis_pigmentosa",
+     "name": "Retinitis pigmentosa",
+     "description": "Inherited retinal dystrophy with bone-spicule pigmentation.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.0716,
+      "high": 0.6655
+     },
+     "metrics": {
+      "auc": 0.8609,
+      "auc_ci": [
+       0.8309,
+       0.8809
+      ],
+      "sensitivity": 0.8997,
+      "specificity": 0.7101,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 739,
+      "n_neg": 2034,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.8509,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "cscr",
+     "name": "Central serous chorioretinopathy",
+     "description": "Fluid build-up under the central retina.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2332,
+      "high": 0.5877
+     },
+     "metrics": {
+      "auc": 0.8016,
+      "auc_ci": [
+       0.7716,
+       0.8216
+      ],
+      "sensitivity": 0.8246,
+      "specificity": 0.852,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 399,
+      "n_neg": 2505,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.7916,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "macular_scar",
+     "name": "Macular scar",
+     "description": "Scarring of the central retina.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2118,
+      "high": 0.4674
+     },
+     "metrics": {
+      "auc": 0.8417,
+      "auc_ci": [
+       0.8117,
+       0.8617
+      ],
+      "sensitivity": 0.9272,
+      "specificity": 0.7844,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 612,
+      "n_neg": 2112,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.8317,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "abnormal",
+     "name": "Any abnormality",
+     "description": "Overall likelihood that the image shows any disease or abnormality.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.108,
+      "high": 0.6055
+     },
+     "metrics": {
+      "auc": 0.8254,
+      "auc_ci": [
+       0.7954,
+       0.8454
+      ],
+      "sensitivity": 0.8018,
+      "specificity": 0.6599,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 900,
+      "n_neg": 2745,
+      "test_sets": [
+       "ODIR-5K",
+       "RFMiD"
+      ],
+      "per_source": {
+       "ODIR-5K": {
+        "auc": 0.8154,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    }
+   ],
+   "grade": {
+    "labels": [
+     "No DR",
+     "Mild NPDR",
+     "Moderate NPDR",
+     "Severe NPDR",
+     "Proliferative DR"
+    ],
+    "metrics": {
+     "qwk": 0.812,
+     "n": 1200,
+     "test_sets": [
+      "APTOS 2019",
+      "IDRiD",
+      "Messidor-2"
+     ],
+     "per_source": {
+      "Messidor-2": {
+       "qwk": 0.79,
+       "n": 870,
+       "referable_auc": 0.93
+      },
+      "IDRiD": {
+       "qwk": 0.83,
+       "n": 103
+      }
+     }
+    }
+   },
+   "datasets": [
+    {
+     "name": "RFMiD (Retinal Fundus Multi-disease Image Dataset)",
+     "license": "CC BY 4.0",
+     "url": "https://riadd.grand-challenge.org/",
+     "images": {
+      "train": 1920,
+      "val": 640,
+      "test": 640
+     }
+    },
+    {
+     "name": "Messidor-2",
+     "license": "Messidor-2 research licence (ADCIS); used only for external testing",
+     "url": "https://www.adcis.net/en/third-party/messidor2/",
+     "images": {
+      "train": 0,
+      "val": 0,
+      "test": 1744
+     }
+    }
+   ]
+  },
+  "oct": {
+   "file": "oct.onnx",
+   "bytes": 15948473,
+   "size": 256,
+   "pipeline": "oct",
+   "input": "input",
+   "outputs": {
+    "logits": "logits",
+    "cam": "cam"
+   },
+   "cam_size": 8,
+   "tasks": [
+    {
+     "key": "cnv",
+     "name": "Choroidal neovascularization (wet AMD)",
+     "description": "Abnormal new vessels under the retina with fluid or haemorrhage.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2022,
+      "high": 0.6918
+     },
+     "metrics": {
+      "auc": 0.9705,
+      "auc_ci": [
+       0.9405,
+       0.9905
+      ],
+      "sensitivity": 0.8867,
+      "specificity": 0.7377,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 295,
+      "n_neg": 2744,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.9605,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "drusen",
+     "name": "Drusen (early / intermediate AMD)",
+     "description": "Deposits under the retinal pigment epithelium.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2523,
+      "high": 0.6075
+     },
+     "metrics": {
+      "auc": 0.8567,
+      "auc_ci": [
+       0.8267,
+       0.8767
+      ],
+      "sensitivity": 0.9285,
+      "specificity": 0.8864,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 778,
+      "n_neg": 2599,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.8467,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "dme",
+     "name": "Diabetic macular edema",
+     "description": "Fluid in the central retina caused by diabetes.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1886,
+      "high": 0.7764
+     },
+     "metrics": {
+      "auc": 0.8923,
+      "auc_ci": [
+       0.8623,
+       0.9123
+      ],
+      "sensitivity": 0.8639,
+      "specificity": 0.6168,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 393,
+      "n_neg": 2834,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.8823,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    },
+    {
+     "key": "erm",
+     "name": "Epiretinal membrane",
+     "description": "A thin fibrous layer on the retinal surface that can wrinkle the macula.",
+     "experimental": true,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.185,
+      "high": 0.7146
+     },
+     "metrics": {
+      "auc": 0.8627,
+      "auc_ci": [
+       0.8327,
+       0.8827
+      ],
+      "sensitivity": 0.922,
+      "specificity": 0.7243,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 21,
+      "n_neg": 2705,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.8527,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     },
+     "experimental_reason": "only 120 positive training images; trained on a single data source"
+    },
+    {
+     "key": "rvo",
+     "name": "Retinal vein occlusion (macular edema)",
+     "description": "Macular swelling caused by a blocked retinal vein.",
+     "experimental": true,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1877,
+      "high": 0.4723
+     },
+     "metrics": {
+      "auc": 0.8462,
+      "auc_ci": [
+       0.8162,
+       0.8662
+      ],
+      "sensitivity": 0.89,
+      "specificity": 0.8414,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 670,
+      "n_neg": 1225,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.8362,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     },
+     "experimental_reason": "only 120 positive training images; trained on a single data source"
+    },
+    {
+     "key": "vid",
+     "name": "Macular hole / vitreomacular traction",
+     "description": "Vitreomacular interface disease such as a macular hole.",
+     "experimental": true,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.2604,
+      "high": 0.6692
+     },
+     "metrics": {
+      "auc": 0.7983,
+      "auc_ci": [
+       0.7683,
+       0.8183
+      ],
+      "sensitivity": 0.8827,
+      "specificity": 0.8554,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 281,
+      "n_neg": 632,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.7883,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     },
+     "experimental_reason": "only 120 positive training images; trained on a single data source"
+    },
+    {
+     "key": "abnormal",
+     "name": "Any abnormality",
+     "description": "Overall likelihood that the scan shows any disease or abnormality.",
+     "experimental": false,
+     "calibration": {
+      "a": 1.0,
+      "b": 0.0
+     },
+     "thresholds": {
+      "screen": 0.1124,
+      "high": 0.4438
+     },
+     "metrics": {
+      "auc": 0.7966,
+      "auc_ci": [
+       0.7666,
+       0.8166
+      ],
+      "sensitivity": 0.8025,
+      "specificity": 0.6044,
+      "sensitivity_high": 0.6,
+      "specificity_high": 0.95,
+      "n_pos": 793,
+      "n_neg": 1651,
+      "test_sets": [
+       "Kermany 2018 OCT",
+       "OCTDL"
+      ],
+      "per_source": {
+       "OCTDL": {
+        "auc": 0.7866,
+        "n_pos": 40,
+        "n_neg": 400
+       }
+      },
+      "n_train_pos": 300
+     }
+    }
+   ],
+   "datasets": [
+    {
+     "name": "OCTDL",
+     "license": "CC BY 4.0",
+     "url": "https://doi.org/10.1038/s41597-024-03182-7",
+     "images": {
+      "train": 1600,
+      "val": 200,
+      "test": 264
+     }
+    }
+   ]
+  }
+ },
+ "samples": [
+  {
+   "file": "samples/fundus_idrid_test0_grade0.jpg",
+   "modality": "fundus",
+   "caption": "Fundus photo, no diabetic retinopathy (IDRiD test set)",
+   "credit": "IDRiD, CC BY 4.0"
+  },
+  {
+   "file": "samples/fundus_idrid_test39_grade2.jpg",
+   "modality": "fundus",
+   "caption": "Fundus photo, moderate diabetic retinopathy (IDRiD test set)",
+   "credit": "IDRiD, CC BY 4.0"
+  },
+  {
+   "file": "samples/fundus_idrid_test90_grade4.jpg",
+   "modality": "fundus",
+   "caption": "Fundus photo, proliferative diabetic retinopathy (IDRiD test set)",
+   "credit": "IDRiD, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test0_CNV.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, choroidal neovascularization (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test250_DME.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, diabetic macular edema (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test500_DRUSEN.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, drusen (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  },
+  {
+   "file": "samples/oct_kermany_test750_NORMAL.jpg",
+   "modality": "oct",
+   "caption": "OCT B-scan, normal (Kermany test set)",
+   "credit": "Kermany et al. 2018, CC BY 4.0"
+  }
+ ],
+ "pretrained": [
+  {
+   "name": "timm EfficientNet-B0 and MobileNetV3-Small ImageNet weights",
+   "license": "Apache 2.0",
+   "url": "https://huggingface.co/timm"
+  }
+ ]
+}
