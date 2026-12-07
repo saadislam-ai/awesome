@@ -1,10 +1,12 @@
 """End-to-end check of the exported ONNX models on raw held-out test images.
 
 Raw image -> canonical float preprocessing (no JPEG round trip) -> ONNX
-Runtime -> calibrated probabilities from manifest.json. Reports AUCs that
-should match evaluate.py (computed from cached features) within noise.
+Runtime -> calibrated probabilities (calibration from CKPT_DIR/<model>_metrics.json,
+written by evaluate.py). Reports AUCs that should match evaluate.py (computed
+from cached features) within noise. Writes training/verify_report.json.
 
-Usage: python verify_onnx.py RAW_DIR MODELS_DIR
+Usage: python verify_onnx.py RAW_DIR ONNX_DIR CKPT_DIR [oct] [fundus]
+       (no section names: run every section)
 
 By Dr. Saad Islam
 """
@@ -23,6 +25,7 @@ from PIL import Image
 from sklearn.metrics import roc_auc_score
 
 import preprocess as P
+from models import FUNDUS_TASKS, OCT_TASKS
 
 
 def run(sess, kind, img):
@@ -31,18 +34,35 @@ def run(sess, kind, img):
 
 
 def main():
-    raw, models = sys.argv[1], sys.argv[2]
-    man = json.load(open(os.path.join(models, "manifest.json")))
+    raw, models, ckpt = sys.argv[1:4]
+    sections = set(sys.argv[4:]) or {"oct", "fundus"}
     so = ort.SessionOptions()
     so.intra_op_num_threads = int(os.environ.get("THREADS", "4"))
+    kinds = ["gate"] + [k for k in ("fundus", "oct") if k in sections]
     S = {k: ort.InferenceSession(os.path.join(models, f"{k}.onnx"), so, providers=["CPUExecutionProvider"])
-         for k in ("gate", "fundus", "oct")}
-    report = {}
+         for k in kinds}
+    tasks = {"fundus": FUNDUS_TASKS, "oct": OCT_TASKS}
+    cal = {k: json.load(open(os.path.join(ckpt, f"{k}_metrics.json")))["tasks"] for k in kinds if k != "gate"}
+    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_report.json")
+    report = json.load(open(out_path)) if os.path.exists(out_path) else {}
 
     def calib(kind, logits):
-        ts = man["models"][kind]["tasks"]
-        return {t["key"]: 1 / (1 + np.exp(-(t["calibration"]["a"] * logits[i] + t["calibration"]["b"])))
-                for i, t in enumerate(ts)}
+        res = {}
+        for i, t in enumerate(tasks[kind]):
+            c = cal[kind][t]["calibration"]
+            res[t] = 1 / (1 + np.exp(-(c["a"] * logits[i] + c["b"])))
+        return res
+
+    if "oct" in sections:
+        verify_oct(raw, S, calib, report)
+    if "fundus" in sections:
+        verify_fundus(raw, S, calib, report)
+    with open(out_path, "w") as f:
+        json.dump(report, f, indent=1)
+    print("wrote", out_path)
+
+
+def verify_oct(raw, S, calib, report):
 
     # OCT: Kermany official test set (1000 images, 250 per class)
     t = pq.read_table(glob.glob(f"{raw}/kermany/data/test-*.parquet")[0])
@@ -56,13 +76,20 @@ def main():
     labs = np.array(labs)
     names = ["CNV", "DME", "DRUSEN", "NORMAL"]
     r = {"n": len(labs), "gate_oct_rate": gate_ok / len(labs)}
+    # Same label convention as prepare_data.py: Kermany CNV eyes are "unknown"
+    # for drusen (they often have drusen too), so they are left out of the
+    # drusen negatives, exactly as in evaluate.py.
     for key, cls in (("cnv", 0), ("dme", 1), ("drusen", 2)):
-        r[f"auc_{key}"] = float(roc_auc_score(labs == cls, [p[key] for p in probs]))
+        keep = labs != 0 if key == "drusen" else np.ones(len(labs), bool)
+        r[f"auc_{key}"] = float(roc_auc_score(labs[keep] == cls, [p[key] for p, k in zip(probs, keep) if k]))
     r["auc_abnormal"] = float(roc_auc_score(labs != 3, [p["abnormal"] for p in probs]))
     pred4 = [int(np.argmax([p["cnv"], p["dme"], p["drusen"], 1 - p["abnormal"]])) for p in probs]
     r["acc_4class"] = float(np.mean(np.array(pred4) == labs))
     report["kermany_test"] = r
     print("kermany", json.dumps(r), flush=True)
+
+
+def verify_fundus(raw, S, calib, report):
 
     # Fundus: Messidor-2 (external, never trained on), DR any / referable
     n_max = int(os.environ.get("MESSIDOR_N", "600"))
@@ -101,8 +128,6 @@ def main():
     r = {"n": len(ys), "auc_glaucoma": float(roc_auc_score(ys, pgl))}
     report["airogs_test"] = r
     print("airogs", json.dumps(r), flush=True)
-    with open(os.path.join(models, "..", "..", "..", "training", "verify_report.json"), "w") as f:
-        json.dump(report, f, indent=1)
 
 
 if __name__ == "__main__":

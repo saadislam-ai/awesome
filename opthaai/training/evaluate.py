@@ -46,17 +46,36 @@ def platt(z, y):
     return a, b
 
 
+# Bands must never contradict the probability shown next to them: a
+# calibrated probability of 50 percent or more is never "Low", 90 percent or
+# more is always "Likely", "Likely" always means at least 50 percent and
+# "Possible" starts at 5 percent at the lowest.
+SCREEN_RANGE = (0.05, 0.5)
+HIGH_RANGE = (0.5, 0.9)
+
+
 def thresholds(p, y):
+    """Screen and high thresholds on calibrated validation probabilities.
+
+    screen: about 90 percent sensitivity; high: about 95 percent specificity.
+    When the validation classes barely overlap, the 95 percent specificity
+    point lies below the 90 percent sensitivity point; then the lower of the
+    two is used for screen (sensitivity is at least 90 percent there too) and
+    the higher for high. Both are then clamped to SCREEN_RANGE / HIGH_RANGE.
+    Returns (screen, high, raw) where raw holds the unclamped operating points.
+    """
     pos, neg = np.sort(p[y == 1]), np.sort(p[y == 0])
     if len(pos) < 5 or len(neg) < 5:
-        return 0.3, 0.7
+        return 0.3, 0.7, None
     # sensitivity >= 0.9  <=> at most 10% of positives below threshold
-    screen = float(pos[int(np.floor(0.10 * len(pos)))])
+    sens90 = float(pos[int(np.floor(0.10 * len(pos)))])
     # specificity >= 0.95 <=> at least 95% of negatives below threshold
     k = min(len(neg) - 1, int(np.ceil(0.95 * len(neg))))
-    high = float(np.nextafter(neg[k - 1], 1.0)) if k >= 1 else float(neg[0])
+    spec95 = float(np.nextafter(neg[k - 1], 1.0)) if k >= 1 else float(neg[0])
+    screen = min(max(min(sens90, spec95), SCREEN_RANGE[0]), SCREEN_RANGE[1])
+    high = min(max(max(sens90, spec95), HIGH_RANGE[0]), HIGH_RANGE[1])
     high = max(high, screen)
-    return round(screen, 4), round(min(high, 0.995), 4)
+    return round(screen, 4), round(high, 4), {"sens90": round(sens90, 4), "spec95": round(spec95, 4)}
 
 
 def boot_auc(y, s, n=1000, seed=0):
@@ -80,13 +99,14 @@ def main():
         vm, tm = vy[:, j] >= 0, ty[:, j] >= 0
         a, b = platt(vz[vm, j], vy[vm, j])
         vp = sigmoid(a * vz[vm, j] + b)
-        screen, high = thresholds(vp, vy[vm, j])
+        screen, high, raw = thresholds(vp, vy[vm, j])
         tp = sigmoid(a * tz[tm, j] + b)
         yt = ty[tm, j]
         n_pos, n_neg = int((yt == 1).sum()), int((yt == 0).sum())
         rec = {"calibration": {"a": round(a, 5), "b": round(b, 5)},
                "thresholds": {"screen": screen, "high": high},
-               "val": {"n_pos": int((vy[vm, j] == 1).sum()), "n_neg": int((vy[vm, j] == 0).sum())},
+               "val": {"n_pos": int((vy[vm, j] == 1).sum()), "n_neg": int((vy[vm, j] == 0).sum()),
+                       "operating_points": raw},
                "metrics": {"auc": None, "auc_ci": None, "sensitivity": None, "specificity": None,
                            "sensitivity_high": None, "specificity_high": None,
                            "n_pos": n_pos, "n_neg": n_neg, "test_sets": [], "per_source": {}}}
@@ -110,7 +130,7 @@ def main():
         out["tasks"][t] = rec
         mm = rec["metrics"]
         print(f"{t:22s} AUC {mm['auc']} CI {mm['auc_ci']} sens {mm['sensitivity']} spec {mm['specificity']} "
-              f"pos/neg {n_pos}/{n_neg} thr {screen}/{high} cal {a:.2f},{b:.2f} {mm['per_source']}")
+              f"pos/neg {n_pos}/{n_neg} thr {screen}/{high} raw {raw} cal {a:.2f},{b:.2f} {mm['per_source']}")
     if "test_grade_logits" in d.files:
         gl, g, src = d["test_grade_logits"], d["test_grade"], d["test_source"]
         gm = g >= 0

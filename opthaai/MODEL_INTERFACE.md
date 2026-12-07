@@ -46,10 +46,22 @@ distribution plus the most likely grade, and only as supporting detail of the
 * `thresholds.screen <= p < thresholds.high` : **Possible** (consider an eye exam)
 * `p >= thresholds.high` : **Likely** (see an eye care professional)
 
-`screen` was chosen for about 90 percent sensitivity on validation data,
-`high` for about 95 percent specificity. Tasks with `experimental: true` were
-trained on little data: label them "experimental" and never show them as the
-headline finding unless no non-experimental task is above `screen`.
+`screen` was chosen for at least about 90 percent sensitivity on validation
+data, `high` for about 95 percent specificity (`training/evaluate.py`,
+`thresholds()`). When the validation classes barely overlap, the 95 percent
+specificity point lies below the 90 percent sensitivity point; then the lower
+of the two is `screen` and the higher is `high`. Both are clamped so the band
+never contradicts the percentage shown: `screen` lies between 0.05 and 0.5 and
+`high` between 0.5 and 0.9 (so 50 percent or more is never Low, 90 percent or
+more is always Likely, and Likely always means at least 50 percent). Tasks
+with too few validation images keep the defaults 0.3 and 0.7. The
+sensitivity and specificity in `metrics` are measured on the test images at
+these final thresholds.
+
+Tasks with `experimental: true` have limited or less reliable validation
+data (`experimental_reason` says why): label them "experimental" and never
+show them as the headline finding unless no non-experimental task is above
+`screen`.
 
 The task with key `abnormal` is the overall "any abnormality" score. Show it as
 the summary at the top of the result, not in the per-disease list.

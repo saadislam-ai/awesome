@@ -1,0 +1,11 @@
+{
+ "kermany_test": {
+  "n": 1000,
+  "gate_oct_rate": 1.0,
+  "auc_cnv": 0.9985919999999999,
+  "auc_dme": 0.99976,
+  "auc_drusen": 0.999592,
+  "auc_abnormal": 0.9997599999999999,
+  "acc_4class": 0.971
+ }
+}
