@@ -9,7 +9,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
-import { thresholdPercent } from '../components/content/modelCard.ts'
+import { experimentalReasonText, joinList, specificityFloorConditions, thresholdPercent } from '../components/content/modelCard.ts'
 import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
 import { ButtonLink } from '../components/ui/Button.tsx'
 import { Disclosure } from '../components/ui/Disclosure.tsx'
@@ -152,7 +152,8 @@ export default function HowItWorks() {
           manifest?.models.oct.tasks.some((t) => t.key === ABNORMAL_KEY) ? (
             <li>
               <strong>Any abnormality:</strong> a separate summary score estimates whether the image shows any disease
-              at all. It is shown at the top of the result.
+              at all. It is shown at the top of the result, and every condition is also checked on its own.
+              {manifest ? <ExperimentalSummaryNote manifest={manifest} /> : null}
             </li>
           ) : null}
           {manifest?.models.fundus.grade ? (
@@ -202,10 +203,18 @@ export default function HowItWorks() {
         </p>
         <BandLegend />
         <p>
-          The lower cut-off, where Possible starts, is set so that at least about 90 percent of the validation images
-          with the condition are shown as Possible or Likely (about 90 percent sensitivity). So up to about 1 in 10
-          can still be labeled Low. The higher cut-off, where Likely starts, is set so that about 95 percent of the
+          The lower cut-off, where Possible starts, is usually set so that at least about 90 percent of the validation
+          images with the condition are shown as Possible or Likely (about 90 percent sensitivity). So usually up to
+          about 1 in 10 can still be labeled Low, and more for the conditions where this cut-off had to be raised (see
+          the next paragraph). The higher cut-off, where Likely starts, is set so that about 95 percent of the
           validation images without the condition stay below it (about 95 percent specificity).
+        </p>
+        <p>
+          If at that lower cut-off fewer than 80 percent of the validation images without the condition would stay
+          Low, the Possible cut-off is raised until 80 percent of them do (80 percent specificity). This stops a weaker
+          model from flagging most healthy eyes, but it then catches fewer of the eyes with the condition, so a Low
+          result rules that condition out less well.
+          <SpecificityFloorList manifest={manifest} />
         </p>
         <p>
           Two simple rules keep the band in line with the number you see: an estimate of 50 percent or more is never
@@ -380,6 +389,31 @@ function PreprocessFigure({ manifest }: { manifest: Manifest }) {
   )
 }
 
+/** Which conditions had their Possible cut-off raised to 80 percent specificity (from the manifest). */
+function SpecificityFloorList({ manifest }: { manifest: Manifest | null }) {
+  const names = manifest ? specificityFloorConditions(manifest) : []
+  if (names.length === 0) return null
+  return (
+    <>
+      {' '}
+      In this model version that applies to {joinList(names)}.
+    </>
+  )
+}
+
+/** When a model's any-abnormality score is experimental: say so, with the reason (from the manifest). */
+function ExperimentalSummaryNote({ manifest }: { manifest: Manifest }) {
+  const notes = (['fundus', 'oct'] as const).flatMap((kind) => {
+    const t = manifest.models[kind].tasks.find((x) => x.key === ABNORMAL_KEY)
+    if (!t?.experimental) return []
+    const why = experimentalReasonText(t)
+    return [
+      `For ${kind === 'oct' ? 'OCT scans' : 'fundus photos'} this summary score is marked experimental, so a Low summary score is not reassuring on its own.${why ? ` Why: ${why}.` : ''}`,
+    ]
+  })
+  return notes.length ? <> {notes.join(' ')}</> : null
+}
+
 /** The exact cut-off rule (training/evaluate.py, thresholds()), collapsed for readers who want it. */
 function ThresholdRule() {
   return (
@@ -403,6 +437,11 @@ function ThresholdRule() {
         <li>
           The Possible cut-off is at most 50 percent. If it would be below 5 percent, it is raised to 5 percent only
           when validation sensitivity stays at or above 90 percent there.
+        </li>
+        <li>
+          If fewer than 80 percent of the validation images without the condition would then stay Low, the Possible
+          cut-off is raised to the 80 percent specificity point instead (still at most 50 percent). Validation
+          sensitivity is then below 90 percent; the Models page gives it for each condition.
         </li>
         <li>
           The Likely cut-off is kept between 50 and 90 percent and never below the Possible cut-off.

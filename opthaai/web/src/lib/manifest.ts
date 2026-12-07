@@ -42,12 +42,20 @@ export interface Calibration {
  * `sens90`). Clamps, so a band never contradicts the percentage shown:
  * `screen` is at most 0.5 (50 percent or more is never Low) and is raised to
  * 0.05 only if validation sensitivity stays at or above 90 percent there;
+ * then, if fewer than 80 percent of the validation images without the
+ * condition would stay Low, `screen` is raised to the 80 percent specificity
+ * point (`operating_points.spec80`, `specificity_floor_applied: true`), at
+ * the cost of sensitivity (below 90 percent).
  * `high` is clamped to [0.5, 0.9] (Likely always means at least 50 percent,
  * and 90 percent or more is always Likely). Tasks with too few validation
  * images keep the defaults 0.3 and 0.7.
  */
 export interface Thresholds {
-  /** Start of Possible. Keeps at least about 90 percent sensitivity on validation images; at most 0.5. */
+  /**
+   * Start of Possible. Usually keeps at least about 90 percent sensitivity on
+   * validation images; lower when the 80 percent specificity floor was
+   * applied (see `OperatingPoints.specificity_floor_applied`). At most 0.5.
+   */
   screen: number
   /** Start of Likely. Targets about 95 percent specificity on validation images; within [0.5, 0.9]. */
   high: number
@@ -106,6 +114,12 @@ export interface RateMetrics {
  * have sensitivity (all images have the condition) or specificity (none do).
  * AUC, its interval and the test calibration need at least 5 images of each
  * class. The DR grade uses the same map with `qwk` and `referable_auc`.
+ *
+ * On datasets graded for DR severity, the `dr` and `abnormal` tasks also
+ * give the sensitivity at the Possible cut-off for mild DR (grade 1,
+ * `sensitivity_mild`, `_ci`, `n_mild`) and for moderate or worse DR (grade 2
+ * or more, the stage that needs referral: `sensitivity_referable`, `_ci`,
+ * `n_referable`). The pooled sensitivity hides how often mild DR is missed.
  */
 export interface SourceMetrics extends RateMetrics {
   n_pos?: number | null
@@ -114,6 +128,12 @@ export interface SourceMetrics extends RateMetrics {
   auc?: number | null
   auc_ci?: Interval | null
   test_calibration?: TestCalibration | null
+  sensitivity_mild?: number | null
+  sensitivity_mild_ci?: Interval | null
+  n_mild?: number | null
+  sensitivity_referable?: number | null
+  sensitivity_referable_ci?: Interval | null
+  n_referable?: number | null
   [extra: string]: unknown
 }
 
@@ -146,13 +166,19 @@ export interface TaskMetrics extends RateMetrics {
 
 /**
  * Validation sensitivity and specificity at the final cut-offs, and the raw
- * starting points (see `Thresholds`). `screen_floor_applied`: `screen` was
- * raised to 0.05.
+ * starting points (see `Thresholds`): `sens90` (90 percent sensitivity),
+ * `spec95` (95 percent specificity) and `spec80` (80 percent specificity).
+ * `screen_floor_applied`: `screen` was raised to 0.05.
+ * `specificity_floor_applied`: fewer than 80 percent of the validation
+ * images without the condition would have stayed Low, so `screen` was
+ * raised to `spec80`; `sensitivity` is then below 90 percent.
  */
 export interface OperatingPoints {
   sens90?: number | null
   spec95?: number | null
+  spec80?: number | null
   screen_floor_applied?: boolean
+  specificity_floor_applied?: boolean
   sensitivity?: number | null
   specificity?: number | null
   sensitivity_high?: number | null

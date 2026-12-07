@@ -52,11 +52,20 @@ python make_sample_expectations.py ../web                                       
   validation or test image are removed (public fundus collections often
   re-share the same pictures).
 * **Calibration and thresholds** (`evaluate.py`): Platt scaling per condition
-  on validation data. The Possible cut-off ("screen") keeps at least about 90
-  percent validation sensitivity, the Likely cut-off ("high") about 95 percent
-  specificity; both are clamped so a band never contradicts the percentage
-  shown (50 percent or more is never Low, 90 percent or more is always
-  Likely, Likely always means at least 50 percent).
+  on validation data. The Possible cut-off ("screen") usually keeps at least
+  about 90 percent validation sensitivity, the Likely cut-off ("high") about
+  95 percent specificity; both are clamped so a band never contradicts the
+  percentage shown (50 percent or more is never Low, 90 percent or more is
+  always Likely, Likely always means at least 50 percent). If fewer than 80
+  percent of the validation images without the condition would stay Low,
+  "screen" is raised to the 80 percent specificity point
+  (`operating_points.spec80`, `specificity_floor_applied: true`), at the cost
+  of sensitivity, so a weaker model does not flag most healthy eyes.
+* **DR by severity**: on DR-graded test sets the DR and any-abnormality
+  results also give the sensitivity for mild DR and for moderate or worse
+  DR (`sensitivity_mild`, `sensitivity_referable`). Mild DR is missed far
+  more often (on Messidor-2 about 3 in 10 mild cases were flagged, against
+  about 9 in 10 moderate or worse), and the website says so.
 * **Fair metrics**: calibration, thresholds and headline test metrics use only
   datasets that contain both images with and without the condition, so a
   model cannot score well by recognising which dataset (camera) an image came

@@ -169,9 +169,11 @@ export function faqItems({ totalDownload, stub }: FaqContext): FaqItem[] {
           </p>
           <p className="mt-3">
             Each condition also has two cut-offs, chosen on the same validation images, that turn the percentage into
-            a band: Low, Possible (consider an eye exam) or Likely (see an eye care professional). Possible is set to
-            catch at least about 90 percent of the validation images with the condition, and Likely to keep about 95
-            percent of those without it below Likely. An estimate of 50 percent or more is never Low, and 90 percent or
+            a band: Low, Possible (consider an eye exam) or Likely (see an eye care professional). Possible is usually set
+            to catch at least about 90 percent of the validation images with the condition, and Likely to keep about 95
+            percent of those without it below Likely. For a few conditions where that would have flagged more than 1 in
+            5 healthy eyes, Possible was raised so that at least 80 percent of them stay Low, so those conditions catch
+            fewer cases; the Models page says which. An estimate of 50 percent or more is never Low, and 90 percent or
             more is always Likely. Go by the band and the advice rather than the exact number.{' '}
             <Link to="/how-it-works#probabilities">Read how it works</Link>.
           </p>

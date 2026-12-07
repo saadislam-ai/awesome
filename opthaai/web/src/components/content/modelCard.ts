@@ -810,6 +810,30 @@ export function thresholdPercent(v: number | null | undefined): string {
   return formatPercent(v, [v]).replace(/\.0+%$/, '%')
 }
 
+/**
+ * A condition's name inside a sentence: first letter in lower case unless it
+ * is an acronym ("glaucoma (suspect)", "AMD"); the summary task reads "the
+ * fundus any-abnormality score".
+ */
+export function conditionNoun(kind: ModelKind, task: Pick<TaskSpec, 'key' | 'name'>): string {
+  if (task.key === 'abnormal') return `the ${kind === 'oct' ? 'OCT' : 'fundus'} any-abnormality score`
+  return lowerFirstWord(task.name)
+}
+
+/**
+ * Conditions whose Possible cut-off was raised to the 80 percent validation
+ * specificity point (`validation.operating_points.specificity_floor_applied`),
+ * fundus first, as nouns for a sentence.
+ */
+export function specificityFloorConditions(manifest: Pick<Manifest, 'models'>): string[] {
+  return (['fundus', 'oct'] as const).flatMap((kind) => {
+    const tasks = manifest.models[kind]?.tasks
+    return (Array.isArray(tasks) ? tasks : []).flatMap((t) =>
+      taskAccuracy(t).validation?.specFloorApplied ? [conditionNoun(kind, t)] : [],
+    )
+  })
+}
+
 /** True when any task of the model has at least one measured metric. */
 export function hasAnyMetrics(spec: ModelSpec): boolean {
   return spec.tasks.some((t) => num(t.metrics?.auc) !== null)

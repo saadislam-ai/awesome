@@ -46,18 +46,28 @@ distribution plus the most likely grade, and only as supporting detail of the
 * `thresholds.screen <= p < thresholds.high` : **Possible** (consider an eye exam)
 * `p >= thresholds.high` : **Likely** (see an eye care professional)
 
-`screen` keeps at least about 90 percent sensitivity on validation data and
-`high` targets about 95 percent specificity (`training/evaluate.py`,
+`screen` usually keeps at least about 90 percent sensitivity on validation
+data and `high` targets about 95 percent specificity (`training/evaluate.py`,
 `thresholds()`). When the validation classes barely overlap, the 95 percent
 specificity point lies below the 90 percent sensitivity point; then the lower
 of the two is `screen` and the higher is `high`. `screen` is capped at 0.5
 and raised to 0.05 only when validation sensitivity stays at or above 90
-percent there; `high` is clamped to [0.5, 0.9]. So a band never contradicts
-the percentage shown: 50 percent or more is never Low, 90 percent or more is
-always Likely, and Likely always means at least 50 percent. Tasks with too
-few validation images keep the defaults 0.3 and 0.7. The validation
-sensitivity and specificity at the final thresholds are in
-`tasks[].validation.operating_points`.
+percent there. Then, if fewer than 80 percent of the validation images
+without the condition would stay Low, `screen` is raised to the 80 percent
+specificity point (`operating_points.spec80`, `specificity_floor_applied:
+true`), at the cost of sensitivity: a weaker model must not flag most healthy
+eyes. `high` is clamped to [0.5, 0.9] and never below `screen`. So a band
+never contradicts the percentage shown: 50 percent or more is never Low, 90
+percent or more is always Likely, and Likely always means at least 50
+percent. Tasks with too few validation images keep the defaults 0.3 and 0.7.
+
+`tasks[].validation.operating_points` holds the starting points `sens90`,
+`spec95` and `spec80`, the flags `screen_floor_applied` (raised to 0.05) and
+`specificity_floor_applied` (raised to `spec80`), and the validation
+`sensitivity` and `specificity` at the final `screen` (`_high`: at `high`).
+When `specificity_floor_applied` is true the website must say that the
+Possible cut-off was raised and that it catches fewer cases (validation
+sensitivity below 90 percent).
 
 Percentages are calibrated on the validation images, whose mix of healthy
 and diseased eyes (`tasks[].validation.prevalence`) is not that of any real
@@ -71,7 +81,11 @@ entry has `n_pos`, `n_neg`, `informative`, `sensitivity` (+ `_ci`, `_high`),
 `specificity` (+ `_ci`, `_high`) and, with at least 5 of each class, `auc`,
 `auc_ci` and `test_calibration` (`brier`, `intercept`, `slope`; intercept 0
 and slope 1 is perfect, a negative intercept means percentages that are too
-high). The pooled metrics also have `test_calibration` and `bands`
+high). On datasets graded for DR severity (APTOS 2019, IDRiD, Messidor-2) the
+`dr` and `abnormal` entries also have `sensitivity_mild` (+ `_ci`, `n_mild`:
+grade 1) and `sensitivity_referable` (+ `_ci`, `n_referable`: grade 2 or
+more, the stage that needs referral). The pooled sensitivity hides that mild
+DR is missed far more often; the website must show both. The pooled metrics also have `test_calibration` and `bands`
 (`low` / `possible` / `likely`: number of test images and how many had the
 condition).
 
