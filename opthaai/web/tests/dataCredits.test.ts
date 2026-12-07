@@ -20,7 +20,7 @@ import {
 import { DATA_CITATIONS } from '../src/content/site.ts'
 import { validateManifest, type DatasetSpec, type Manifest } from '../src/lib/manifest.ts'
 
-const STUB = JSON.parse(readFileSync('public/models/manifest.json', 'utf8')) as Record<string, unknown>
+const STUB = JSON.parse(readFileSync('tests/fixtures/manifest-stub.json', 'utf8')) as Record<string, unknown>
 /** A manifest in the full schema of training/make_manifest.py, with made-up numbers. */
 const FULL_SCHEMA = 'tests/fixtures/manifest-full-schema.json'
 const MAKE_MANIFEST = '../training/make_manifest.py'

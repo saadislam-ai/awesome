@@ -96,8 +96,18 @@ if (withOutputs.length !== images.length) {
   fail(`only ${withOutputs.length} of ${images.length} fixtures have model outputs (missing: ${missing.join(', ')}); regenerate expected.json with --models`)
 }
 
+// Real photos must match within output_tolerance (logits). Synthetic fixtures
+// (random noise, flat colours) drive activations far outside the training
+// range, where the WebAssembly and native kernels round differently, so they
+// get synthetic_output_tolerance. Every fixture must also match within
+// probability_tolerance after calibration, which is what decides the bands.
 const tol = Number.isFinite(expected.output_tolerance) ? expected.output_tolerance : 2e-3
-console.log(`output tolerance ${tol} (absolute), ${withOutputs.length} fixture image(s)`)
+const synthTol = Number.isFinite(expected.synthetic_output_tolerance) ? expected.synthetic_output_tolerance : tol
+const probTol = Number.isFinite(expected.probability_tolerance) ? expected.probability_tolerance : 5e-3
+const tolOf = (entry) => (entry?.synthetic === true ? synthTol : tol)
+console.log(
+  `output tolerance ${tol} (real photos), ${synthTol} (synthetic), probability ${probTol}; ${withOutputs.length} fixture image(s)`,
+)
 
 function loadPng(name) {
   const png = PNG.sync.read(readFileSync(join(opts.fixtures, name)))
@@ -136,6 +146,7 @@ for (const [kind, spec, outs, tasks] of modelPlan()) {
     continue
   }
   const session = await ort.InferenceSession.create(readFileSync(path), { executionProviders: ['wasm'] })
+  const failuresBefore = failures
   let maxDiff = 0
   let worst = ''
   let maxDp = 0
@@ -194,24 +205,30 @@ for (const [kind, spec, outs, tasks] of modelPlan()) {
         maxDiff = outMax
         worst = `${name} ${outName}[${outIdx}] js ${data[outIdx]?.toFixed(6)} python ${want[outIdx]}`
       }
-      if (notFinite === 0 && !(outMax <= tol)) {
-        fail(`${name}: ${kind} ${outName} differs by ${outMax.toExponential(2)} at index ${outIdx} (tolerance ${tol})`)
+      const fixtureTol = tolOf(entry)
+      if (notFinite === 0 && !(outMax <= fixtureTol)) {
+        fail(`${name}: ${kind} ${outName} differs by ${outMax.toExponential(2)} at index ${outIdx} (tolerance ${fixtureTol})`)
       }
       // Calibrated probability difference (what decides the bands on the result screen).
       if (tasks && outName === (spec.outputs?.logits ?? 'logits')) {
+        let fixtureDp = 0
         tasks.forEach((t, i) => {
           const a = t.calibration?.a ?? 1
           const b = t.calibration?.b ?? 0
           // Math.max keeps a NaN once it appears; a non-finite result fails below.
-          maxDp = Math.max(maxDp, Math.abs(sigmoid(a * data[i] + b) - sigmoid(a * want[i] + b)))
+          fixtureDp = Math.max(fixtureDp, Math.abs(sigmoid(a * data[i] + b) - sigmoid(a * want[i] + b)))
         })
+        if (!(fixtureDp <= probTol)) {
+          fail(`${name}: ${kind} calibrated probability differs by ${fixtureDp.toExponential(2)} (tolerance ${probTol})`)
+        }
+        maxDp = Math.max(maxDp, fixtureDp)
       }
     }
   }
   await session.release()
   if (tasks && !Number.isFinite(maxDp)) fail(`${kind}: the calibrated probability difference is not a finite number (${maxDp})`)
   const pNote = tasks ? `, max probability difference ${maxDp.toExponential(2)}` : ''
-  const status = maxDiff <= tol ? 'ok  ' : 'FAIL'
+  const status = failures === failuresBefore ? 'ok  ' : 'FAIL'
   console.log(`  ${status} max |js - python| = ${maxDiff.toExponential(2)} over ${compared} values${pNote}`)
   if (worst) console.log(`       largest at ${worst}`)
 }

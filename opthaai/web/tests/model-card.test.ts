@@ -40,7 +40,7 @@ import { validateManifest, type Manifest, type TaskSpec } from '../src/lib/manif
 import { band } from '../src/lib/math.ts'
 import { summarizeResult, type ResultSummary } from '../src/lib/results.ts'
 
-const stub = validateManifest(JSON.parse(readFileSync('public/models/manifest.json', 'utf8')))
+const stub = validateManifest(JSON.parse(readFileSync('tests/fixtures/manifest-stub.json', 'utf8')))
 const full = validateManifest(JSON.parse(readFileSync('tests/fixtures/manifest-new-schema.json', 'utf8')))
 
 function task(m: Manifest, kind: 'fundus' | 'oct', key: string): TaskSpec {
