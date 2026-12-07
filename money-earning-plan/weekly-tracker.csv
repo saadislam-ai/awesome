@@ -1,0 +1,15 @@
+Week,Week starting,Hours: expert work,Hours: services,Hours: products,Hours: marketing,Hours total,Outreach sent,Replies,Calls booked,Proposals sent,Deals closed,Revenue: expert work,Revenue: setup fees,Revenue: retainers,Revenue: products,Revenue: other,Revenue total,Business costs,Tax reserve (30%),Invested,Newsletter subscribers,LinkedIn followers,Effective hourly rate,Reply rate,Focus and notes
+1,2026-12-07,,,,,=SUM(C2:F2),,,,,,,,,,,=SUM(M2:Q2),,"=ROUND(R2*0.3,2)",,,,"=IF(G2>0,ROUND(R2/G2,2),0)","=IF(H2>0,ROUND(I2/H2,3),0)",Foundation
+2,2026-12-14,,,,,=SUM(C3:F3),,,,,,,,,,,=SUM(M3:Q3),,"=ROUND(R3*0.3,2)",,,,"=IF(G3>0,ROUND(R3/G3,2),0)","=IF(H3>0,ROUND(I3/H3,3),0)",Portfolio
+3,2026-12-21,,,,,=SUM(C4:F4),,,,,,,,,,,=SUM(M4:Q4),,"=ROUND(R4*0.3,2)",,,,"=IF(G4>0,ROUND(R4/G4,2),0)","=IF(H4>0,ROUND(I4/H4,3),0)",Holiday build
+4,2026-12-28,,,,,=SUM(C5:F5),,,,,,,,,,,=SUM(M5:Q5),,"=ROUND(R5*0.3,2)",,,,"=IF(G5>0,ROUND(R5/G5,2),0)","=IF(H5>0,ROUND(I5/H5,3),0)",Prepare
+5,2027-01-04,,,,,=SUM(C6:F6),,,,,,,,,,,=SUM(M6:Q6),,"=ROUND(R6*0.3,2)",,,,"=IF(G6>0,ROUND(R6/G6,2),0)","=IF(H6>0,ROUND(I6/H6,3),0)",Outreach on
+6,2027-01-11,,,,,=SUM(C7:F7),,,,,,,,,,,=SUM(M7:Q7),,"=ROUND(R7*0.3,2)",,,,"=IF(G7>0,ROUND(R7/G7,2),0)","=IF(H7>0,ROUND(I7/H7,3),0)",First calls
+7,2027-01-18,,,,,=SUM(C8:F8),,,,,,,,,,,=SUM(M8:Q8),,"=ROUND(R8*0.3,2)",,,,"=IF(G8>0,ROUND(R8/G8,2),0)","=IF(H8>0,ROUND(I8/H8,3),0)",First client
+8,2027-01-25,,,,,=SUM(C9:F9),,,,,,,,,,,=SUM(M9:Q9),,"=ROUND(R9*0.3,2)",,,,"=IF(G9>0,ROUND(R9/G9,2),0)","=IF(H9>0,ROUND(I9/H9,3),0)",Deliver
+9,2027-02-01,,,,,=SUM(C10:F10),,,,,,,,,,,=SUM(M10:Q10),,"=ROUND(R10*0.3,2)",,,,"=IF(G10>0,ROUND(R10/G10,2),0)","=IF(H10>0,ROUND(I10/H10,3),0)",Second client
+10,2027-02-08,,,,,=SUM(C11:F11),,,,,,,,,,,=SUM(M11:Q11),,"=ROUND(R11*0.3,2)",,,,"=IF(G11>0,ROUND(R11/G11,2),0)","=IF(H11>0,ROUND(I11/H11,3),0)",Launch
+11,2027-02-15,,,,,=SUM(C12:F12),,,,,,,,,,,=SUM(M12:Q12),,"=ROUND(R12*0.3,2)",,,,"=IF(G12>0,ROUND(R12/G12,2),0)","=IF(H12>0,ROUND(I12/H12,3),0)",Systems
+12,2027-02-22,,,,,=SUM(C13:F13),,,,,,,,,,,=SUM(M13:Q13),,"=ROUND(R13*0.3,2)",,,,"=IF(G13>0,ROUND(R13/G13,2),0)","=IF(H13>0,ROUND(I13/H13,3),0)",Paid product
+13,2027-03-01,,,,,=SUM(C14:F14),,,,,,,,,,,=SUM(M14:Q14),,"=ROUND(R14*0.3,2)",,,,"=IF(G14>0,ROUND(R14/G14,2),0)","=IF(H14>0,ROUND(I14/H14,3),0)",90 day review
+Total,,=SUM(C2:C14),=SUM(D2:D14),=SUM(E2:E14),=SUM(F2:F14),=SUM(G2:G14),=SUM(H2:H14),=SUM(I2:I14),=SUM(J2:J14),=SUM(K2:K14),=SUM(L2:L14),=SUM(M2:M14),=SUM(N2:N14),=SUM(O2:O14),=SUM(P2:P14),=SUM(Q2:Q14),=SUM(R2:R14),=SUM(S2:S14),=SUM(T2:T14),=SUM(U2:U14),,,"=IF(G15>0,ROUND(R15/G15,2),0)","=IF(H15>0,ROUND(I15/H15,3),0)",Money Plan weekly tracker. By Dr. Saad Islam
