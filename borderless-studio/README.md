@@ -192,6 +192,11 @@ workflow has been run on this repository: it produced the macOS `.dmg`
 If you skip `build-jre.mjs` the app still works, but exporting ebooks then
 needs a Java installed on the computer (EPUBCheck is a Java program).
 
+The app icon is the Open Pages mark of Borderless Publishing on a navy tile.
+It is drawn by `apps/desktop/src-tauri/icons/icon-source.typ`; after a change
+to that file, `node scripts/make-icons.mjs` draws every icon size again (the
+small sizes use the three line form of the mark, which stays clear when tiny).
+
 ## Signing the installers
 
 The installers are ready to be signed, and they also work unsigned.

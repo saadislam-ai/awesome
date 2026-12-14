@@ -117,8 +117,8 @@ a { color: var(--accent); }
   display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 2px;
 }
 .rail .brand {
-  width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(180deg, #24476f, #12263f); color: #f7f0e1;
-  display: grid; place-items: center; font-family: Georgia, "Times New Roman", serif; font-size: 22px; margin-bottom: 10px;
+  width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(180deg, #1d3157, #14213d);
+  display: grid; place-items: center; margin-bottom: 10px;
 }
 .rail button {
   width: 54px; padding: 7px 0 5px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim);

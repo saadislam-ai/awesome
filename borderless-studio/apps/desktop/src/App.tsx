@@ -8,6 +8,7 @@ import { BookView } from './views/book/BookView';
 import { CoverView } from './views/CoverView';
 import { PublishView } from './views/publish/PublishView';
 import { SettingsView } from './views/SettingsView';
+import { BrandMark } from './ui/BrandMark';
 
 const NAV: { id: View; label: string; icon: typeof PenLine; needsBook: boolean }[] = [
   { id: 'library', label: 'Library', icon: LibraryIcon, needsBook: false },
@@ -55,7 +56,7 @@ export function App() {
   return (
     <div className={`app${zen ? ' zen' : ''}`}>
       <nav className="rail" aria-label="Main">
-        <div className="brand" title="Borderless Studio">B</div>
+        <div className="brand" title="Borderless Studio"><BrandMark /></div>
         {NAV.map((n) => (
           <button key={n.id} className={current === n.id ? 'active' : ''} disabled={n.needsBook && !project} onClick={() => setView(n.id)} title={n.label}>
             <n.icon size={19} />
