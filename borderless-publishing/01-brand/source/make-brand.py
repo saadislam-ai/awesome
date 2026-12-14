@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """
 Builds every brand file of Borderless Publishing from logo-lib.typ:
-logo versions (SVG, PNG, print PDF), the business card, social media images.
+logo versions (SVG, PNG, print PDF), website icons, social media images,
+stationery (business card, bookmark, compliments slip, letterhead, email
+signature) and the brand guidelines booklet (from guidelines.typ).
 
     python3 make-brand.py
 
 Needs the Typst program that comes with Borderless Studio (or any Typst 0.13+
-on the PATH) and the EB Garamond font files.
+on the PATH) and the font files that come with it (EB Garamond, Source Sans 3,
+and Noto Serif Bengali for one line of the booklet). Your details come from
+brand-details.json; an empty detail is left out wherever it would appear.
 """
+import html
 import json
 import os
+import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -28,17 +35,28 @@ DETAILS = json.load(open(os.path.join(HERE, 'brand-details.json'), encoding='utf
 PRINT = {'navy': 'cmyk(100%, 82%, 35%, 45%)', 'gold': 'cmyk(18%, 40%, 85%, 5%)', 'paper': 'cmyk(2%, 3%, 8%, 0%)'}
 
 
+def typst(source, out, fmt, ppi=None, root=HERE, fonts=('EBGaramond', 'SourceSans3')):
+    """Compiles one Typst file. With out set to '-' the result comes back as bytes instead of a file."""
+    args = [TYPST, 'compile', '--ignore-system-fonts', '--root', root]
+    for folder in fonts:
+        args += ['--font-path', os.path.join(FONTS, folder)]
+    args += ['--format', fmt]
+    if ppi:
+        args += ['--ppi', str(ppi)]
+    if out == '-':
+        return subprocess.run(args + [source, '-'], check=True, stdout=subprocess.PIPE).stdout
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    subprocess.run(args + [source, out], check=True)
+
+
 def run(main, out, fmt, ppi=None):
     path = os.path.join(HERE, '_build.typ')
     with open(path, 'w', encoding='utf-8') as f:
         f.write(main)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    args = [TYPST, 'compile', '--ignore-system-fonts', '--root', HERE,
-            '--font-path', os.path.join(FONTS, 'EBGaramond'), '--font-path', os.path.join(FONTS, 'SourceSans3'), '--format', fmt]
-    if ppi:
-        args += ['--ppi', str(ppi)]
-    subprocess.run(args + [path, out], check=True)
-    os.remove(path)
+    try:
+        return typst(path, out, fmt, ppi)
+    finally:
+        os.remove(path)
 
 
 def page(body, colours='screen', fill='none'):
@@ -50,6 +68,28 @@ def page(body, colours='screen', fill='none'):
         # A plain call such as horizontal(...) must be marked as code with a hash.
         + (body if body.lstrip().startswith('#') else '#' + body) + '\n'
     )
+
+
+def detail(key):
+    """One of your details as clean text; an empty string when it is missing or left blank."""
+    value = DETAILS.get(key)
+    return value.strip() if isinstance(value, str) else ''
+
+
+def lit(text):
+    """Text as a Typst string."""
+    return json.dumps(text, ensure_ascii=False)
+
+
+def items(texts):
+    """Texts as a Typst array, leaving out the empty ones."""
+    return '(' + ''.join(lit(t) + ', ' for t in texts if t) + ')'
+
+
+def png_size(path):
+    """Width and height of a PNG file in pixels."""
+    with open(path, 'rb') as f:
+        return struct.unpack('>II', f.read(24)[16:24])
 
 
 # name: (Typst body, colours on a light background?)
@@ -68,6 +108,13 @@ LOGOS = {
     'mark-reversed':            'mark(40mm, page: PAPER, lines: GOLD)',
     'wordmark':                 'wordmark(12mm, ink: NAVY, accent: GOLD)',
     'wordmark-black':           'wordmark(12mm, ink: black, accent: black)',
+    'wordmark-white':           'wordmark(12mm, ink: white, accent: white)',
+    'wordmark-reversed':        'wordmark(12mm, ink: PAPER, accent: GOLD)',
+    # The small-size mark: under 24 px high on screen or under 7 mm high in print.
+    'mark-small':               'mark-small(40mm, page: NAVY, lines: GOLD)',
+    'mark-small-black':         'mark-small(40mm, page: black, lines: black)',
+    'mark-small-white':         'mark-small(40mm, page: white, lines: white)',
+    'mark-small-reversed':      'mark-small(40mm, page: PAPER, lines: GOLD)',
 }
 
 logo_dir = os.path.join(BRAND, 'logo')
@@ -85,17 +132,101 @@ for px, name in ((32, 'favicon-32'), (180, 'apple-touch-icon-180'), (512, 'icon-
     run(page(square(px, 0.14)), os.path.join(logo_dir, 'png', name + '.png'), 'png', ppi=72)
 run(page(square(512, 0.14)), os.path.join(logo_dir, 'svg', 'icon.svg'), 'svg')
 
+# Website icons, ready to copy into the top folder of a site: the paper and gold mark on a navy
+# tile. Sizes of 32 px and under use the small-size mark, larger ones the standard mark. The
+# browser tab icons have softly rounded corners; the phone icons are square to the edge,
+# because phones cut their own shape out of them.
+web = os.path.join(logo_dir, 'web')
+
+
+def tile(px, small=False, pad=0.14, corner=0.0):
+    name = 'mark-small' if small else 'mark'
+    return (f'#set page(width: {px}pt, height: {px}pt, margin: 0pt)\n'
+            f'#place(top + left, rect(width: {px}pt, height: {px}pt, radius: {px * corner}pt, fill: NAVY, stroke: none))\n'
+            f'#place(center + horizon, {name}({px * (1 - 2 * pad)}pt, page: PAPER, lines: GOLD))')
+
+
+tab = lambda px: tile(px, small=px <= 32, pad=0.08 if px <= 32 else 0.1, corner=0.18)
+for px in (16, 32):
+    run(page(tab(px)), os.path.join(web, f'favicon-{px}.png'), 'png', ppi=72)
+run(page(tab(32)), os.path.join(web, 'favicon.svg'), 'svg')
+# favicon.ico holds the 16, 32 and 48 px pictures as PNG data, which every current browser and Windows reads.
+ico = [open(os.path.join(web, f'favicon-{px}.png'), 'rb').read() for px in (16, 32)] + [run(page(tab(48)), '-', 'png', ppi=72)]
+with open(os.path.join(web, 'favicon.ico'), 'wb') as f:
+    f.write(struct.pack('<HHH', 0, 1, len(ico)))
+    offset = 6 + 16 * len(ico)
+    for data in ico:
+        w, h = struct.unpack('>II', data[16:24])
+        f.write(struct.pack('<BBBBHHII', w, h, 0, 0, 1, 32, len(data), offset))
+        offset += len(data)
+    for data in ico:
+        f.write(data)
+for px, name in ((180, 'apple-touch-icon'), (192, 'icon-192'), (512, 'icon-512')):
+    run(page(tile(px)), os.path.join(web, name + '.png'), 'png', ppi=72)
+# Maskable icon: Android cuts a circle, a squircle or another shape out of it, so the navy runs
+# to the edge and the mark stays inside the circle that covers the middle 80 percent.
+run(page(tile(512, pad=0.18)), os.path.join(web, 'icon-maskable-512.png'), 'png', ppi=72)
+with open(os.path.join(web, 'site.webmanifest'), 'w', encoding='utf-8') as f:
+    json.dump({
+        'name': 'Borderless Publishing',
+        'short_name': 'Borderless',
+        'icons': [
+            {'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
+            {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+            {'src': 'icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'},
+        ],
+        'theme_color': '#14213D',
+        'background_color': '#14213D',
+        'display': 'browser',
+    }, f, indent=2)
+    f.write('\n')
+with open(os.path.join(web, 'README.md'), 'w', encoding='utf-8') as f:
+    f.write('''# Website icons
+
+Copy every file in this folder, except this one, into the top folder of the website (next to the home page). Then paste these lines into the `<head>` of every page:
+
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#14213D">
+
+| File | What it is for |
+| --- | --- |
+| `favicon.ico` | The browser tab icon for older browsers and for Windows shortcuts: 16, 32 and 48 px in one file |
+| `favicon.svg` | The browser tab icon for current browsers, sharp at every size |
+| `favicon-16.png`, `favicon-32.png` | The tab icon as a PNG, for services that ask for one (the lines above do not need them) |
+| `apple-touch-icon.png` | 180 px, for the home screen of an iPhone or iPad. Square to the edge: the phone rounds the corners itself |
+| `icon-192.png`, `icon-512.png` | For Android home screens and app lists, named in `site.webmanifest` |
+| `icon-maskable-512.png` | For Android's shaped icons: navy to the edge, the mark inside the middle 80 percent circle |
+| `site.webmanifest` | Tells phones the name of the site, its icons and its colour (navy) |
+
+Every icon is the paper and gold mark on a navy tile. Sizes of 32 px and under use the small-size mark (three heavier lines), which stays clear in a browser tab; larger sizes use the standard mark.
+
+These files are made by `01-brand/source/make-brand.py`. Change the logo or the colours there, not here.
+''')
+
 # Social media images (sizes in pixels; one point is one pixel at 72 ppi).
 tag = json.dumps(DETAILS.get('tagline', ''))
 social = os.path.join(BRAND, 'social')
 run(page('#set page(width: 1080pt, height: 1080pt, margin: 0pt, fill: NAVY)\n'
          '#place(center + horizon, mark(600pt, page: PAPER, lines: GOLD))'), os.path.join(social, 'avatar-1080.png'), 'png', ppi=72)
-for w, h, name in ((1500, 500, 'banner-1500x500'), (1200, 630, 'link-preview-1200x630'), (1584, 396, 'linkedin-banner-1584x396')):
+# Everything sits in the middle, clear of the edges that each platform crops (a Facebook cover
+# loses about a sixth of its width on each side on a phone).
+for w, h, name in ((1500, 500, 'banner-1500x500'), (1200, 630, 'link-preview-1200x630'), (1584, 396, 'linkedin-banner-1584x396'),
+                   (1640, 624, 'facebook-cover-1640x624')):
     run(page(f'#set page(width: {w}pt, height: {h}pt, margin: 0pt, fill: NAVY)\n'
              f'#place(center + horizon, stack(dir: ttb, spacing: {h * 0.09}pt,\n'
              f'  align(center, horizontal({h * 0.3}pt, ink: PAPER, page: PAPER, lines: GOLD, accent: GOLD)),\n'
              f'  align(center, text(font: "EB Garamond", style: "italic", size: {h * 0.075}pt, fill: PAPER, {tag}))))'),
         os.path.join(social, name + '.png'), 'png', ppi=72)
+# Instagram square: the stacked logo and the tagline, inside the middle three quarters (the profile grid crops the sides).
+tagline = detail('tagline')
+run(page('#set page(width: 1080pt, height: 1080pt, margin: 0pt, fill: NAVY)\n'
+         '#place(center + horizon, stack(dir: ttb, spacing: 76pt,\n'
+         '  align(center, box(stacked(540pt, ink: PAPER, page: PAPER, lines: GOLD, accent: GOLD))),\n'
+         + (f'  align(center, text(font: "EB Garamond", style: "italic", size: 50pt, fill: PAPER, {lit(tagline)})),\n' if tagline else '')
+         + '))'), os.path.join(social, 'instagram-square-1080.png'), 'png', ppi=72)
 
 # Business card: Australian size 90 x 55 mm, with 3 mm bleed on every side (96 x 61 mm).
 lines = [DETAILS.get(k, '') for k in ('email', 'phone', 'website')]
@@ -123,4 +254,129 @@ run(page(card, colours='print'), os.path.join(stationery, 'business-card-print.p
 run(page(card), os.path.join(stationery, 'business-card-preview-{p}.png'), 'png', ppi=200)
 # The letterhead picture used by the Word documents.
 run(page('horizontal(16mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD)'), os.path.join(stationery, 'letterhead-logo.png'), 'png', ppi=600)
+
+# The rest of the stationery. An empty detail is left out: no blank line and no stray separator.
+name, role, city, email, phone, website, abn = (detail(k) for k in ('name', 'role', 'city', 'email', 'phone', 'website', 'abn'))
+about = detail('about') or ('An independent publisher in Sydney. Fiction and nonfiction in English and Bangla, '
+                            'priced to reach as many readers as possible.')
+site = re.sub(r'^https?://', '', website).rstrip('/')  # the website as people read it
+# Two quiet lines for the foot of the letterhead and the compliments slip: who we are, then how to reach us.
+foot_rows = [[t for t in row if t] for row in (('Borderless Publishing', city, 'ABN ' + abn if abn else ''), (email, phone, site))]
+foot = ('stack(dir: ttb, spacing: 1.7mm, ..(' + ''.join(items(row) + ', ' for row in foot_rows if row) + ').map(row =>\n'
+        '  text(font: "Source Sans 3", size: 7.5pt, tracking: 0.05em, fill: NAVY, row.join(h(0.7em) + sym.dot.c + h(0.7em)))))')
+
+# Bookmark: trim 50 x 180 mm, with 3 mm bleed on every side (56 x 186 mm). Two pages: front and back.
+# Lettering keeps 7 mm or more inside the trim.
+bookmark = f'''
+#set page(width: 56mm, height: 186mm, margin: 0pt)
+#set text(font: "EB Garamond")
+// Front: the reversed stacked logo on navy, the tagline at the foot.
+#page(fill: NAVY, {{
+  place(top + center, dy: 50mm, box(stacked(36mm, ink: PAPER, page: PAPER, lines: GOLD, accent: GOLD)))
+  place(bottom + center, dy: -19mm, stack(dir: ttb, spacing: 5mm,
+    align(center, line(length: 9mm, stroke: 0.6pt + GOLD)),
+    ..{items([tagline])}.map(t => align(center, text(size: 10.5pt, style: "italic", fill: PAPER, t))),
+  ))
+}})
+// Back: the mark, a few words about the press, the name and the website.
+#page(fill: PAPER, {{
+  place(top + center, dy: 21mm, mark(14mm, page: NAVY, lines: GOLD))
+  place(top + center, dy: 50mm, block(width: 37mm, {{
+    set par(leading: 0.6em, justify: false)
+    set align(center)
+    text(size: 10pt, fill: NAVY, {lit(about)})
+  }}))
+  place(bottom + center, dy: -19mm, stack(dir: ttb, spacing: 4mm,
+    align(center, box(wordmark(3.5mm, ink: NAVY, accent: GOLD))),
+    ..{items([site])}.map(t => align(center, text(font: "Source Sans 3", size: 7.5pt, tracking: 0.05em, fill: NAVY, t))),
+  ))
+}})
+'''
+run(page(bookmark, colours='print'), os.path.join(stationery, 'bookmark-print.pdf'), 'pdf')
+run(page(bookmark), os.path.join(stationery, 'bookmark-preview-{p}.png'), 'png', ppi=200)
+
+# Compliments slip: one third of an A4 sheet, 210 x 99 mm, with 3 mm bleed on every side (216 x 105 mm).
+# The navy band at the foot runs off the edge; everything else keeps 10 mm or more inside the trim.
+slip = f'''
+#set page(width: 216mm, height: 105mm, margin: 0pt)
+#set text(font: "EB Garamond")
+#place(top + left, dx: 17mm, dy: 16mm, horizontal(13mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD))
+#place(top + left, dx: 17mm, dy: 50mm, text(size: 21pt, style: "italic", fill: NAVY, "With compliments"))
+#place(bottom + left, dx: 17mm, dy: -18mm, {foot})
+#place(bottom + left, rect(width: 216mm, height: 8mm, fill: NAVY, stroke: none))
+'''
+run(page(slip, colours='print'), os.path.join(stationery, 'compliments-slip-print.pdf'), 'pdf')
+run(page(slip, fill='white'), os.path.join(stationery, 'compliments-slip-preview.png'), 'png', ppi=150)
+
+# Letterhead: a blank A4 sheet (210 x 297 mm, no bleed) with the logo at the top and the details at the foot.
+# The margins match the Word files of the kit: the letter itself starts 32 mm from the top, 25 mm from each side.
+letterhead = f'''
+#set page(width: 210mm, height: 297mm, margin: 0pt)
+#place(top + left, dx: 25mm, dy: 12mm, horizontal(15.3mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD))
+#place(bottom + left, dx: 25mm, dy: -19mm, line(length: 160mm, stroke: 0.5pt + GOLD))
+#place(top + left, dx: 25mm, dy: 281mm, {foot})
+'''
+run(page(letterhead, colours='print'), os.path.join(stationery, 'letterhead-a4.pdf'), 'pdf')
+run(page(letterhead, fill='white'), os.path.join(stationery, 'letterhead-a4-preview.png'), 'png', ppi=100)
+
+# Email signature: a small table (the layout that Gmail, Outlook and Apple Mail all keep), with the logo
+# as a picture file next to it. The picture has a white background so that it also reads in dark mode.
+sig_logo = os.path.join(stationery, 'email-signature-logo.png')
+run(page('#set page(margin: 6pt)\n#horizontal(48pt, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD)', fill='white'), sig_logo, 'png', ppi=216)
+logo_w, logo_h = (round(n / 3) for n in png_size(sig_logo))  # the picture is three times the size it is shown at
+esc = html.escape
+link = 'color:#14213D;text-decoration:none;'
+sig_lines = [
+    name and f'<span style="font-size:16px;font-weight:bold;">{esc(name)}</span>',
+    role and f'<span style="font-size:11px;letter-spacing:1.5px;">{esc(role.upper())}</span>',
+    email and f'<a href="mailto:{esc(email)}" style="{link}">{esc(email)}</a>',
+    phone and esc(phone),
+    site and f'<a href="{esc(website if re.match(r"https?://", website) else "https://" + website)}" style="{link}">{esc(site)}</a>',
+    city and esc(city),
+    tagline and f'<i>{esc(tagline)}</i>',
+]
+sig_font = "font-family:Georgia,'Times New Roman',Times,serif;font-size:13px;line-height:19px;color:#14213D;"
+with open(os.path.join(stationery, 'email-signature.html'), 'w', encoding='utf-8') as f:
+    f.write(f'''<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Email signature: Borderless Publishing</title>
+<!-- Made by 01-brand/source/make-brand.py from brand-details.json. How to install it: email-signature-how-to-install.txt -->
+</head>
+<body style="margin:16px;background-color:#ffffff;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;{sig_font}">
+<tr>
+<td valign="middle" style="padding:0 14px 0 0;vertical-align:middle;"><img src="email-signature-logo.png" width="{logo_w}" height="{logo_h}" alt="Borderless Publishing" style="display:block;border:0;"></td>
+<td valign="middle" style="border-left:1px solid #C8963E;padding:3px 0 3px 20px;vertical-align:middle;{sig_font}">{"<br>".join(l for l in sig_lines if l)}</td>
+</tr>
+</table>
+</body>
+</html>
+''')
+with open(os.path.join(stationery, 'email-signature.txt'), 'w', encoding='utf-8') as f:
+    f.write('\n'.join(t for t in (name, role, 'Borderless Publishing', email, phone, site, city, tagline) if t) + '\n')
+with open(os.path.join(stationery, 'email-signature-how-to-install.txt'), 'w', encoding='utf-8') as f:
+    f.write('''How to install the email signature
+
+1. Open email-signature.html in a web browser (double click it). Select everything (Ctrl+A, or Cmd+A on a Mac) and copy it.
+2. Gmail: Settings (the cog), See all settings, General, Signature, Create new. Paste, then press Save changes at the foot of the page.
+3. Outlook: File, Options, Mail, Signatures (in the new Outlook and Outlook on the web: Settings, Accounts, Signatures). Choose New, paste, save.
+4. If the logo does not arrive with the text, click where it belongs and add email-signature-logo.png with the picture button of the signature box. For plain text email, use email-signature.txt.
+
+Mail programs show the words in Georgia, a typeface every computer has. To change the details, edit 01-brand/source/brand-details.json and run make-brand.py again.
+''')
+# A picture of the signature, drawn to the same layout.
+sig_preview = [
+    name and f'text(size: 17pt, weight: "bold", {lit(name)})',
+    role and f'text(size: 10.5pt, tracking: 0.13em, upper({lit(role)}))',
+    email and f'text({lit(email)})', phone and f'text({lit(phone)})', site and f'text({lit(site)})', city and f'text({lit(city)})',
+    tagline and f'text(style: "italic", {lit(tagline)})',
+]
+run(page('#set page(margin: 16pt)\n#set text(font: "EB Garamond", size: 14pt, fill: NAVY)\n'
+         '#grid(columns: 2, align: horizon,\n'
+         '  pad(right: 14pt, box(inset: 6pt, horizontal(48pt, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD))),\n'
+         '  box(stroke: (left: 0.75pt + GOLD), inset: (left: 20pt, y: 4pt), stack(dir: ttb, spacing: 6.5pt,\n    '
+         + ''.join(l + ', ' for l in sig_preview if l) + ')))', fill='white'),
+    os.path.join(stationery, 'email-signature-preview.png'), 'png', ppi=144)
 print('Brand files written to', BRAND)

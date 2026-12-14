@@ -1,0 +1,8 @@
+How to install the email signature
+
+1. Open email-signature.html in a web browser (double click it). Select everything (Ctrl+A, or Cmd+A on a Mac) and copy it.
+2. Gmail: Settings (the cog), See all settings, General, Signature, Create new. Paste, then press Save changes at the foot of the page.
+3. Outlook: File, Options, Mail, Signatures (in the new Outlook and Outlook on the web: Settings, Accounts, Signatures). Choose New, paste, save.
+4. If the logo does not arrive with the text, click where it belongs and add email-signature-logo.png with the picture button of the signature box. For plain text email, use email-signature.txt.
+
+Mail programs show the words in Georgia, a typeface every computer has. To change the details, edit 01-brand/source/brand-details.json and run make-brand.py again.

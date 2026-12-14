@@ -34,6 +34,32 @@
   })
 }
 
+// The small-size mark, in a box of `s` by `s`: the same left page with three heavier lines
+// in place of four. Use it where the mark is under 24 px high on screen or under 7 mm high
+// in print (browser tab icons, narrow book spines); at those sizes the four lines of the
+// standard mark close up, and these three stay apart.
+#let mark-small(s, page: navy, lines: gold) = {
+  let u = s / 100
+  let p(x, y) = (x * u, y * u)
+  box(width: s, height: s, {
+    place(top + left, curve(
+      fill: page, stroke: none,
+      curve.move(p(46, 28)),
+      curve.quad(p(26, 15), p(3, 18)),
+      curve.line(p(3, 78)),
+      curve.quad(p(26, 75), p(46, 88)),
+      curve.close(),
+    ))
+    for (y, len) in ((35, 30), (54, 38), (73, 46)) {
+      place(top + left, curve(
+        stroke: (paint: lines, thickness: 11 * u, cap: "round"),
+        curve.move(p(55, y)),
+        curve.quad(p(55 + len * 0.35, y - 9), p(55 + len - 6, y - 10)),
+      ))
+    }
+  })
+}
+
 #let wordmark(size, ink: navy, accent: gold) = {
   set text(font: "EB Garamond", fallback: false)
   set par(spacing: 0pt, leading: 0pt)
