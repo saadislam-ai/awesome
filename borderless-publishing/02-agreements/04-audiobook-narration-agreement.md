@@ -31,9 +31,9 @@
 
 (a) **Fee:** $[____] per finished hour of the final Recording, paid within [14] days of approval of the final Recording; or
 
-(b) **Share of earnings:** [25] percent of the Publisher's Net Receipts from the audiobook (as defined in the author publishing agreement for the Book), for the period the Publisher distributes the Recording, with statements twice a year; or
+(b) **Share of earnings:** [25] per cent of the Publisher's Net Receipts from the audiobook (as defined in the author publishing agreement for the Book), for the period the Publisher distributes the Recording, with statements twice a year; or
 
-(c) **Mix:** a fee of $[____] per finished hour plus [10] percent of Net Receipts.
+(c) **Mix:** a fee of $[____] per finished hour plus [10] per cent of Net Receipts.
 
 2.2 If the Narrator is registered for GST, GST is added to the fee and the Narrator will issue a tax invoice.
 

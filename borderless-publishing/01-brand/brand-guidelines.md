@@ -42,7 +42,7 @@ The folder `logo/web` is ready to copy into the top folder of a website. Every i
 | `favicon-16.png`, `favicon-32.png` | The tab icon as a PNG, for services that ask for one |
 | `apple-touch-icon.png` | 180 px, for the home screen of an iPhone or iPad (square to the edge: the phone rounds the corners) |
 | `icon-192.png`, `icon-512.png` | For Android home screens and app lists |
-| `icon-maskable-512.png` | For Android's shaped icons: navy to the edge, the mark inside the middle 80 percent circle |
+| `icon-maskable-512.png` | For Android's shaped icons: navy to the edge, the mark inside the circle that covers the middle 80 per cent |
 | `site.webmanifest` | Tells phones the name of the site, its icons and its colour |
 | `README.md` | The lines to paste into the head of each web page |
 
@@ -52,28 +52,31 @@ The earlier icon files (`png/favicon-32.png`, `png/apple-touch-icon-180.png`, `p
 
 - Keep a space around the logo at least **half the height of the mark** on every side. Nothing else (text, edge of the page, other logos) goes inside it. For the wordmark alone, keep a space as high as the letters of BORDERLESS.
 - Smallest sizes: horizontal logo **30 mm** wide in print or **180 px** on screen; stacked logo **20 mm** wide or **120 px**; mark alone **7 mm** high or **24 px**.
+- The height of the mark is always the height of its square, which is also the height of the mark files. The drawing itself fills about 0.7 of that height, so a mark 7 mm high shows about 5 mm of ink.
 - Smaller than that, use the small-size mark, down to **4 mm** high in print or **12 px** on screen. Smaller still, leave the mark out and write the name in words.
 
 ## On a book
 
-Borderless Studio places the mark on every book by itself:
+Borderless Studio places the mark on every book by itself. A designer who makes a cover or a title page in another program should match these sizes and positions. A size is the height of the mark's square, which is the height of the mark files (see "Clear space and size").
 
-| Where | What the program places |
-| --- | --- |
-| Title page | The mark in black, about 12 mm high, above the imprint name |
-| Spine | The mark at the foot of the spine. On a narrow spine it uses the small-size mark, and it leaves the mark off when the usable width of the spine is under about 5 mm |
-| Back cover | The mark beside the imprint name |
-| Ebook | The mark on the title page |
-
-You can switch each of these off, or use another picture in place of the mark, for each book: on the book's Details screen under "Publisher logo", and on the Cover screen with "Publisher logo on the spine" and "Publisher logo on the back cover".
-
-For a designer who makes a cover or a title page outside the app, these are the sizes:
-
-| Where | What | Size and position |
+| Where | What the program places | Where to switch it off |
 | --- | --- | --- |
-| Spine | `mark` on a light cover, `mark-reversed` on a dark one, `mark-black` or `mark-white` for one colour printing | 6 to 8 mm high, centred across the spine, 10 mm above the foot. Where it must be under 7 mm, use `mark-small` in the same colouring. Leave it off when the usable width of the spine is under about 5 mm. |
-| Title page | `mark-black` above the imprint name, or `logo-stacked-black` | Mark about 12 mm high, or stacked logo 22 to 28 mm wide, centred at the foot of the page |
-| Back cover | `mark` or `mark-reversed` | 8 to 10 mm high, beside the imprint name near the barcode, never inside the barcode's clear area |
+| Title page | The mark, 13 mm (0.5 in), in the colour of the text, centred above the name of the imprint at the foot of the page. It only uses empty space, so the page count of a book never changes because of it | Book screen, Details: "On the title page" |
+| Spine | At the foot, its lowest point 10 mm (0.4 in) above the bottom edge. The usable width is the spine less the printer's margin on each side (1.6 mm at KDP). From 7.6 mm (0.3 in) of usable width: upright and centred, 0.85 of that width and at most 9 mm (0.36 in). From 5 mm (0.2 in) up to 7.6 mm: turned with the spine text, 0.8 of the width. Under 5 mm, or where the platform allows no spine text: no mark. The spine text stops 4 mm (0.15 in) short of the mark | Cover screen: "Publisher logo on the spine" |
+| Back cover | The mark, 8 mm (0.32 in), at the foot beside the name of the imprint and the website, on the side away from the barcode and at least 3 mm (0.125 in) clear of the barcode area | Cover screen: "Publisher logo on the back cover" |
+| Ebook | The mark in colour on a white ground, above the name of the imprint on the title page (a picture 600 px square) | Book screen, Details: "In the ebook" |
+
+Under 7 mm (0.28 in) the program draws the small-size mark. On a cover the solid page of the mark takes the colour of the cover text, and the lines take the accent colour where it stands out clearly from the background (a contrast of 3 to 1 or more); otherwise the whole mark is one colour.
+
+Which logo a book carries is chosen under "Publisher logo" on the Book screen, Details: Automatic (the mark for every book whose imprint is Borderless Publishing, and no logo for other imprints), Borderless Publishing mark, My own picture (a PNG or JPEG of your own, placed at the same sizes and never recoloured) or No logo.
+
+For a designer who makes a cover or a title page outside the app:
+
+| Where | Which file | Size and position |
+| --- | --- | --- |
+| Spine | `mark` on a light cover, `mark-reversed` on a dark one, `mark-black` or `mark-white` for one colour printing; under 7 mm, `mark-small` in the same colouring | As in the table above: upright on a wide spine, at most 9 mm; turned with the spine text on a narrow one; none under 5 mm of usable width. Its lowest point 10 mm above the foot |
+| Title page | `mark-black`, or `logo-stacked-black` | Mark 13 mm high, or stacked logo 22 to 28 mm wide, centred above the name of the imprint at the foot of the page |
+| Back cover | `mark` or `mark-reversed` | 8 mm high, beside the name of the imprint, on the side away from the barcode and never inside the barcode's clear area |
 | Copyright page | The words "Borderless Publishing" in the text, no logo needed | |
 
 ## Colours
@@ -85,11 +88,11 @@ For a designer who makes a cover or a title page outside the app, these are the 
 | Paper | #F7F3EA | 247, 243, 234 | 2, 3, 8, 0 | Backgrounds, reversed lettering |
 | Ink | #1B1B1B | 27, 27, 27 | 0, 0, 0, 100 for text | Body text |
 
-The print values are close equivalents for coated paper. Printers vary: ask for a printed proof before a large print run, and match the proof to the screen colour by eye. Gold is for the lines of the mark, rules and accents; it is too pale for small text on white or paper.
+The print values are close equivalents for coated paper. Printers vary: ask for a printed proof before a large print run, and match the proof to the screen colour by eye. Gold is for the lines of the mark, rules and accents. It is too pale for small text on white or paper; on a light ground only a short label in spaced capitals (such as the role on the business card) may be gold.
 
 ## Typography
 
-- **EB Garamond** (free, SIL Open Font Licence, bundled with Borderless Studio) for everything printed: the logo lettering, books, letters, the sell sheet, business cards. The logo uses EB Garamond Medium in capitals: "BORDERLESS" spaced at 0.11 em, "PUBLISHING" smaller, in gold, spaced at 0.62 em.
+- **EB Garamond** (free, SIL Open Font Licence, bundled with Borderless Studio) for everything printed: the logo lettering, books, letters, the sell sheet, business cards. The logo uses EB Garamond Medium in capitals: "BORDERLESS" spaced at 0.11 em, and "PUBLISHING" at 46 per cent of its size, in gold, spaced at 0.62 em and centred under it.
 - **Source Sans 3** (free, Open Font Licence) where a plain sans serif is needed: website menus, forms, small labels.
 - For Bangla: Noto Serif Bengali or Tiro Bangla.
 
@@ -137,6 +140,6 @@ All in `social/`, on navy, with the logo in the middle so that nothing important
 
 ## Changing the logo or your details
 
-Everything is made by `source/make-brand.py`: the logo files, icons, stationery and social media images from `source/logo-lib.typ`, and the booklet `brand-guidelines.pdf` from `source/guidelines.typ`. Your name, email, phone, website, ABN, tagline and a sentence about the press are in `source/brand-details.json`. A detail you leave empty is left out wherever it would appear. After a change, run:
+Everything is made by `source/make-brand.py`: the logo files, icons, stationery and social media images from `source/logo-lib.typ`, and the booklet `brand-guidelines.pdf` from `source/guidelines.typ`. Your name, role, city, email, phone, website, ABN, tagline and a few words about the press (for the back of the bookmark) are in `source/brand-details.json`. A detail you leave empty is left out wherever it would appear. After a change, run:
 
     python3 01-brand/source/make-brand.py

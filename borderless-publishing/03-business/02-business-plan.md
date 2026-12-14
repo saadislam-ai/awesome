@@ -9,7 +9,7 @@ Publish good books, in English, Bangla and other languages, at prices close to w
 - **Reach first.** Prices are set at the lowest the platforms allow plus a small margin (see the Reach First Pricing Policy). Most publishers set prices for profit; we set them for readers.
 - **Authors never pay.** We pay for editing, covers, typesetting, ISBNs and distribution, and share what each book earns 50:50 with its author.
 - **Open with authors.** Every author can see the store reports behind their royalty statement.
-- **Two languages.** Bangla and English books, and translations between them.
+- **English, Bangla and more.** English and Bangla books first, books in other languages as they come, and translations between them.
 
 ## Who it is for
 

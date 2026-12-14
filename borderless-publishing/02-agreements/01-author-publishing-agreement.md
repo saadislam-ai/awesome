@@ -62,7 +62,7 @@ C. The parties agree that the Publisher will publish the work on the terms of th
 
 2.2 The Author keeps the copyright in the Work and all rights not expressly granted in this agreement, including translation rights, film, television, stage and radio rights, and merchandising rights, unless Schedule 1 says otherwise.
 
-2.3 The Publisher may use the Author's name, approved biography and approved photograph, and extracts of the Work of up to [10] percent, to publicise and sell the Work during the Term.
+2.3 The Publisher may use the Author's name, approved biography and approved photograph, and extracts of the Work of up to [10] per cent, to publicise and sell the Work during the Term.
 
 2.4 The Publisher will not use the Work, or allow it to be used, to train, test or improve an artificial intelligence system, and will not license it for that purpose, without the Author's separate written consent.
 
@@ -134,7 +134,7 @@ C. The parties agree that the Publisher will publish the work on the terms of th
 
 10.3 If the Author is registered for GST, the Author will give the Publisher a tax invoice, and the Publisher will pay GST on top of the royalty. [Note: if the Author is overseas, ask your accountant whether withholding tax applies before the first payment.]
 
-10.4 The Author may, at the Author's cost and once a year, have an accountant inspect the Publisher's records relating to the Work on 14 days' notice. If an underpayment of more than 5 percent is found, the Publisher will pay the shortfall and the reasonable cost of the inspection.
+10.4 The Author may, at the Author's cost and once a year, have an accountant inspect the Publisher's records relating to the Work on 14 days' notice. If an underpayment of more than 5 per cent is found, the Publisher will pay the shortfall and the reasonable cost of the inspection.
 
 ## 11. Author copies
 
@@ -257,12 +257,12 @@ If both Margins are nothing, the Author receives all Net Receipts (usually littl
 
 | Choice | Author's Margin | Publisher's Margin | Author's share of Net Receipts |
 | --- | --- | --- | --- |
-| Shared | AUD 0.50 | AUD 0.50 | 50 percent |
-| Author first | AUD 1.00 | Nothing | 100 percent |
-| Author earns more | AUD 3.00 | AUD 1.00 | 75 percent |
-| At cost: nobody earns | Nothing | Nothing | 100 percent of anything received |
-| Free ebook | Nothing | Nothing, ebook free | 100 percent of anything received |
-| Open access | Nothing | Nothing, ebook free and shared under CC BY-NC-ND 4.0 | 100 percent of anything received |
+| Shared | AUD 0.50 | AUD 0.50 | 50 per cent |
+| Author first | AUD 1.00 | Nothing | 100 per cent |
+| Author earns more | AUD 3.00 | AUD 1.00 | 75 per cent |
+| At cost: nobody earns | Nothing | Nothing | 100 per cent of anything received |
+| Free ebook | Nothing | Nothing, ebook free | 100 per cent of anything received |
+| Open access | Nothing | Nothing, ebook free and shared under CC BY-NC-ND 4.0 | 100 per cent of anything received |
 
 **The public licence (open access).** On the Publication Date, the Author licenses the text of the Work to the public under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International licence (CC BY-NC-ND 4.0). Anyone may then copy and share the Work free of charge, without changing it and not for money, with credit to the Author. The Publisher may post the ebook on its website for free download. This licence to the public cannot be withdrawn later for copies already shared, so the Author should choose it only after taking advice. The Author keeps the copyright, and the Publisher's licence under clause 2 continues for sales of the Formats. Cover artwork and illustrations owned by others are not included in the public licence unless their owners agree.
 

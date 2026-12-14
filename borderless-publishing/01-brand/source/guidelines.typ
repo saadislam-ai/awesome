@@ -33,7 +33,8 @@
 #set document(title: "Borderless Publishing: brand guidelines", author: "Borderless Publishing")
 #set text(font: serif, size: 11pt, fill: ink, lang: "en", region: "AU", hyphenate: false)
 #set par(leading: 0.6em, spacing: 0.85em, justify: false)
-#show raw: it => text(font: sans, size: 1.12em, weight: "semibold", fill: navy, it.text)
+// File and folder names: never broken across two lines.
+#show raw: it => box(text(font: sans, size: 1.12em, weight: "semibold", fill: navy, it.text))
 #set page(
   paper: "a4",
   margin: (x: 20mm, top: 20mm, bottom: 25mm),
@@ -203,7 +204,7 @@
 // ---------------------------------------------------------------------------------------------
 #pagebreak()
 #opening("02", "Logo versions")[
-  Four shapes, each in four colourings. Choose the shape for the space and the colouring for the background. Every version is in the folder `logo` as SVG, PNG and print PDF, under the file names shown here.
+  Five shapes, each in four colourings. Choose the shape for the space and the colouring for the background. Every version is in the folder `logo` as SVG, PNG and print PDF, under the file names shown here.
 ]
 
 #grid(columns: (col(7), col(5)), column-gutter: gut,
@@ -272,6 +273,11 @@
 
 #gap
 #minor[Smallest sizes]
+// The mark with its square dotted around it: sizes of the mark are the height of this square.
+#let squared(s, body) = box(width: s, height: s, {
+  place(top + left, rect(width: s, height: s, stroke: (paint: guide, thickness: 0.3pt, dash: "densely-dotted")))
+  place(top + left, body)
+})
 #let smallest(w, title, print, screen, body) = stack(dir: ttb, spacing: 2.6mm,
   box(width: w, height: 34mm, fill: paper, align(center + horizon, body)),
   box(width: w, {
@@ -289,12 +295,12 @@
   smallest(col(3), "Stacked", [20 mm wide], [120 px wide],
     stack(dir: ttb, spacing: 1.4mm, to-width(w => box(stacked(w)), 20mm), hdim(20mm)[20 mm])),
   smallest(col(3), "Mark", [7 mm high], [24 px high],
-    stack(dir: ltr, spacing: 1.5mm, mark(7mm), vdim(7mm)[7 mm])),
+    stack(dir: ltr, spacing: 1.5mm, squared(7mm, mark(7mm)), vdim(7mm)[7 mm])),
   smallest(col(3), "Small-size mark", [4 mm to under 7 mm high], [12 px to under 24 px high],
-    stack(dir: ltr, spacing: 1.5mm, mark-small(4mm), vdim(4mm)[4 mm])),
+    stack(dir: ltr, spacing: 1.5mm, squared(4mm, mark-small(4mm)), vdim(4mm)[4 mm])),
 )
 #v(4mm)
-#note[The logos in this row are at their smallest print size when the page is printed at 100 percent. Below 4 mm or 12 px, leave the mark out and set the name in words.]
+#note[The logos in this row are at their smallest print size when the page is printed at 100 per cent. The height of the mark is always the height of its square (dotted), which is also the height of the mark files; the drawing itself fills about 0.7 of it. Below 4 mm or 12 px, leave the mark out and set the name in words.]
 
 #gap
 #box(width: 100%, fill: paper, inset: (x: 6mm, y: 5mm), {
@@ -343,7 +349,7 @@
   pair(paper, none, text(size: 15pt, fill: navy, "Navy on paper"), "Yes", [Headings, the name, text on covers and cards.]),
   pair(navy, none, text(size: 15pt, fill: paper, "Paper on navy"), "Yes", [The reversed logo, banners, the front of the card.]),
   pair(navy, none, text(size: 15pt, fill: gold, "Gold on navy"), "Yes, for accents", [Short lines, rules and the lines of the mark.]),
-  pair(white, 0.4pt + hair, box(width: col(3) - 10mm, text(size: 8.5pt, fill: gold, "Gold for small text on a light background")), "No", [Gold is too pale to read as small text on white or paper.]),
+  pair(white, 0.4pt + hair, box(width: col(3) - 10mm, text(size: 8.5pt, fill: gold, "Gold for small text on a light background")), "No", [Too pale to read on white or paper. Only a short label in spaced capitals may be gold there.]),
 )
 
 #gap
@@ -395,7 +401,7 @@
     set par(spacing: 1em)
     [*BORDERLESS*: EB Garamond Medium, capitals, navy, the letters spaced by 0.11 of the type size.]
     parbreak()
-    [*PUBLISHING*: the same face at 46 percent of the size, gold, the letters spaced by 0.62 of its size, centred under the name.]
+    [*PUBLISHING*: the same face at 46 per cent of the size, gold, the letters spaced by 0.62 of its size, centred under the name.]
     parbreak()
     [Never set the name in another typeface in place of the wordmark.]
   })),
@@ -424,7 +430,7 @@
 // ---------------------------------------------------------------------------------------------
 #pagebreak()
 #opening("06", "On a book")[
-  Borderless Studio places the mark on every book by itself. These are the positions and sizes it works to, for designers who make a cover in another program.
+  Borderless Studio places the mark on every book by itself. A designer who makes a cover in another program should match these sizes and positions.
 ]
 
 // A page of 5.5 by 8.5 inches drawn one column wide, for the title page and the back cover.
@@ -432,25 +438,38 @@
 #let ph = 215.9mm * k
 #let guide-light = rgb("#f3a08f")
 
-// The foot of a spine at real size: `w` wide, with the mark that belongs on it.
-#let spine(w, logo, size) = box(width: w, height: 60mm, {
+// The mark cut to its visible drawing, so that it is placed by what the eye sees, as the program
+// places it on a spine. In its square of 100 units the drawing runs from 3 to 99.5 across (100.5
+// for the small-size mark) and from 17.44 to 88.85 down.
+#let ink-only(size, small: false, page: navy, lines: gold) = {
+  let u = size / 100
+  let right = if small { 100.5 } else { 99.5 }
+  box(width: (right - 3) * u, height: (88.854 - 17.4375) * u,
+    place(top + left, dx: -3 * u, dy: -17.4375 * u,
+      if small { mark-small(size, page: page, lines: lines) } else { mark(size, page: page, lines: lines) }))
+}
+
+// The foot of a spine at real size, `w` wide. `logo` is none, or (size, small, turned): what the
+// program draws for that width with KDP's margin of 1.6 mm (0.0625 in) on each side of the spine.
+#let spine(w, logo) = box(width: w, height: 60mm, {
   place(top + left, rect(width: w, height: 60mm, fill: gradient.linear(paper, navy, navy, navy, angle: 90deg), stroke: none))
   place(top + center, dy: 15mm, rotate(90deg, reflow: true, text(size: calc.min(w.mm() * 1.1, 8.5) * 1pt, tracking: 0.1em, fill: paper, "AUTHOR")))
   if logo != none {
-    place(bottom + center, dy: -10mm, logo(size, page: paper, lines: gold))
+    let (size, small, turned) = logo
+    let art = ink-only(size, small: small, page: paper, lines: gold)
+    // The lowest point of the drawing 0.4 in above the foot of the spine.
+    place(bottom + center, dy: -10.16mm, if turned { rotate(90deg, reflow: true, art) } else { art })
   }
 })
 
 #grid(columns: (col(4),) * 3, column-gutter: gut, row-gutter: 2.6mm,
-  // Spines
+  // Spines. 13 mm: usable 9.8 mm, upright, 0.85 x 9.8 = 8.35 mm, the standard mark.
+  // 8.5 mm: usable 5.3 mm, turned with the text, 0.8 x 5.3 = 4.26 mm, the small-size mark. 5 mm: none.
   box(width: col(4), height: ph, fill: paper, {
     place(bottom + center, dy: -6mm, dx: -3mm, grid(columns: 4, column-gutter: (1.2mm, 6mm, 6mm), row-gutter: 1.8mm, align: bottom + center,
-      box(width: 11mm, height: 60mm, {
-        place(bottom + right, dy: -10mm, vdim(8mm, flip: true)[8 mm])
-        place(bottom + right, vdim(10mm, flip: true)[10 mm])
-      }),
-      spine(13mm, mark, 8mm), spine(8.5mm, mark-small, 5mm), spine(5mm, none, 0mm),
-      [], note(size: 6.5pt)[13 mm], note(size: 6.5pt)[8.5 mm], note(size: 6.5pt)[5 mm],
+      box(width: 11mm, height: 60mm, place(bottom + right, vdim(10.16mm, flip: true)[10 mm])),
+      spine(13mm, (8.351mm, false, false)), spine(8.5mm, (4.26mm, true, true)), spine(5mm, none),
+      [], note(size: 6.5pt)[13 mm\ upright], note(size: 6.5pt)[8.5 mm\ turned], note(size: 6.5pt)[5 mm\ none],
     ))
   }),
   // Title page
@@ -462,10 +481,10 @@
       align(center, text(size: 8pt, tracking: 0.08em, fill: ink, "AUTHOR NAME")),
     ))
     place(bottom + center, dy: -8mm, stack(dir: ttb, spacing: 1.8mm,
-      align(center, mark(12mm * k, page: black, lines: black)),
+      align(center, mark(12.7mm * k, page: black, lines: black)),
       align(center, text(size: 4.6pt, tracking: 0.1em, fill: ink, "BORDERLESS PUBLISHING")),
     ))
-    place(bottom + center, dy: -11.4mm, dx: 5.2mm, vdim(12mm * k)[12 mm])
+    place(bottom + center, dy: -11.4mm, dx: 5.2mm, vdim(12.7mm * k)[13 mm])
   }),
   // Back cover
   box(width: col(4), height: ph, fill: navy, {
@@ -479,23 +498,24 @@
         place(top + left, dx: i * 0.8mm, rect(width: if calc.rem(i, 3) == 0 { 0.5mm } else { 0.25mm }, height: 100%, fill: black, stroke: none))
       }
     }))
-    // The mark beside the name of the imprint.
+    // The mark beside the name of the imprint, on the side away from the barcode.
     place(bottom + left, dx: 8.5mm, dy: -6mm, stack(dir: ltr, spacing: 1.5mm,
-      mark(9mm * k, page: paper, lines: gold),
-      box(height: 9mm * k, align(horizon, text(size: 4pt, tracking: 0.08em, fill: paper, "BORDERLESS\nPUBLISHING"))),
+      mark(8.13mm * k, page: paper, lines: gold),
+      box(height: 8.13mm * k, align(horizon, text(size: 4.4pt, fill: paper, "Borderless Publishing"))),
     ))
-    place(bottom + left, dx: 5mm, dy: -6mm, vdim(9mm * k, colour: guide-light)[])
-    place(bottom + left, dx: 4mm, dy: -11.2mm, note(fill: guide-light, size: 6.5pt)[8 to 10 mm])
+    place(bottom + left, dx: 5mm, dy: -6mm, vdim(8.13mm * k, colour: guide-light)[])
+    place(bottom + left, dx: 4mm, dy: -10.8mm, note(fill: guide-light, size: 6.5pt)[8 mm])
   }),
-  caption(col(4), "Spine, shown at real size", [Spines of 13, 8.5 and 5 mm. The mark sits at the foot, centred across the spine, 6 to 8 mm high and 10 mm above the bottom edge. Under 7 mm, use the small-size mark. Where the usable width of the spine is under about 5 mm, leave it off.]),
-  caption(col(4), "Title page", [`mark-black`, about 12 mm high, centred above the name of the imprint at the foot of the page. A designer may set `logo-stacked-black`, 22 to 28 mm wide, in the same place instead.]),
-  caption(col(4), "Back cover", [`mark` on a light cover or `mark-reversed` on a dark one, 8 to 10 mm high, beside the name of the imprint and near the barcode. Never inside the white box of the barcode.]),
+  caption(col(4), "Spine, shown at real size", [Spines of 13, 8.5 and 5 mm: the mark upright, turned with the spine text, and left off. Its lowest point is 10 mm (0.4 in) above the foot.]),
+  caption(col(4), "Title page", [`mark-black`, 13 mm (0.5 in) high, centred above the imprint name at the foot. Or `logo-stacked-black`, 22 to 28 mm wide, in the same place.]),
+  caption(col(4), "Back cover", [`mark`, or `mark-reversed` on a dark cover, 8 mm (0.32 in) high, beside the imprint name, away from the barcode and never inside its white box.]),
 )
 
-#gap
+#v(5mm)
+#v(1fr)
 #minor[Which version of the mark]
-#let chip(fill, stroke, title, name, body) = grid(columns: (col(1) + 4mm, 1fr), column-gutter: 3mm, align: horizon,
-  box(width: col(1) + 4mm, height: col(1) + 4mm, fill: fill, stroke: stroke, align(center + horizon, body)),
+#let chip(fill, stroke, title, name, body) = grid(columns: (col(1) + 1mm, 1fr), column-gutter: 3mm, align: horizon,
+  box(width: col(1) + 1mm, height: col(1) + 1mm, fill: fill, stroke: stroke, align(center + horizon, body)),
   {
     set par(leading: 0.48em, spacing: 0.48em)
     label(title, fill: navy)
@@ -504,24 +524,30 @@
   },
 )
 #grid(columns: (col(3),) * 4, column-gutter: gut,
-  chip(paper, none, "Light cover", "mark", mark(8.5mm)),
-  chip(navy, none, "Dark cover", "mark-reversed", mark(8.5mm, page: paper, lines: gold)),
-  chip(white, 0.4pt + hair, "One colour, light", "mark-black", mark(8.5mm, page: black, lines: black)),
-  chip(rgb("#2b2b2b"), none, "One colour, dark", "mark-white", mark(8.5mm, page: white, lines: white)),
+  chip(paper, none, "Light cover", "mark", mark(8mm)),
+  chip(navy, none, "Dark cover", "mark-reversed", mark(8mm, page: paper, lines: gold)),
+  chip(white, 0.4pt + hair, "One colour, light", "mark-black", mark(8mm, page: black, lines: black)),
+  chip(rgb("#2b2b2b"), none, "One colour, dark", "mark-white", mark(8mm, page: white, lines: white)),
 )
 
-#gap
+#v(5mm)
+#v(1fr)
 #minor[In Borderless Studio]
 #set table(stroke: (x, y) => (bottom: 0.4pt + hair), inset: (left: 0mm, right: 5mm, y: 2.2mm))
-#table(columns: (col(2) + gut, col(6) + gut, col(4)), column-gutter: 0mm,
-  table.header(label[Where], label[What the program places], label[Where to change it]),
-  [Title page], [The mark in black, about 12 mm high, above the name of the imprint], [Details screen, "Publisher logo"],
-  [Spine], [The mark at the foot; the small-size mark on a narrow spine; nothing when the usable width is under about 5~mm], [Cover screen, "Publisher logo on the spine"],
-  [Back cover], [The mark beside the name of the imprint], [Cover screen, "Publisher logo on the back cover"],
-  [Ebook], [The mark on the title page], [Details screen, "Publisher logo"],
-)
-#v(3mm)
-#note[For each book the publisher can switch any of these off, or use another picture in place of the mark, in the settings named in the last column. The copyright page carries the words Borderless Publishing in its text and needs no logo.]
+#{
+  set table(inset: (left: 0mm, right: 5mm, y: 1.9mm))
+  set text(size: 9.5pt)
+  set par(leading: 0.5em)
+  table(columns: (col(2) + gut, col(6) + gut, col(4)), column-gutter: 0mm,
+    table.header(label[Where], label[What the program places], label[Where to switch it off]),
+    [Title page], [The mark, 13 mm (0.5 in), in the colour of the text, above the imprint name; only in empty space, so the page count never changes.], [Book screen, Details: "On the title page"],
+    [Spine], [Usable width (the spine less the printer's margins) from 7.6 mm (0.3 in): upright, 0.85 of it, at most 9 mm (0.36 in). From 5 mm (0.2 in): turned with the spine text, 0.8 of it. Narrower, or no spine text allowed: none. The spine text stops 4 mm (0.15 in) short of it.], [Cover screen: "Publisher logo on the spine"],
+    [Back cover], [The mark, 8 mm (0.32 in), at the foot beside the imprint name and website, 3 mm (0.125 in) or more from the barcode area.], [Cover screen: "Publisher logo on the back cover"],
+    [Ebook], [The mark in colour on white, above the imprint name on the title page.], [Book screen, Details: "In the ebook"],
+  )
+}
+#v(2.5mm)
+#note[Sizes are the height of the mark's square (page 4); under 7 mm (0.28 in) the program uses the small-size mark. On a cover the mark takes the colour of the cover text, and its lines the accent colour where that stands out clearly. "Publisher logo" (Book screen, Details) chooses each book's logo: Automatic (the mark when the imprint is Borderless Publishing), Borderless Publishing mark, My own picture or No logo.]
 
 // ---------------------------------------------------------------------------------------------
 // 8. Stationery, social media and website icons
@@ -665,6 +691,7 @@
 #v(3mm)
 #note[
   All of these are made from one drawing, `source/logo-lib.typ`, by `source/make-brand.py`. To change a detail such as the email address or the website, edit `source/brand-details.json` and run the script again.
-  #let reach = (detail("email"), detail("website")).filter(t => t != "")
+  #let site = detail("website").trim(regex("^https?://"), at: start).trim("/", at: end)
+  #let reach = (detail("email"), site).filter(t => t != "")
   #if reach.len() > 0 [Questions about the brand: #reach.join(", ").]
 ]

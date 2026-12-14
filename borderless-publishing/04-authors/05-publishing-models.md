@@ -30,7 +30,7 @@ Any other amounts are fine. Our pricing program shows the price and both shares 
 
 ## What it looks like for one book
 
-A 204 page novel in paperback (5.5 x 8.5 inches) and as an ebook, sold in Australia, in Australian dollars. Figures from our pricing program in November 2026; printing costs and store rules change, so your book's figures will differ. Prices are before GST; in Australia the reader pays 10 percent more.
+A 204 page novel in paperback (5.5 x 8.5 inches) and as an ebook, sold in Australia, in Australian dollars. Figures from our pricing program in November 2026; printing costs and store rules change, so your book's figures will differ. Prices are before GST; in Australia the reader pays 10 per cent more.
 
 | | Shared ($0.50 + $0.50) | Author first ($1 + nothing) | Author earns more ($3 + $1) | At cost (nothing + nothing) |
 | --- | --- | --- | --- | --- |

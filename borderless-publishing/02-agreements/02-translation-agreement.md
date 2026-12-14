@@ -35,7 +35,7 @@
 
 3.1 The Publisher will pay the Translator a fee of $[____] (being $[____] per 1,000 words of the Original Work, or a fixed sum), payable [half on signing and half on acceptance of the Translation].
 
-3.2 In addition, the Publisher will pay the Translator [10] percent of Net Receipts from all editions of the Translation, as defined in the author publishing agreement for the Original Work, with statements and payment at the same times as the author's royalties. [Or: the fee is in full payment and no further share is paid.]
+3.2 In addition, the Publisher will pay the Translator [10] per cent of Net Receipts from all editions of the Translation, as defined in the author publishing agreement for the Original Work, with statements and payment at the same times as the author's royalties. [Or: the fee is in full payment and no further share is paid.]
 
 3.3 If the Translator is registered for GST, the Translator will issue a tax invoice and GST is paid on top. If the Translator lives outside Australia, the Publisher will check before the first payment whether Australian withholding tax applies, and will tell the Translator.
 
@@ -81,7 +81,7 @@
 | Sample (if any) and its date | [__________] |
 | Delivery date of the full Translation | [__________] |
 | Fee and how it is paid | [__________] |
-| Share of Net Receipts | [10] percent / none |
+| Share of Net Receipts | [10] per cent / none |
 | Translator's credit | Translated from the [Bangla] by [name] |
 | Emails for notices | Publisher: [______] Translator: [______] |
 

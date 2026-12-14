@@ -20,7 +20,7 @@
 
 2.1 The Bookshop will sell the books at the recommended retail price on the delivery note, or another price agreed in writing.
 
-2.2 The Bookshop keeps [35] percent of the retail price of each copy sold and pays the Publisher the remaining [65] percent. [Note: because Borderless prices are close to printing cost, check that the remaining amount still covers your cost of the copies before agreeing a share.]
+2.2 The Bookshop keeps [35] per cent of the retail price of each copy sold and pays the Publisher the remaining [65] per cent. [Note: because Borderless prices are close to printing cost, check that the remaining amount still covers your cost of the copies before agreeing a share.]
 
 2.3 If the Publisher is registered for GST, the amounts include GST and the Publisher will issue tax invoices; if not, no GST is charged.
 

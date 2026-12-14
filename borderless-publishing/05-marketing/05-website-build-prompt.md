@@ -61,7 +61,7 @@ The feeling: a calm, beautiful bookshop with good light, not a startup. Generous
 
 ## 5. Pages
 
-1. **Home:** the latest and forthcoming books, a short statement of what Borderless is (Reach First pricing, two languages, authors never pay), a featured author, latest news, upcoming events, newsletter sign up.
+1. **Home:** the latest and forthcoming books, a short statement of what Borderless is (Reach First pricing, books in English, Bangla and other languages, authors never pay), a featured author, latest news, upcoming events, newsletter sign up.
 2. **Books (catalogue):** every book as a cover grid with title, author and formats. Filter by genre, language, format, series and availability (out now, forthcoming); sort by newest and title; search by title, author or ISBN. Filters must be links that work without JavaScript and can be bookmarked.
 3. **Book page** (one for each book), with:
    - cover (zoomable), title, subtitle, author(s) and contributors (translator, illustrator), series and number;
@@ -82,20 +82,20 @@ The feeling: a calm, beautiful bookshop with good light, not a startup. Generous
 11. **Events:** launches, readings and festival appearances, past and upcoming, each with date, time, place, map link, and an "add to calendar" (.ics) download.
 12. **Media kit:** logos (SVG and PNG, light and dark), author photographs with credits, cover images in print resolution, press releases, a contact for review copies.
 13. **Rights and permissions:** which rights the publisher can license (translation, audio, film are usually kept by authors: say so), and how to request permission to quote.
-14. **About:** the story of the press and its founder, the two languages, how the press works.
+14. **About:** the story of the press and its founder, the languages it publishes in, how the press works.
 15. **Contact:** email, a simple contact form, the city, the ABN.
 16. **Newsletter** sign up and confirmation pages.
 17. **Privacy statement**, **accessibility statement**, **terms of use**, and a helpful **404** page with search.
 
 ## 6. Features in detail
 
-- **Two languages.** Full English and Bangla versions of the interface and of every page that has a translation, with a language switcher on every page, correct `lang` attributes, `hreflang` links, URLs such as `/bn/books/...`, and Bengali digits where the Bangla text uses them. Book titles and descriptions appear in the language of the book, with the other language where supplied. Check that Bangla conjuncts and vowel signs render correctly in the self hosted fonts. Books in other languages keep the site in English and Bangla, but their own titles, descriptions and samples carry the right `lang` attribute, and for Arabic, Persian, Urdu and Hebrew also `dir="rtl"`, so that they display correctly.
+- **Site in English and Bangla.** Full English and Bangla versions of the interface and of every page that has a translation, with a language switcher on every page, correct `lang` attributes, `hreflang` links, URLs such as `/bn/books/...`, and Bengali digits where the Bangla text uses them. Book titles and descriptions appear in the language of the book, with the other language where supplied. Check that Bangla conjuncts and vowel signs render correctly in the self hosted fonts. Books in other languages keep the site in English and Bangla, but their own titles, descriptions and samples carry the right `lang` attribute, and for Arabic, Persian, Urdu and Hebrew also `dir="rtl"`, so that they display correctly.
 - **Submission form:** name, email, country, title, genre, language, word count, a short pitch, synopsis, the first three chapters as a file upload (Word or PDF, at most 10 MB), whether it is a translation and who holds the rights, a question about use of artificial intelligence tools, and consent to the privacy statement. Show what happens next and the expected reply time. Protect it from spam without third party trackers (honeypot field and a time check, plus rate limiting where the host allows). Deliver submissions by email to the publisher through a simple serverless function or a privacy friendly form service; make the destination configurable and document it. Send an automatic acknowledgement email.
 - **Newsletter:** double opt in, the publisher's name and contact in every email, and a one click unsubscribe (as Australia's Spam Act 2003 requires). Use a provider that can be swapped; keep subscriber data out of the site's code.
 - **Search:** fast static search across books, authors and news (for example Pagefind), working in both languages.
 - **Prices:** show the price in Australian dollars by default and the price in the visitor's chosen country where the book's data includes it. Never convert currencies in the browser; show only prices from the data, with the date they were last updated.
 - **Forthcoming books:** pre-order links where they exist, otherwise "coming [month year]" and a "tell me when it is out" sign up.
-- **Accessibility:** WCAG 2.2 AA throughout: keyboard navigation, visible focus, skip link, alt text for every cover (title and author at least), captions for any video, no information by colour alone, respects reduced motion, text that can be enlarged to 200 percent without breaking.
+- **Accessibility:** WCAG 2.2 AA throughout: keyboard navigation, visible focus, skip link, alt text for every cover (title and author at least), captions for any video, no information by colour alone, respects reduced motion, text that can be enlarged to 200 per cent without breaking.
 - **Print:** a print stylesheet for book pages and the trade table.
 - **Social sharing:** an Open Graph image for every book (cover on the brand background with title and author), generated at build time.
 

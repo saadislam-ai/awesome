@@ -60,12 +60,15 @@
   })
 }
 
+// The name: BORDERLESS, with PUBLISHING smaller and centred under it. Each line is centred
+// here, so the wordmark looks the same wherever it is placed (on its own, beside the mark or
+// under it), as on the board the logo was chosen from.
 #let wordmark(size, ink: navy, accent: gold) = {
   set text(font: "EB Garamond", fallback: false)
   set par(spacing: 0pt, leading: 0pt)
   stack(dir: ttb, spacing: size * 0.32,
-    text(size: size, weight: "medium", tracking: 0.11em, fill: ink, "BORDERLESS"),
-    text(size: size * 0.46, weight: "medium", tracking: 0.62em, fill: accent, "PUBLISHING"),
+    align(center, text(size: size, weight: "medium", tracking: 0.11em, fill: ink, "BORDERLESS")),
+    align(center, text(size: size * 0.46, weight: "medium", tracking: 0.62em, fill: accent, "PUBLISHING")),
   )
 }
 

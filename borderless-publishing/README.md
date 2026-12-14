@@ -25,7 +25,7 @@ Each document is written in Markdown (plain text you can read anywhere and keep 
 
 ## Things only you can decide
 
-- The royalty rate (the drafts offer authors 50 percent of net receipts) and the length of the licence (five years, then year to year).
+- The royalty rate (the drafts offer authors 50 per cent of net receipts) and the length of the licence (five years, then year to year).
 - Whether to stay a sole trader or form a company later.
 - Your email address, website address and phone number.
 

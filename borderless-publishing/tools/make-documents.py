@@ -113,12 +113,10 @@ def new_document(title):
     if os.path.exists(LOGO):
         header.add_run().add_picture(LOGO, width=Mm(58))
     footer = sec.footer.paragraphs[0]
-    bits = ['Borderless Publishing', DETAILS.get('city', '')]
-    if DETAILS.get('abn'):
-        bits.append('ABN ' + DETAILS['abn'])
-    for key in ('email', 'website'):
-        if DETAILS.get(key):
-            bits.append(DETAILS[key])
+    # A detail that is missing, null or blank is left out, with no label and no extra separator.
+    detail = lambda key: DETAILS[key].strip() if isinstance(DETAILS.get(key), str) else ''
+    site = re.sub(r'^https?://', '', detail('website')).rstrip('/')  # the website as people read it
+    bits = ['Borderless Publishing', detail('city'), 'ABN ' + detail('abn') if detail('abn') else '', detail('email'), site]
     run = footer.add_run('   |   '.join(b for b in bits if b) + '        Page ')
     run.font.size = Pt(8.5)
     run.font.color.rgb = GREY

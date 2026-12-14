@@ -92,7 +92,7 @@ def png_size(path):
         return struct.unpack('>II', f.read(24)[16:24])
 
 
-# name: (Typst body, colours on a light background?)
+# File name: the Typst that draws it.
 LOGOS = {
     'logo-horizontal':          'horizontal(30mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD)',
     'logo-horizontal-black':    'horizontal(30mm, ink: black, page: black, lines: black, accent: black)',
@@ -121,13 +121,27 @@ logo_dir = os.path.join(BRAND, 'logo')
 for name, body in LOGOS.items():
     run(page(body), os.path.join(logo_dir, 'svg', name + '.svg'), 'svg')
     run(page(body), os.path.join(logo_dir, 'png', name + '.png'), 'png', ppi=600)
-    # Print PDFs: ink colours, and black as pure black ink.
-    print_body = body.replace('black', 'cmyk(0%, 0%, 0%, 100%)')
+    # Print PDFs: ink colours, black as pure black ink, and white as no ink at all (so a printer
+    # sees only CMYK in every print file).
+    print_body = body.replace('black', 'cmyk(0%, 0%, 0%, 100%)').replace('white', 'cmyk(0%, 0%, 0%, 0%)')
     run(page(print_body, colours='print'), os.path.join(logo_dir, 'pdf-print', name + '.pdf'), 'pdf')
+
+# The drawing does not fill its square of 100 units: it runs from 3 to 99.5 across (100.5 for the
+# small-size mark) and from 17.44 to 88.85 down. On a tile it is centred by what the eye sees,
+# not by its square, or it would sit low and to the right.
+INK = {'mark': (3, 17.4375, 99.5, 88.854), 'mark-small': (3, 17.4375, 100.5, 88.854)}
+
+
+def centred(name, size, colours='page: PAPER, lines: GOLD'):
+    """Typst that places the mark (or the small-size mark) of the given size in points in the middle of the page by its ink."""
+    x0, y0, x1, y1 = INK[name]
+    dx, dy = (50 - (x0 + x1) / 2) * size / 100, (50 - (y0 + y1) / 2) * size / 100
+    return f'#place(center + horizon, dx: {dx:.3f}pt, dy: {dy:.3f}pt, {name}({size}pt, {colours}))'
+
 
 # App icon and avatar: the mark on a navy square. At 32 px and under the small-size mark is used.
 square = lambda px, pad: (f'#set page(width: {px}pt, height: {px}pt, margin: 0pt, fill: NAVY)\n'
-                          f'#place(center + horizon, {"mark-small" if px <= 32 else "mark"}({px * (1 - 2 * pad)}pt, page: PAPER, lines: GOLD))')
+                          + centred('mark-small' if px <= 32 else 'mark', px * (1 - 2 * pad)))
 for px, name in ((32, 'favicon-32'), (180, 'apple-touch-icon-180'), (512, 'icon-512')):
     run(page(square(px, 0.14)), os.path.join(logo_dir, 'png', name + '.png'), 'png', ppi=72)
 run(page(square(512, 0.14)), os.path.join(logo_dir, 'svg', 'icon.svg'), 'svg')
@@ -140,10 +154,9 @@ web = os.path.join(logo_dir, 'web')
 
 
 def tile(px, small=False, pad=0.14, corner=0.0):
-    name = 'mark-small' if small else 'mark'
     return (f'#set page(width: {px}pt, height: {px}pt, margin: 0pt)\n'
             f'#place(top + left, rect(width: {px}pt, height: {px}pt, radius: {px * corner}pt, fill: NAVY, stroke: none))\n'
-            f'#place(center + horizon, {name}({px * (1 - 2 * pad)}pt, page: PAPER, lines: GOLD))')
+            + centred('mark-small' if small else 'mark', px * (1 - 2 * pad)))
 
 
 tab = lambda px: tile(px, small=px <= 32, pad=0.08 if px <= 32 else 0.1, corner=0.18)
@@ -164,7 +177,7 @@ with open(os.path.join(web, 'favicon.ico'), 'wb') as f:
 for px, name in ((180, 'apple-touch-icon'), (192, 'icon-192'), (512, 'icon-512')):
     run(page(tile(px)), os.path.join(web, name + '.png'), 'png', ppi=72)
 # Maskable icon: Android cuts a circle, a squircle or another shape out of it, so the navy runs
-# to the edge and the mark stays inside the circle that covers the middle 80 percent.
+# to the edge and the mark stays inside the circle that covers the middle 80 per cent.
 run(page(tile(512, pad=0.18)), os.path.join(web, 'icon-maskable-512.png'), 'png', ppi=72)
 with open(os.path.join(web, 'site.webmanifest'), 'w', encoding='utf-8') as f:
     json.dump({
@@ -198,7 +211,7 @@ Copy every file in this folder, except this one, into the top folder of the webs
 | `favicon-16.png`, `favicon-32.png` | The tab icon as a PNG, for services that ask for one (the lines above do not need them) |
 | `apple-touch-icon.png` | 180 px, for the home screen of an iPhone or iPad. Square to the edge: the phone rounds the corners itself |
 | `icon-192.png`, `icon-512.png` | For Android home screens and app lists, named in `site.webmanifest` |
-| `icon-maskable-512.png` | For Android's shaped icons: navy to the edge, the mark inside the middle 80 percent circle |
+| `icon-maskable-512.png` | For Android's shaped icons: navy to the edge, the mark inside the circle that covers the middle 80 per cent |
 | `site.webmanifest` | Tells phones the name of the site, its icons and its colour (navy) |
 
 Every icon is the paper and gold mark on a navy tile. Sizes of 32 px and under use the small-size mark (three heavier lines), which stays clear in a browser tab; larger sizes use the standard mark.
@@ -211,7 +224,7 @@ tagline = detail('tagline')
 tag = lit(tagline)
 social = os.path.join(BRAND, 'social')
 run(page('#set page(width: 1080pt, height: 1080pt, margin: 0pt, fill: NAVY)\n'
-         '#place(center + horizon, mark(600pt, page: PAPER, lines: GOLD))'), os.path.join(social, 'avatar-1080.png'), 'png', ppi=72)
+         + centred('mark', 600)), os.path.join(social, 'avatar-1080.png'), 'png', ppi=72)
 # Everything sits in the middle, clear of the edges that each platform crops (a Facebook cover
 # loses about a sixth of its width on each side on a phone).
 for w, h, name in ((1500, 500, 'banner-1500x500'), (1200, 630, 'link-preview-1200x630'), (1584, 396, 'linkedin-banner-1584x396'),
@@ -244,7 +257,7 @@ card = f'''
   place(bottom + left, dx: 9mm, dy: -9mm, stack(dir: ttb, spacing: 2.2mm,
     ..{items([name])}.map(l => text(size: 11.5pt, weight: "medium", fill: NAVY, l)),
     ..{items([role])}.map(l => text(size: 7.5pt, tracking: 0.18em, fill: GOLD, upper(l))),
-    {'v(1.2mm),' if (name or role) and (email or phone or website or city) else ''}
+    {'3.4mm,' if (name or role) and (email or phone or website or city) else ''}  // a little more room before the contact lines (a length here replaces the 2.2 mm)
     ..{contact}.map(l => text(size: 8.5pt, fill: NAVY, l)),
     ..{items([city])}.map(l => text(size: 8.5pt, fill: NAVY, l)),
   ))
@@ -258,15 +271,14 @@ run(page(card), os.path.join(stationery, 'business-card-preview-{p}.png'), 'png'
 run(page('horizontal(16mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD)'), os.path.join(stationery, 'letterhead-logo.png'), 'png', ppi=600)
 
 # The rest of the stationery. An empty detail is left out: no blank line and no stray separator.
-about = detail('about') or ('An independent publisher in Sydney. Fiction and nonfiction in English, Bangla and other languages, '
-                            'priced to reach as many readers as possible.')
+about = detail('about')  # the few words on the back of the bookmark
 # Two quiet lines for the foot of the letterhead and the compliments slip: who we are, then how to reach us.
 foot_rows = [[t for t in row if t] for row in (('Borderless Publishing', city, 'ABN ' + abn if abn else ''), (email, phone, site))]
 foot = ('stack(dir: ttb, spacing: 1.7mm, ..(' + ''.join(items(row) + ', ' for row in foot_rows if row) + ').map(row =>\n'
         '  text(font: "Source Sans 3", size: 7.5pt, tracking: 0.05em, fill: NAVY, row.join(h(0.7em) + sym.dot.c + h(0.7em)))))')
 
 # Bookmark: trim 50 x 180 mm, with 3 mm bleed on every side (56 x 186 mm). Two pages: front and back.
-# Lettering keeps 7 mm or more inside the trim.
+# Lettering keeps 6 mm or more inside the trim.
 bookmark = f'''
 #set page(width: 56mm, height: 186mm, margin: 0pt)
 #set text(font: "EB Garamond")
@@ -284,11 +296,14 @@ bookmark = f'''
 // Back: the mark, a few words about the press, the name and the website.
 #page(fill: PAPER, {{
   place(top + center, dy: 21mm, mark(14mm, page: NAVY, lines: GOLD))
-  place(top + center, dy: 50mm, block(width: 37mm, {{
-    set par(leading: 0.6em, justify: false)
-    set align(center)
-    text(size: 10pt, fill: NAVY, {lit(about)})
-  }}))
+  let about = {lit(about)}
+  if about != "" {{
+    place(top + center, dy: 50mm, block(width: 37mm, {{
+      set par(leading: 0.6em, justify: false)
+      set align(center)
+      text(size: 10pt, fill: NAVY, about)
+    }}))
+  }}
   place(bottom + center, dy: -19mm, stack(dir: ttb, spacing: 4mm,
     align(center, box(wordmark(3.5mm, ink: NAVY, accent: GOLD))),
     ..{items([site])}.map(t => align(center, text(font: "Source Sans 3", size: 7.5pt, tracking: 0.05em, fill: NAVY, t))),

@@ -85,7 +85,7 @@
 | 4. Deliverables and file formats | [Edited manuscript with tracked changes / print-ready cover PDF with 0.125 in bleed and an ebook cover of 1600 x 2560 px / layered source files] |
 | 5. Dates | [Start, first draft, final delivery] |
 | 6. Revision rounds included, and rate for more | [Two rounds; $____ per hour after that] |
-| 7. Fee and payment stages | [$____ total: 50 percent on signing, 50 percent on final delivery] |
+| 7. Fee and payment stages | [$____ total: 50 per cent on signing, 50 per cent on final delivery] |
 | 8. Rights in artwork | [Assignment (clause 4.2(a)) / Licence (clause 4.2(b)) / Not applicable] |
 | 9. Credit | [Cover design by ____ / Edited by ____ / None] |
 | 10. Emails for notices | Publisher: [______] Freelancer: [______] |
