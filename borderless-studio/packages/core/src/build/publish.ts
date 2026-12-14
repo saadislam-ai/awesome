@@ -19,6 +19,7 @@ import { MetaSchema } from '../specs/schema';
 import { joinPath, slugify } from '../util/paths';
 import { barcodePlan } from '../cover/build';
 import { coverGeometry } from '../cover/geometry';
+import { readingDirection } from '../cover/direction';
 import { exportBaseName, lastPageCount, loadCoverDesign, type BuildContext } from './pipeline';
 
 /* ------------------------------------------------------------------ */
@@ -152,6 +153,8 @@ export const ChecklistItemSchema = z.object({
   group: z.string(),
   /** Formats the step applies to. */
   formats: z.array(z.string()).default(['paperback', 'hardcover', 'ebook']),
+  /** Only for books read in this direction ("rtl": Arabic, Hebrew, Persian, Urdu); every book when absent. */
+  direction: z.enum(['ltr', 'rtl']).optional(),
   title: z.string(),
   detail: z.string().default(''),
   url: z.string().optional(),
@@ -198,12 +201,14 @@ export async function saveChecklistState(project: Project, state: ChecklistState
   await project.writeData(LAYOUT.checklist, ChecklistStateSchema.parse(state));
 }
 
-/** The steps that apply to this book: those for its formats and for the platforms it uses. */
-export function checklistFor(file: ChecklistFile, book: { formats: { type: string; enabled: boolean; platforms: string[] }[] }): ChecklistItem[] {
+/** The steps that apply to this book: those for its formats, its reading direction and the platforms it uses. */
+export function checklistFor(file: ChecklistFile, book: { language?: string; formats: { type: string; enabled: boolean; platforms: string[] }[] }): ChecklistItem[] {
   const formats = new Set(book.formats.filter((f) => f.enabled).map((f) => f.type));
   const platformGroups = new Set(['kdp', 'ingramspark', 'draft2digital']);
+  const direction = readingDirection(book.language ?? 'en');
   return file.items.filter((item) => {
     if (!item.formats.some((t) => formats.has(t))) return false;
+    if (item.direction && item.direction !== direction) return false;
     if (platformGroups.has(item.group)) {
       // A platform step applies when an edition of a matching format goes to that platform.
       return book.formats.some((f) => f.enabled && f.platforms.includes(item.group) && item.formats.includes(f.type));

@@ -63,7 +63,7 @@ export interface PlacedLogo {
   sizeIn: number;
   /** Which drawing of the mark. Always "standard" for a picture file. */
   form: MarkForm;
-  /** Turned a quarter turn with the spine text (reads from the top of the book to the bottom). */
+  /** Turned a quarter turn with the spine text, the same way as the text. */
   turned: boolean;
   /** Where the visible logo lies in the cover file, inches from its top left corner. */
   box: Rect;
@@ -141,19 +141,23 @@ export interface BackLogoPlan {
 }
 
 /**
- * The logo at the foot of the back cover, to the left of the imprint name
- * and the website. `footBottomIn` is the line the foot text stands on (the
- * lower edge of the barcode, or just above the lower edge of the safe area);
+ * The logo at the foot of the back cover, beside the imprint name and the
+ * website. `footBottomIn` is the line the foot text stands on (the lower
+ * edge of the barcode, or just above the lower edge of the safe area);
  * `barcodeArea` is the area kept for the barcode, when the cover has one.
+ * `side` is the side of the back cover the foot stands on: the logo is at
+ * that edge, with the lines beside it (left on a left-to-right cover, the
+ * side away from the barcode on a right-to-left cover).
  */
-export function planBackLogo(g: CoverGeometry, art: LogoArt, footBottomIn: number, barcodeArea: Rect | null): BackLogoPlan {
+export function planBackLogo(g: CoverGeometry, art: LogoArt, footBottomIn: number, barcodeArea: Rect | null, side: 'left' | 'right' = 'left'): BackLogoPlan {
   const R = LOGO_RULES;
   const safe = g.safe.back;
   const sizeIn = R.backCoverIn;
   const form: MarkForm = art.kind === 'mark' ? markForm(sizeIn) : 'standard';
   const ink = logoInk(art, sizeIn, form);
-  // The same left edge as the back cover text (4 % of the safe width in from the safe area).
-  const box: Rect = { x: r4(safe.x + safe.w * 0.04), y: r4(footBottomIn - ink.h), w: r4(ink.w), h: r4(ink.h) };
+  // The same edge as the back cover text (4 % of the safe width in from the safe area).
+  const x = side === 'left' ? safe.x + safe.w * 0.04 : safe.x + safe.w - safe.w * 0.04 - ink.w;
+  const box: Rect = { x: r4(x), y: r4(footBottomIn - ink.h), w: r4(ink.w), h: r4(ink.h) };
   const tol = 0.001;
   const inside = box.x >= safe.x - tol && box.y >= safe.y - tol && box.x + box.w <= safe.x + safe.w + tol && box.y + box.h <= safe.y + safe.h + tol;
   const clear = barcodeArea

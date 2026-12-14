@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-export const TEMPLATE_IDS = ['literary', 'modern', 'classic', 'nonfiction', 'childrens', 'poetry'] as const;
+export const TEMPLATE_IDS = ['literary', 'modern', 'classic', 'nonfiction', 'childrens', 'poetry', 'typewriter'] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
 export const MarginsSchema = z.object({
@@ -72,6 +72,8 @@ export const DesignSchema = z.object({
   headingFont: z.string().default('EB Garamond'),
   /** Used by sans serif elements such as call-out titles and table headers. */
   sansFont: z.string().default('Source Sans 3'),
+  /** Typed passages (:::typed), such as letters and telegrams: a typewriter face. */
+  typedFont: z.string().default('Courier Prime'),
   fontSizePt: z.number().min(6).max(30).default(11),
   /** Distance from baseline to baseline as a multiple of the font size. */
   lineHeight: z.number().min(1).max(2.2).default(1.32),
@@ -118,7 +120,7 @@ export type DesignOverride = Partial<Design>;
 type Preset = { label: string; description: string; design: Record<string, unknown> };
 
 /**
- * The six built in templates. Each is a preset; the schema defaults fill in
+ * The seven built in templates. Each is a preset; the schema defaults fill in
  * everything a preset does not mention.
  */
 export const TEMPLATE_PRESETS: Record<TemplateId, Preset> = {
@@ -246,6 +248,34 @@ export const TEMPLATE_PRESETS: Record<TemplateId, Preset> = {
       runningHeads: { enabled: false },
       folio: { position: 'bottom-center' },
       sceneBreak: { style: 'asterism', lines: 2 },
+    },
+  },
+  typewriter: {
+    label: 'Typewriter',
+    description: 'A book that looks typed: Courier Prime, ragged right, no hyphens, chapter titles in a worn typewriter face. For memoir, letters, diaries and noir.',
+    design: {
+      template: 'typewriter',
+      bodyFont: 'Courier Prime',
+      headingFont: 'Special Elite',
+      typedFont: 'Courier Prime',
+      // Typewriter faces are wide: 10 pt gives about 48 characters a line on a
+      // 5.5 x 8.5 in page and 55 on 6 x 9 in. Their tall small letters want
+      // more space between lines than a book face.
+      fontSizePt: 10,
+      lineHeight: 1.4,
+      justify: false,
+      hyphenate: false,
+      oldstyleFigures: false,
+      paragraphIndentEm: 2.4,
+      chapterOpener: {
+        startOn: 'any', sink: 0.18, numberStyle: 'chapter-words', numberCase: 'as-is', numberSizePt: 10,
+        titleSizePt: 18, titleStyle: 'regular', align: 'left', ornament: 'none',
+        dropCap: { enabled: false, lines: 3 }, leadIn: 'none', spaceAfterLines: 3,
+      },
+      runningHeads: { enabled: true, verso: 'author', recto: 'title', style: 'caps', align: 'center', sizePt: 8.5, trackingMilliEm: 0 },
+      folio: { position: 'bottom-center', sizePt: 9 },
+      sceneBreak: { style: 'asterisks', lines: 2 },
+      headingStyle: 'serif-bold',
     },
   },
 };

@@ -6,12 +6,18 @@
  * cover file; x runs to the right and y runs down. A cover is laid out as
  * a reader sees the outside of an open book lying face down:
  *
- *   [back flap] back cover | spine | front cover [front flap]
+ *   left to right books:  [back flap] back cover | spine | front cover [front flap]
+ *   right to left books:  [front flap] front cover | spine | back cover [back flap]
+ *
+ * A right-to-left cover is the mirror image of the left-to-right one in
+ * where things go (panels, folds, hinges, safe areas, the barcode area);
+ * nothing drawn on it is mirrored.
  */
 import type { BookFormat, PlatformId } from '../model/book';
 import { findTrim, printFormat, spineWidth } from '../specs';
 import type { PlatformSpec } from '../specs/schema';
 import { roundIn } from '../calc/units';
+import { rightToLeftBarcodeCorner, rightToLeftRules, type ReadingDirection } from './direction';
 
 export interface Rect {
   x: number;
@@ -32,6 +38,8 @@ export interface CoverGeometry {
   platform: PlatformId;
   platformName: string;
   kind: CoverKind;
+  /** Reading direction of the book. Right to left puts the front cover on the left of the spine. */
+  direction: ReadingDirection;
   pages: number;
   trimWidthIn: number;
   trimHeightIn: number;
@@ -55,7 +63,7 @@ export interface CoverGeometry {
   hinges: Rect[];
   /** Where text and important art are safe. */
   safe: { back: Rect; front: Rect; spine: Rect | null; backFlap: Rect | null; frontFlap: Rect | null };
-  /** The barcode box in its default position on the back cover. */
+  /** The barcode box in its default position on the back cover (for right-to-left books, the corner the platform asks for). */
   barcode: Rect;
   barcodeRequired: boolean;
   platformAddsBarcode: boolean;
@@ -95,6 +103,8 @@ export function coverKindsFor(spec: PlatformSpec, format: Pick<BookFormat, 'type
 
 export interface CoverGeometryOptions {
   kind?: CoverKind;
+  /** Reading direction of the book (see readingDirection); left to right when not given. */
+  direction?: ReadingDirection;
   /** Spine width from the platform's template, for platforms that publish no formula. */
   templateSpineIn?: number | null;
   /**
@@ -122,6 +132,7 @@ export function coverGeometry(
     return { geometry: null, problems: [`${name} does not offer ${format.type} books in the trim size ${format.trim}.`], cautions };
   }
   const kind: CoverKind = opts.kind ?? (format.type === 'paperback' ? 'paperback' : 'case-laminate');
+  const direction: ReadingDirection = opts.direction ?? 'ltr';
   const c = pf.cover;
   const tw = trim.widthIn;
   const th = trim.heightIn;
@@ -149,16 +160,17 @@ export function coverGeometry(
 
   let g: CoverGeometry;
   const base = {
-    platform: spec.platform, platformName: name, kind, pages, trimWidthIn: tw, trimHeightIn: th,
+    platform: spec.platform, platformName: name, kind, direction, pages, trimWidthIn: tw, trimHeightIn: th,
     spineWidthIn: s, spineBasis: spineRes.basis, spineTextAllowed, spineTextReason,
     barcodeRequired: c.barcode.required, platformAddsBarcode: c.barcode.platformAdds,
     maxInkPercent: c.maxInkPercent, colorSpace: c.colorSpace, minImageDpi: c.minImageDpi, notes: [...c.notes],
   };
   const m = c.safeMarginIn;
+  // Distance of the barcode box from the side edge of the back cover (the spine fold, or the outer edge) and from its bottom edge.
+  const fromSide = c.barcode.fromSpineIn ?? Math.max(0.375, m + 0.125);
   const barcodeBox = (back: Rect, spineSideClear: number, bottomClear: number): Rect => {
-    const fromSpine = c.barcode.fromSpineIn ?? Math.max(0.375, m + 0.125);
     const fromBottom = c.barcode.fromBottomIn ?? Math.max(0.375, m + 0.125);
-    return rect(back.x + back.w - spineSideClear - fromSpine - c.barcode.widthIn, back.y + back.h - bottomClear - fromBottom - c.barcode.heightIn, c.barcode.widthIn, c.barcode.heightIn);
+    return rect(back.x + back.w - spineSideClear - fromSide - c.barcode.widthIn, back.y + back.h - bottomClear - fromBottom - c.barcode.heightIn, c.barcode.widthIn, c.barcode.heightIn);
   };
 
   if (kind === 'paperback') {
@@ -216,6 +228,21 @@ export function coverGeometry(
     }
   }
 
+  if (direction === 'rtl') {
+    // Everything that depends on the side is mirrored; the barcode area then lies next to the spine.
+    g = mirrorLayout(g);
+    const rules = rightToLeftRules(spec);
+    if (rightToLeftBarcodeCorner(spec) === 'outer') {
+      // The lower outer corner of the back cover, as the platform's right-to-left template has it.
+      g.barcode = rect(g.back.x + g.back.w - fromSide - g.barcode.w, g.barcode.y, g.barcode.w, g.barcode.h);
+    }
+    if (!rules) {
+      cautions.push(`The ${name} spec file says nothing about books read from right to left. The cover has the front on the left of the spine, as KDP and IngramSpark ask for these books; check with ${name} before you upload it.`);
+    } else if (!rules.formats.includes(format.type)) {
+      cautions.push(`${name} does not print ${format.type}s that read from right to left. Publish this edition through a platform that does.`);
+    }
+  }
+
   // The platform's own template sheet, when its document size was entered.
   if (opts.templateWidthIn && opts.templateHeightIn) {
     const dw = opts.templateWidthIn - g.widthIn;
@@ -232,6 +259,24 @@ export function coverGeometry(
   if (spineRes.mode === 'template') cautions.push(`The spine width (${s} in) comes from the ${name} template you entered. Generate a new template whenever the page count or paper changes.`);
   if (g.barcode.x < g.back.x + m - 1e-6 || g.barcode.y < g.back.y + m - 1e-6) problems.push('The back cover is too small for the barcode box.');
   return { geometry: g, problems, cautions };
+}
+
+/**
+ * The layout of a right-to-left book: every rectangle mirrored across the
+ * cover, so the front cover and its flap lie on the left and the back cover
+ * and its flap on the right. Used before the layout is placed on a template
+ * sheet, when the cover fills the file.
+ */
+function mirrorLayout(g: CoverGeometry): CoverGeometry {
+  const W = g.art.x * 2 + g.art.w;
+  const mv = (r: Rect): Rect => rect(W - r.x - r.w, r.y, r.w, r.h);
+  const opt = (r: Rect | null): Rect | null => (r ? mv(r) : null);
+  return {
+    ...g,
+    art: mv(g.art), trim: mv(g.trim), back: mv(g.back), spine: mv(g.spine), front: mv(g.front),
+    backFlap: opt(g.backFlap), frontFlap: opt(g.frontFlap), hinges: g.hinges.map(mv), barcode: mv(g.barcode),
+    safe: { back: mv(g.safe.back), front: mv(g.safe.front), spine: opt(g.safe.spine), backFlap: opt(g.safe.backFlap), frontFlap: opt(g.safe.frontFlap) },
+  };
 }
 
 /** Move a finished layout onto a larger sheet, centred. Every rectangle shifts by the same amount. */

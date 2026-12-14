@@ -10,10 +10,10 @@ const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour such as #1f3a5f'
 export const COVER_LAYOUTS = ['classic', 'band', 'minimal'] as const;
 export type CoverLayout = (typeof COVER_LAYOUTS)[number];
 
-export const COVER_LAYOUT_INFO: Record<CoverLayout, { label: string; hint: string }> = {
+export const COVER_LAYOUT_INFO: Record<CoverLayout, { label: string; hint: string; hintRightToLeft?: string }> = {
   classic: { label: 'Classic', hint: 'Centred title and author, with an optional picture in the upper part.' },
   band: { label: 'Band', hint: 'A full picture with the title on a solid band across it.' },
-  minimal: { label: 'Minimal', hint: 'Large title set to the left on a plain colour.' },
+  minimal: { label: 'Minimal', hint: 'Large title set to the left on a plain colour.', hintRightToLeft: 'Large title set to the right on a plain colour.' },
 };
 
 export const CoverDesignSchema = z.object({
@@ -75,6 +75,13 @@ export const CoverDesignSchema = z.object({
       showImprint: z.boolean().default(true),
       /** The publisher logo at the foot of the spine, when the spine is wide enough for it. */
       showLogo: z.boolean().default(true),
+      /**
+       * Books read from right to left only: which way the turned line of spine text runs. Neither
+       * printer has a rule. "top-down" (the usual way) starts at the head of the spine: the line is
+       * turned counter-clockwise in the cover file, so the tops of the letters face the front cover.
+       * "bottom-up" turns it the other way. Left-to-right books always read from the top down.
+       */
+      rightToLeftText: z.enum(['top-down', 'bottom-up']).default('top-down'),
     })
     .default({}),
   back: z

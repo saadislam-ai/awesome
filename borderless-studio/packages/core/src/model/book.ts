@@ -61,6 +61,28 @@ export const PlatformOptionsSchema = z
   .passthrough();
 export type PlatformOptions = z.infer<typeof PlatformOptionsSchema>;
 
+/**
+ * A finished PDF of the publisher's own (from a designer, or typeset in Word
+ * or InDesign), used for a print edition instead of a file the app makes.
+ * The file is copied into the book folder when it is chosen.
+ */
+export const OwnPdfSchema = z.object({
+  /** On: this PDF is used. Off: the app makes the file again; the PDF is kept, so one click switches back. */
+  use: z.boolean().default(true),
+  /** The copy inside the book folder, for example "own-pdfs/paperback_interior.pdf". */
+  file: z.string().default(''),
+  /** The name of the file as it was chosen, shown on screen. */
+  name: z.string().default(''),
+  /** Pages in the file, read when it was chosen. The page count of an interior sets the spine width. */
+  pages: z.number().int().nonnegative().default(0),
+  /** Size of the first page, inches. */
+  widthIn: z.number().nonnegative().default(0),
+  heightIn: z.number().nonnegative().default(0),
+  /** Interior only: nothing is printed on the last page. */
+  lastPageBlank: z.boolean().default(false),
+});
+export type OwnPdf = z.infer<typeof OwnPdfSchema>;
+
 export const FormatSchema = z.object({
   /** Stable id inside the book, for example "paperback" or "large-print". */
   id: z.string(),
@@ -85,6 +107,16 @@ export const FormatSchema = z.object({
   designOverride: DesignSchema.partial().optional(),
   /** Per platform extras, keyed by platform id. */
   platformOptions: z.record(PlatformOptionsSchema).default({}),
+  /**
+   * Print editions: a finished interior PDF of the publisher's own, used instead of typesetting the
+   * manuscript. The ebook is still made from the manuscript. Absent in books made before this existed.
+   */
+  ownInterior: OwnPdfSchema.optional(),
+  /**
+   * Print editions: finished cover PDFs from a designer, used instead of the cover builder, keyed by
+   * platform and cover kind ("kdp/paperback", "ingramspark/dust-jacket"). Absent in older books.
+   */
+  ownCovers: z.record(OwnPdfSchema).optional(),
   /** Ebook only. */
   ebook: z
     .object({
@@ -467,6 +499,23 @@ export function resolveImprintLogo(book: Pick<Book, 'imprint'> & { imprintLogo?:
     default:
       return isHouseImprint(book.imprint ?? '') ? { kind: 'built-in' } : { kind: 'none' };
   }
+}
+
+/** The interior PDF of the publisher's own that a print edition uses, or null when the app typesets the manuscript. */
+export function ownInteriorInUse(format: Pick<BookFormat, 'type' | 'ownInterior'>): OwnPdf | null {
+  const own = format.ownInterior;
+  return format.type !== 'ebook' && own && own.use && own.file ? own : null;
+}
+
+/** Key of a cover PDF of the publisher's own: platform and cover kind, "kdp/paperback". */
+export function ownCoverKey(platform: PlatformId, kind: string): string {
+  return `${platform}/${kind}`;
+}
+
+/** The cover PDF of the publisher's own for a platform and cover kind, or null when the cover builder makes it. */
+export function ownCoverInUse(format: Pick<BookFormat, 'type' | 'ownCovers'>, platform: PlatformId, kind: string): OwnPdf | null {
+  const own = format.ownCovers?.[ownCoverKey(platform, kind)];
+  return format.type !== 'ebook' && own && own.use && own.file ? own : null;
 }
 
 export function getFormat(book: Book, formatId: string): BookFormat {

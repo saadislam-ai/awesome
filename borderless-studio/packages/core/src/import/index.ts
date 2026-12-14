@@ -1,6 +1,6 @@
 /**
  * Import: bring an existing manuscript into a book. Supported sources are
- * Word (.docx), Markdown, plain text, EPUB and Scrivener projects. Every
+ * Word (.docx), Markdown, plain text, EPUB, PDF and Scrivener projects. Every
  * importer produces the same simple list of documents, which is then added
  * to the binder; the original file is only read, never changed.
  */
@@ -11,6 +11,8 @@ import type { Project } from '../project/store';
 import type { NewNodeSpec } from '../project/templates';
 import { basename, dirname, extname, joinPath } from '../util/paths';
 import { importDocx } from './docx';
+import { importPdf } from './pdf';
+import { bundledWordTest } from './wordlist';
 import { cleanTitle, emptyImport, kindFromTitle, tidyMarkdown, type ImportedBook, type ImportedItem } from './model';
 import { htmlToMarkdown, importMarkdown, importPlainText, rtfToMarkdown } from './text';
 import { child, children, descendants, parseXml, textOf, type XmlNode } from './xml';
@@ -19,6 +21,9 @@ export * from './model';
 export { importDocx } from './docx';
 export { htmlToMarkdown, importMarkdown, importPlainText, rtfToMarkdown } from './text';
 export { parseXml } from './xml';
+export { importPdf, pdfNotes, pdfErrorMessage, configurePdfJs, PdfOpenError, PDF_MESSAGES, PDF_SCAN_MESSAGE, PDF_EMPTY_MESSAGE, PDF_CMAP_MESSAGE } from './pdf';
+export type { ImportPdfOptions, PdfImportResult, PdfImportReport, PdfJsSetup, PdfOpenFailure } from './pdf';
+export { bundledWordTest, wordTestFromDic, type WordTest } from './wordlist';
 
 /* ------------------------------------------------------------------ */
 /* EPUB                                                                */
@@ -166,10 +171,17 @@ export async function importScrivener(host: Host, path: string): Promise<Importe
 /* Choosing an importer, and adding the result to a book               */
 /* ------------------------------------------------------------------ */
 
-export const IMPORT_EXTENSIONS = ['docx', 'md', 'markdown', 'txt', 'epub', 'scrivx'];
+export const IMPORT_EXTENSIONS = ['docx', 'md', 'markdown', 'txt', 'epub', 'pdf', 'scrivx'];
+
+export interface ImportFileOptions {
+  /** Called as the pages of a PDF are read ("page 120 of 277"). Other files are read in one go. */
+  onProgress?: (done: number, total: number) => void;
+  /** Stops reading a PDF part way (the import window was closed). */
+  signal?: AbortSignal;
+}
 
 /** Read a manuscript file (or Scrivener project) with the importer that fits its type. */
-export async function importFile(host: Host, path: string): Promise<ImportedBook> {
+export async function importFile(host: Host, path: string, opts: ImportFileOptions = {}): Promise<ImportedBook> {
   const ext = extname(path).toLowerCase();
   const name = basename(path);
   if (ext === '.scriv' || ext === '.scrivx') return importScrivener(host, path);
@@ -177,6 +189,7 @@ export async function importFile(host: Host, path: string): Promise<ImportedBook
   if (stat?.isDir) return importScrivener(host, path);
   if (ext === '.docx') return importDocx(await host.readBinary(path), name);
   if (ext === '.epub') return importEpub(await host.readBinary(path), name);
+  if (ext === '.pdf') return importPdf(await host.readBinary(path), name, { onProgress: opts.onProgress, signal: opts.signal, wordList: (language) => bundledWordTest(host, language) });
   if (ext === '.md' || ext === '.markdown') return importMarkdown(await host.readText(path), name);
   if (ext === '.txt' || ext === '') return importPlainText(await host.readText(path), name);
   if (ext === '.doc') throw new Error('Old Word files (.doc) cannot be read. Open the file in Word or LibreOffice and save it as .docx.');
@@ -186,7 +199,7 @@ export async function importFile(host: Host, path: string): Promise<ImportedBook
     book.items = importPlainText(rtfToMarkdown(await host.readText(path)).replace(/\\([*_`[\]{}#-])/g, '$1'), name).items;
     return book;
   }
-  throw new Error(`Files of the type "${ext}" cannot be imported. Supported: Word (.docx), Markdown, plain text, EPUB and Scrivener projects.`);
+  throw new Error(`Files of the type "${ext}" cannot be imported. Supported: Word (.docx), Markdown, plain text, EPUB, PDF and Scrivener projects.`);
 }
 
 const KIND_BY_TITLE: [RegExp, SectionKind][] = [

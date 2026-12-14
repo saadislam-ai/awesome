@@ -249,6 +249,7 @@ export function smartenBlocks(blocks: Block[], style: LocalTextStyle): Block[] {
         return { ...b, c: smartenInlines(b.c, style) };
       case 'quote':
       case 'align':
+      case 'typed':
         return { ...b, c: smartenBlocks(b.c, style) };
       case 'callout':
         return { ...b, title: b.title ? smartenInlines(b.title, style) : undefined, c: smartenBlocks(b.c, style) };

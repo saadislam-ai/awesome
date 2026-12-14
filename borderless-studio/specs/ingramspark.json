@@ -294,6 +294,16 @@
       "id": "myaccount-ingramspark-com-tools-spinecalculator-calculat",
       "title": "Weight and Spine Width Calculator: 148 sampled outputs",
       "url": "https://myaccount.ingramspark.com/Tools/SpineCalculator/Calculate"
+    },
+    {
+      "id": "help-lightningsource-com-hc-en-us-articles-5326018534541",
+      "title": "Lightning Source help: right-to-left cover and title setup",
+      "url": "https://help.lightningsource.com/hc/en-us/articles/5326018534541"
+    },
+    {
+      "id": "help-ingramspark-com-hc-en-us-articles-5341507452173",
+      "title": "IngramSpark help: Title Setup",
+      "url": "https://help.ingramspark.com/hc/en-us/articles/5341507452173"
     }
   ],
   "notes": [
@@ -2061,6 +2071,31 @@
           "note": "Hardcover page limits follow the rate card. For 70lb white paper the live tool allows 900 pages but the documents say 840; 840 is used."
         }
       }
+    },
+    "rightToLeft": {
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "interiorPageOrder": "reverse",
+      "barcodeCorner": "outer",
+      "setupStep": "At IngramSpark, tick Right-to-Left Content under Print Options when you set up the title.",
+      "notes": [
+        "IngramSpark calls this reverse binding. The cover has the front cover on the left of the spine and the back cover on the right; a dust jacket runs flap, front cover, spine, back cover, flap.",
+        "The interior PDF is in reverse page order: the last page of the book is the first page of the file (File Creation Guide, page 15). The page count must be even.",
+        "The barcode goes on the back cover, now the right-hand panel. The right-to-left templates put it in the lower outer corner; it may be moved anywhere inside the safe area of the back cover.",
+        "In the printed book the production barcode page of the printer appears on the first page of text. The guide says this is normal for reverse bound books."
+      ],
+      "_meta": {
+        "verified": true,
+        "sources": [
+          "ingramspark-com-hubfs-downloads-file-creation-guide-pdf",
+          "ingramspark-com-hubfs-downloads-user-guide-pdf",
+          "help-lightningsource-com-hc-en-us-articles-5326018534541",
+          "help-ingramspark-com-hc-en-us-articles-5341507452173"
+        ],
+        "note": "Ingram material shows the barcode in two places on right-to-left covers (the outer corner in the templates, next to the spine in the example cover); no page says one is required. The right-to-left requirements file linked from the title setup article could not be read."
+      }
     }
   },
   "ebook": {
@@ -3699,7 +3734,7 @@
   "languages": {
     "paperback": {
       "supported": "any",
-      "note": "No official language restriction for print was found. All fonts must be embedded. Digital cloth spine stamping is Latin characters only."
+      "note": "No official language restriction for print was found. All fonts must be embedded. Digital cloth spine stamping is Latin characters only. Reverse binding (right to left) is named for Arabic, Hebrew, Kurdish (Sorani) and Persian; Urdu is covered only by \"etc\"."
     },
     "hardcover": {
       "supported": "any"

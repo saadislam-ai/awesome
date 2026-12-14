@@ -110,6 +110,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
   const subtitle = design.front.showSubtitle ? smartenText(design.front.subtitle.trim() || book.subtitle, bookTextStyle(book)) : '';
   const author = design.front.author.trim() || authorsLine(book);
   const imprint = input.imprint ?? book.imprint;
+  // A right-to-left book has its front cover on the left of the spine (the geometry is already mirrored).
+  const rtl = g.direction === 'rtl';
 
   let page = { w: g.widthIn, h: g.heightIn };
   let panels: Record<string, unknown>;
@@ -126,7 +128,11 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
     };
   } else {
     // The front picture runs off the top, bottom and outer edge; at the spine side it stops at the fold.
-    const frontBleed: Rect = { x: g.front.x, y: full.y, w: (g.frontFlap ? g.frontFlap.x : full.x + full.w) - g.front.x, h: full.h };
+    // The outer edge is the edge of the file, or the fold of the front flap of a jacket.
+    const outer = g.frontFlap ? (rtl ? g.frontFlap.x + g.frontFlap.w : g.frontFlap.x) : (rtl ? full.x : full.x + full.w);
+    const frontBleed: Rect = rtl
+      ? { x: outer, y: full.y, w: g.front.x + g.front.w - outer, h: full.h }
+      : { x: g.front.x, y: full.y, w: outer - g.front.x, h: full.h };
     panels = {
       trim: g.trim, back: g.back, spine: g.spine, front: g.front, backFlap: g.backFlap, frontFlap: g.frontFlap, hinges: g.hinges,
       safeBack: g.safe.back, safeFront: g.safe.front, safeSpine: g.safe.spine, safeBackFlap: g.safe.backFlap, safeFrontFlap: g.safe.frontFlap,
@@ -134,7 +140,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
     };
   }
 
-  // Barcode
+  // Barcode. The reserved area lies in a lower corner of the back cover; which one depends on the reading direction and the platform.
+  const barcodeOnRight = g.barcode.x + g.barcode.w / 2 >= g.back.x + g.back.w / 2;
   let barcode: Record<string, unknown> | null = null;
   if (!opts.frontOnly) {
     const plan = barcodePlan(design, g, format);
@@ -151,8 +158,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       if (!layout) {
         warnings.push({ severity: 'fail', code: 'barcode-size', message: 'The barcode does not fit its area at the smallest scannable size (80 %).' });
       } else {
-        // Right aligned in the reserved area, sitting on its bottom edge.
-        const bx = g.barcode.x + g.barcode.w - layout.widthIn;
+        // Sitting on the bottom edge of the reserved area, against its side nearer the edge of the back cover it is measured from.
+        const bx = barcodeOnRight ? g.barcode.x + g.barcode.w - layout.widthIn : g.barcode.x;
         const by = g.barcode.y + g.barcode.h - layout.heightIn;
         barcode = {
           box: { x: bx, y: by, w: layout.widthIn, h: layout.heightIn },
@@ -172,6 +179,12 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
   let spineLogo: Record<string, unknown> | null = null;
   let spineText: Rect | null = null;
   let backLogo: Record<string, unknown> | null = null;
+  // The turned line of spine text: clockwise for a left-to-right book, so it reads from the head of the spine down.
+  // A right-to-left book turns it counter-clockwise, so the tops of the letters face the front cover (on the left);
+  // the Cover screen can turn it the other way. The logo, when it is turned with the text, turns the same way.
+  const spineTurn = rtl && design.spine.rightToLeftText !== 'bottom-up' ? -90 : 90;
+  // The foot of the back cover (logo, imprint, website) takes the side away from the barcode area.
+  const footSide: 'left' | 'right' = barcodeOnRight ? 'left' : 'right';
   const resolved = resolveImprintLogo(book);
   const staged = opts.images.logo ?? null;
   const logoArt: LogoArt | null = resolved.kind === 'built-in' ? { kind: 'mark' } : resolved.kind === 'file' && staged ? { kind: 'file', ...staged } : null;
@@ -196,7 +209,7 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       const drawn = barcode ? (barcode.box as Rect) : null;
       const footBottom = drawn ? drawn.y + drawn.h : g.safe.back.y + g.safe.back.h - 0.1;
       // The area kept for the barcode stays clear even when the barcode is not drawn (a platform may print its own there).
-      const plan = planBackLogo(g, logoArt, footBottom, g.barcode);
+      const plan = planBackLogo(g, logoArt, footBottom, g.barcode, footSide);
       if (plan.logo) backLogo = { ...forTypst(plan.logo), gap: LOGO_RULES.backCoverGapIn };
       else if (plan.reason) warnings.push({ severity: 'info', code: 'back-logo', message: plan.reason });
     }
@@ -205,6 +218,7 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
   const spec = {
     meta: { title: book.subtitle ? `${book.title}: ${book.subtitle}` : book.title, author: authorsLine(book), kind: COVER_KIND_LABEL[g.kind] },
     lang: book.language.split(/[-_]/)[0],
+    dir: g.direction ?? 'ltr',
     mode: opts.mode,
     guides: Boolean(opts.guides),
     only: opts.frontOnly ? 'front' : null,
@@ -232,6 +246,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       /** Where the turned row of text runs when a logo takes the foot end; null means the whole safe area. */
       text: spineText,
       logo: spineLogo,
+      /** Degrees the row of text (and a turned logo) is rotated: 90 is clockwise, -90 counter-clockwise. */
+      turn: spineTurn,
     },
     back: {
       headline: smartenText(design.back.headline, bookTextStyle(book)),
@@ -241,6 +257,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       website: design.back.showWebsite ? (input.website ?? book.publisherWebsite ?? '') : '',
       logo: backLogo,
       align: design.back.align,
+      /** Side of the back cover the logo, imprint and website stand on. */
+      foot: footSide,
     },
     flaps: { front: paragraphsOf(design.flaps.front, book), back: paragraphsOf(design.flaps.back, book) },
     art: { front: opts.images.front, frontMode: design.art.frontMode, wrap: opts.frontOnly ? null : opts.images.wrap, wrapOnly },
@@ -427,6 +445,80 @@ export async function renderCoverPreview(env: CoverEnv, input: CoverBuildInput, 
   await env.host.mkdirp(outFile.slice(0, outFile.lastIndexOf('/')));
   const run = await runTypst(env, built.spec, outFile, ['--format', 'png', '--ppi', String(opts.ppi ?? 110)], warnings);
   return { ok: run.ok, pngPath: run.ok ? outFile : '', warnings };
+}
+
+const SUPPLIED_MAIN = [
+  '#import "lib/cover.typ": guides',
+  '#let spec = json("own-cover.json")',
+  '#set page(width: spec.page.w * 1in, height: spec.page.h * 1in, margin: 0pt, fill: rgb(236, 236, 236))',
+  '#place(top + left, dx: spec.pdf.x * 1in, dy: spec.pdf.y * 1in, image(spec.pdf.path, page: 1, width: spec.pdf.w * 1in, height: spec.pdf.h * 1in))',
+  '#if spec.guides { guides(spec) }',
+  '',
+].join('\n');
+
+/**
+ * Show a finished cover PDF of the publisher's own (from a designer) as a
+ * picture, under the guides of the cover it should be: trim, folds of the
+ * spine, safe areas and the barcode area. When the file is not the size it
+ * should be, the two are centred on each other, so a spine that is too narrow
+ * or too wide shows on both sides of the folds.
+ */
+export async function renderSuppliedCoverPreview(
+  env: CoverEnv, g: CoverGeometry, pdf: { path: string; widthIn: number; heightIn: number }, outFile: string, opts: { guides?: boolean; ppi?: number } = {},
+): Promise<{ ok: boolean; pngPath: string; warnings: BuildWarning[] }> {
+  const warnings: BuildWarning[] = [];
+  const { host } = env;
+  if (!(await host.exists(pdf.path))) {
+    warnings.push({ severity: 'fail', code: 'own-missing', message: 'Your own cover PDF is no longer in the book folder. Choose it again under "Cover file" on the Cover screen, or click "Made here".' });
+    return { ok: false, pngPath: '', warnings };
+  }
+  await prepareEnv(env);
+  const bytes = await host.readBinary(pdf.path);
+  let { widthIn, heightIn } = pdf;
+  if (!(widthIn > 0 && heightIn > 0)) {
+    const page = (await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })).getPage(0).getSize();
+    widthIn = page.width / 72;
+    heightIn = page.height / 72;
+  }
+  const staged = `img/own-${hashString(`${pdf.path}|${bytes.length}`)}.pdf`;
+  if (!(await host.exists(joinPath(env.buildDir, staged)))) await host.writeBinary(joinPath(env.buildDir, staged), bytes);
+  // Without guides (the picture the 3D picture is made from) the page is the cover as it should be, so a file of the wrong size is cut to it.
+  const clean = opts.guides === false;
+  const W = clean ? g.widthIn : Math.max(g.widthIn, widthIn);
+  const H = clean ? g.heightIn : Math.max(g.heightIn, heightIn);
+  const gx = (W - g.widthIn) / 2;
+  const gy = (H - g.heightIn) / 2;
+  const mv = (r: Rect): Rect => ({ x: r.x + gx, y: r.y + gy, w: r.w, h: r.h });
+  const opt = (r: Rect | null): Rect | null => (r ? mv(r) : null);
+  const spec = {
+    page: { w: W, h: H },
+    full: mv(g.art),
+    panels: {
+      trim: mv(g.trim), back: mv(g.back), spine: mv(g.spine), front: mv(g.front), backFlap: opt(g.backFlap), frontFlap: opt(g.frontFlap), hinges: g.hinges.map(mv),
+      safeBack: mv(g.safe.back), safeFront: mv(g.safe.front), safeSpine: opt(g.safe.spine), safeBackFlap: opt(g.safe.backFlap), safeFrontFlap: opt(g.safe.frontFlap),
+    },
+    // The area kept for the barcode, drawn as an outline so the barcode in the file can be compared with it.
+    barcode: { box: mv(g.barcode) },
+    guides: opts.guides ?? true,
+    pdf: { path: '/' + staged, x: (W - widthIn) / 2, y: (H - heightIn) / 2, w: widthIn, h: heightIn },
+  };
+  await host.writeText(joinPath(env.buildDir, 'own-cover.json'), JSON.stringify(spec));
+  await host.writeText(joinPath(env.buildDir, 'own-cover-main.typ'), SUPPLIED_MAIN);
+  await host.mkdirp(outFile.slice(0, outFile.lastIndexOf('/')));
+  const res = await typstCompile(host, env.buildDir, [], 'own-cover-main.typ', outFile, ['--format', 'png', '--ppi', String(opts.ppi ?? 110)]);
+  if (res.code !== 0) {
+    const text = res.stderr;
+    warnings.push({
+      severity: 'fail', code: 'own-preview',
+      message: res.code === -1
+        ? 'The typesetting engine (Typst) could not be started. Check Settings, Tools.'
+        : /encrypted|password/i.test(text)
+          ? 'Your own cover PDF is protected with a password, so it cannot be shown. Ask your designer for a copy without a password.'
+          : `Your own cover PDF could not be shown: ${text.slice(0, 300)}`,
+    });
+    return { ok: false, pngPath: '', warnings };
+  }
+  return { ok: true, pngPath: outFile, warnings };
 }
 
 export interface EbookCoverResult {

@@ -125,6 +125,7 @@ function blocks(list: Block[], ctx: Ctx, style = 'Body'): string {
       case 'quote': out += blocks(b.c, ctx, 'Quote'); break;
       case 'callout': out += (b.title ? para('Quote', runs(b.title, ctx, { b: true })) : '') + blocks(b.c, ctx, 'Quote'); break;
       case 'align': out += blocks(b.c, ctx, b.align === 'center' ? 'Centered' : 'RightAligned'); break;
+      case 'typed': out += blocks(b.c, ctx, 'Typed'); break;
       case 'list':
         b.items.forEach((item, i) => {
           const label = b.ordered ? `${b.start + i}.\t` : '•\t';
@@ -196,6 +197,8 @@ function stylesXml(layout: DocxLayout): string {
     style('PartTitle', 'Part Title', '<w:spacing w:before="3600" w:after="480"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/>', '<w:caps/>') +
     style('SceneBreak', 'Scene Break', `<w:spacing w:before="${ms ? 0 : 240}" w:after="${ms ? 0 : 240}"/><w:jc w:val="center"/>`) +
     style('Quote', 'Quote', '<w:ind w:left="720" w:right="720"/>') +
+    // Typed passages (letters, telegrams): a typewriter face every computer has, an empty line between paragraphs.
+    style('Typed', 'Typed Passage', '<w:ind w:left="720"/><w:spacing w:after="240"/>', '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>') +
     style('Centered', 'Centered', '<w:jc w:val="center"/>') +
     style('RightAligned', 'Right Aligned', '<w:jc w:val="right"/>') +
     style('ListItem', 'List Item', '<w:ind w:left="720" w:hanging="360"/><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs>') +

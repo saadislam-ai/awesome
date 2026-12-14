@@ -8,6 +8,8 @@
  */
 import type { Design } from '../model/design';
 import { languageInfo } from '../i18n/languages';
+import { fontInfo, genericFamily } from '../fonts/catalog';
+import { typedScale } from '../fonts/typewriter';
 import type { EpubFont } from './build';
 
 export function fontFaceCss(fonts: EpubFont[]): string {
@@ -19,13 +21,32 @@ export function fontFaceCss(fonts: EpubFont[]): string {
     .join('');
 }
 
-export function EPUB_CSS(o: { design: Design; lang: string; embedded: string | null }): string {
+/**
+ * Emphasis for an embedded face that has no italic or no bold: underlined, as
+ * a typist would, instead of a slant or weight the reading app makes up.
+ */
+function missingStyles(selector: string, family: string): string {
+  const info = fontInfo(family);
+  if (!info || info.kind !== 'typewriter') return '';
+  const rules: string[] = [];
+  if (!info.hasItalic) rules.push(`${selector} em, ${selector} i { font-style: normal; text-decoration: underline; }`);
+  if (!info.hasBold) rules.push(`${selector} strong, ${selector} b { font-weight: normal; text-decoration: underline; }`);
+  return rules.length ? `${rules.join('\n')}\n` : '';
+}
+
+export function EPUB_CSS(o: { design: Design; lang: string; embedded: string | null; embeddedFamilies?: string[] }): string {
   const d = o.design;
   const indent = d.paragraphStyle === 'spaced' ? '0' : '1.4em';
   const paraGap = d.paragraphStyle === 'spaced' ? '0.9em' : '0';
   const align = d.justify ? 'justify' : 'left';
   const center = d.chapterOpener.align === 'left' ? 'left' : 'center';
-  const family = o.embedded ? `font-family: "${o.embedded}", serif;` : '';
+  const family = o.embedded ? `font-family: "${o.embedded}", ${genericFamily(o.embedded)};` : '';
+  // Typed passages name their typewriter face whether or not it is embedded:
+  // reading apps that lack it fall back to Courier, which every one has.
+  const typedEmbedded = (o.embeddedFamilies ?? []).includes(d.typedFont);
+  const typedSize = o.embedded ? typedScale(o.embedded, d.typedFont) : 0.9;
+  const typedFamily = `"${d.typedFont}", "Courier New", Courier, monospace`;
+  const missing = (o.embedded ? missingStyles('body', o.embedded) : '') + (typedEmbedded ? missingStyles('div.typed', d.typedFont) : '');
   const lang = languageInfo(o.lang);
   const hyphens = d.hyphenate && lang.hyphenate ? 'auto' : 'manual';
   const css = `/* Borderless Studio ebook stylesheet */
@@ -115,6 +136,11 @@ div.verse { margin: 1.2em 0 1.2em 1.5em; }
 div.stanza { margin: 0 0 1em 0; page-break-inside: avoid; break-inside: avoid; }
 p.line { text-indent: -2em; margin: 0 0 0 2em; text-align: left; -webkit-hyphens: none; hyphens: none; }
 
+/* Typed passages: letters, telegrams and notes as if typed. Ragged right, no hyphens, an empty line between paragraphs. */
+div.typed { margin: 1.2em 0 1.2em 1.5em; font-family: ${typedFamily}; font-size: ${typedSize}em; }
+div.typed p { text-indent: 0; text-align: left; margin: 0 0 1em 0; -webkit-hyphens: none; -epub-hyphens: none; hyphens: none; }
+div.typed p:last-child { margin-bottom: 0; }
+${missing}
 div.center p { text-align: center; text-indent: 0; }
 div.right p { text-align: right; text-indent: 0; }
 div.pagebreak { page-break-after: always; break-after: page; }

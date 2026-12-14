@@ -14,14 +14,15 @@ import {
   type InteriorRules, type ResolvedMargins,
 } from '../calc/geometry';
 import { inToPt } from '../calc/units';
-import { fontCaps, fontInfo, fontStack } from '../fonts/catalog';
+import { FONT_CATALOG, fontCaps, fontInfo, fontStack, fontStyles } from '../fonts/catalog';
+import { typedScale } from '../fonts/typewriter';
 import type { Block, Inline } from '../markdown/ir';
 import { baseLanguage, languageRegion, primaryAuthor, authorsLine } from '../model/book';
 import { preferredMargins, type Design } from '../model/design';
 import { extname, joinPath } from '../util/paths';
 import { hashString, roundTo } from '../util/text';
 import { minOuterMargin } from '../calc/geometry';
-import { finalizePrint } from '../pdf/finalize';
+import { finalizePrint, setPdfVersion } from '../pdf/finalize';
 import type { PdfxOptions, PdfxSummary } from '../pdf/pdfx';
 import { prepareImageForPrint } from '../image/prepare';
 
@@ -56,6 +57,11 @@ export interface InteriorOptions {
   greyscaleImages?: boolean;
   /** Write a PDF/X-1a:2001 file (IngramSpark, and preferred by KDP). */
   pdfx?: PdfxOptions | null;
+  /**
+   * Write the pages in reverse order (the last page of the book first), with
+   * an even page count: how IngramSpark asks for books read from right to left.
+   */
+  reversePages?: boolean;
 }
 
 /** A picture as it went into the print file. */
@@ -88,6 +94,8 @@ export interface InteriorResult {
   pdfStandard: string | null;
   pdfx?: PdfxSummary;
   images: StagedImage[];
+  /** True when the file has its pages in reverse order (the last page of the book first). */
+  reversed?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -225,6 +233,7 @@ function extractNotes(blocks: Block[], startAt = 1): { blocks: Block[]; notes: N
           return { ...b, c: inl(b.c) };
         case 'quote':
         case 'align':
+        case 'typed':
           return { ...b, c: blk(b.c) };
         case 'callout':
           return { ...b, title: b.title ? inl(b.title) : undefined, c: blk(b.c) };
@@ -262,6 +271,7 @@ function mapImages(blocks: Block[], map: Map<string, string>): Block[] {
       case 'quote':
       case 'align':
       case 'callout':
+      case 'typed':
         return { ...b, c: mapImages(b.c, map) } as Block;
       case 'list':
         return { ...b, items: b.items.map((it) => mapImages(it, map)) };
@@ -381,8 +391,14 @@ export function buildInteriorSpec(
       heading: fontStack(design.headingFont, headInfo?.kind ?? 'serif'),
       sans: fontStack(design.sansFont, 'sans'),
       mono: 'DejaVu Sans Mono',
+      /** Typed passages (:::typed). */
+      typed: fontStack(design.typedFont),
     },
     fontCaps: { body: fontCaps(design.bodyFont), heading: fontCaps(design.headingFont), sans: fontCaps(design.sansFont) },
+    /** Which fonts lack an italic or a bold, so the Typst library can underline or borrow instead (fonts/catalog.ts). */
+    fontStyles: fontStyles(FONT_CATALOG.map((f) => f.family)),
+    /** Size of typed passages as a share of the body size, so their small letters match the body's. */
+    typedScale: typedScale(design.bodyFont, design.typedFont),
     capHeightEm: bodyInfo?.capHeightEm ?? 0.66,
     headingCapHeightEm: headInfo?.capHeightEm ?? 0.66,
     digits: digitSet,
@@ -632,7 +648,8 @@ export async function buildInterior(host: Host, assembled: AssembledBook, opts: 
     }
     bytes = await host.readBinary(outTmp);
     contentPages = await pdfPageCount(bytes);
-    const finalCount = paddedPageCount(contentPages + (rules.lastPageBlank ? 1 : 0), rules);
+    let finalCount = paddedPageCount(contentPages + (rules.lastPageBlank ? 1 : 0), rules);
+    if (opts.reversePages && finalCount % 2 === 1) finalCount += 1;
     if (Math.abs(insideFor(finalCount) - margins.margins.inside) < 0.0005) break;
     guess = finalCount;
   }
@@ -645,6 +662,9 @@ export async function buildInterior(host: Host, assembled: AssembledBook, opts: 
   let add = 0;
   if (rules.lastPageBlank) add += 1;
   add += paddedPageCount(total + add, rules) - (total + add);
+  // A file in reverse page order needs an even page count; a blank page at the end of the book makes it even.
+  const evenPage = Boolean(opts.reversePages && (total + add) % 2 === 1);
+  if (evenPage) add += 1;
   if (bytes) {
     // Print files carry no links or bookmarks; reading copies (samples, review copies) keep them.
     const finished = await finalizePrint(bytes, {
@@ -657,7 +677,13 @@ export async function buildInterior(host: Host, assembled: AssembledBook, opts: 
       version: [1, 4],
       pdfx: opts.pdfx ?? undefined,
     });
-    bytes = finished.bytes;
+    bytes = opts.reversePages ? await reversePageOrder(finished.bytes) : finished.bytes;
+    if (opts.reversePages) {
+      warnings.push({
+        severity: 'info', code: 'reverse-order',
+        message: `The pages are in reverse order, as ${rules.platformName} asks for books read from right to left: the first page of the file is the last page of the book.${evenPage ? ' A blank page was added at the end of the book to make the page count even.' : ''}`,
+      });
+    }
     pdfx = finished.pdfx;
     for (const problem of pdfx?.problems ?? []) {
       warnings.push({ severity: 'fail', code: 'pdfx', message: `The file does not meet PDF/X-1a: ${problem}` });
@@ -691,7 +717,24 @@ export async function buildInterior(host: Host, assembled: AssembledBook, opts: 
     pdfStandard,
     pdfx,
     images: stagedImages,
+    reversed: Boolean(opts.reversePages && bytes),
   };
+}
+
+/**
+ * The pages of a finished print file in reverse order: the last page of the
+ * book becomes the first page of the file. Page content is not touched, and
+ * the file keeps its PDF version and PDF/X settings.
+ */
+export async function reversePageOrder(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = doc.getPages();
+  for (let i = pages.length - 1; i >= 0; i--) doc.removePage(i);
+  for (let i = pages.length - 1; i >= 0; i--) doc.addPage(pages[i]);
+  const out = await doc.save({ useObjectStreams: false, updateFieldAppearances: false, addDefaultPage: false });
+  // pdf-lib writes the header of PDF 1.7; keep the version of the finished file ("%PDF-1.3": digits at bytes 5 and 7).
+  setPdfVersion(out, bytes[5] - 0x30, bytes[7] - 0x30);
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

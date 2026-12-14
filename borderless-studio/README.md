@@ -27,13 +27,15 @@ Built for Borderless Publishing, Sydney.
 6. [Signing the installers](#signing-the-installers)
 7. [How a book is stored](#how-a-book-is-stored)
 8. [The publisher logo](#the-publisher-logo)
-9. [Updating the platform spec files](#updating-the-platform-spec-files)
-10. [Platform rules you should verify yourself](#platform-rules-you-should-verify-yourself)
-11. [The optional writing assistant](#the-optional-writing-assistant)
-12. [Backups and versions](#backups-and-versions)
-13. [Tests](#tests)
-14. [Design decisions in plain English](#design-decisions-in-plain-english)
-15. [Licences of bundled material](#licences-of-bundled-material)
+9. [Using your own PDF files](#using-your-own-pdf-files)
+10. [Updating the platform spec files](#updating-the-platform-spec-files)
+11. [Platform rules you should verify yourself](#platform-rules-you-should-verify-yourself)
+12. [The optional writing assistant](#the-optional-writing-assistant)
+13. [Backups and versions](#backups-and-versions)
+14. [Tests](#tests)
+15. [Design decisions in plain English](#design-decisions-in-plain-english)
+16. [Typefaces](#typefaces)
+17. [Licences of bundled material](#licences-of-bundled-material)
 
 ## What works today
 
@@ -42,9 +44,9 @@ The app is built in phases. After each phase it builds, runs and is usable.
 | Phase | Contents | State |
 | --- | --- | --- |
 | 1 | Library and new book wizard, writer, binder, tracked changes and comments, snapshots, search and replace, typography cleaner with dash policy, EPUB 3 export with EPUBCheck, print interior PDF for KDP and IngramSpark trim sizes | Done |
-| 2 | Book screen (details, editions, interior design with the six templates and a live preview of real pages, front and back matter), cover builder (paperback, hardcover case, dust jacket, barcode, ebook covers, 3D picture), PDF/X-1a for print files, preflight for interiors, covers and ebooks | Done |
+| 2 | Book screen (details, editions, interior design with the seven templates and a live preview of real pages, front and back matter), cover builder (paperback, hardcover case, dust jacket, barcode, ebook covers, 3D picture), PDF/X-1a for print files, preflight for interiors, covers and ebooks | Done |
 | 3 | Publish screen: Reach First prices for every marketplace, listing editor with KDP preview and copy and paste sheets, Thema lookup, ONIX 3.0 export, ISBN register, publishing checklist with Australian legal deposit; Bangla books from typing to print | Done |
-| 4 | Word export (manuscript format and a file for stores) and import of Word, Markdown, text, EPUB and Scrivener manuscripts; spellcheck (en-AU, en-GB, en-US), grammar check, style analysis and consistency check; outline, corkboard, story bible and split screen; backups, restore and optional Git history; samples, advance reader copies, in-app ebook preview and Kindle Previewer button; series manager; spec file editor; large print checks; marketing kit; audiobook preparation; optional writing assistant (off by default) | Done |
+| 4 | Word export (manuscript format and a file for stores), a manuscript for submission as a typewriter style PDF, and import of Word, PDF, Markdown, text, EPUB and Scrivener manuscripts; spellcheck (en-AU, en-GB, en-US), grammar check, style analysis and consistency check; outline, corkboard, story bible and split screen; backups, restore and optional Git history; samples, advance reader copies, in-app ebook preview and Kindle Previewer button; series manager; spec file editor; large print checks; marketing kit; audiobook preparation; optional writing assistant (off by default) | Done |
 | 5 | Books in other languages: 39 languages in the language list (French, Spanish, Arabic, German, Portuguese, Italian, Dutch, Russian, Hindi, Persian, Urdu, Hebrew, Chinese, Japanese, Korean and more); each language's own quotation marks and French spacing; Chapter, Contents and the copyright page in English, French, Spanish, German, Italian, Portuguese, Dutch, Russian, Arabic, Hindi and Bangla; right to left books (Arabic, Persian, Urdu, Hebrew) bound on the right with mirrored page furniture and right to left ebooks; native digits; bundled Arabic, Hebrew and Devanagari fonts; French, Spanish, Portuguese, Dutch and Russian spellcheck | Done |
 
 The engine also runs without the interface, from a terminal:
@@ -54,7 +56,7 @@ npm run cli -- build sample-book --all      build interiors, covers and ebooks o
 npm run cli -- build sample-book --format paperback --platform kdp --preview
                                             one edition for one platform, plus a cover picture with guides
 npm run cli -- word  sample-book            Word files: manuscript format, and one for stores that convert Word
-npm run cli -- import draft.docx ~/Books    start a book from a Word, Markdown, text, EPUB or Scrivener file
+npm run cli -- import draft.docx ~/Books    start a book from a Word, PDF, Markdown, text, EPUB or Scrivener file
 npm run cli -- marketing sample-book        marketing copy, sell sheet and quote cards
 npm run cli -- audiobook sample-book --narrator "Name"
                                             narration scripts, recording plan and pronunciation guide
@@ -71,9 +73,53 @@ npm run cli -- tools                        show which helper tools were found
 | Write | The text with binder and inspector (details, review of changes, spelling and style check, assistant, history, search). The switch at the top changes to the outline, the index cards or the story bible; the split screen button keeps a second document in view |
 | Book | Details (with the publisher logo), editions (trim, paper, ISBN, large print), interior design with live pages, front and back matter, backups and versions |
 | Cover | Cover design for every edition, ebook cover, 3D picture |
-| Export | Interiors, covers and ebooks with their checks; samples and advance copies; Word files; ebook preview and Kindle Previewer |
+| Export | Interiors, covers and ebooks with their checks; samples and advance copies; the manuscript for submission (typewriter style PDF); Word files; ebook preview and Kindle Previewer |
 | Publish | Prices, listing, ISBNs, checklist, marketing kit, audiobook preparation |
 | Settings | Appearance, publisher details, the optional assistant, helper tools, platform rules (spec files) |
+
+### Importing a manuscript
+
+**Import a manuscript** on the Library screen starts a new book from a
+manuscript file: Word (.docx), PDF, Markdown, plain text, EPUB or a Scrivener
+project. The import window shows what was found (chapters, words, footnotes,
+and notes on anything to check) and makes the book only when you press
+**Create the book**. The original file is only read.
+
+A Word file is always the more exact choice: it records where every
+paragraph and chapter begins. A PDF only records where each letter sits on a
+page, so the app rebuilds the book from the look of the pages. Use a PDF when
+it is all the author has. A long PDF is read page by page and the window
+shows the page it is on; a 280 page novel takes a few seconds.
+
+What works well with a PDF:
+
+* manuscripts saved as PDF from Word, Pages or Google Docs, and typeset
+  books, including the print files this app makes
+* chapters (from their headings), paragraphs, scene breaks, block
+  quotations, italics, bold and footnotes, which are put back at their place
+  in the text
+* running heads and page numbers are left out, words split over two lines
+  are joined again, and real hyphens (weather-beaten) are kept
+* the copyright page and the index of a typeset book are kept for reference
+  but not printed, and its contents page is left out, because the app makes
+  its own
+
+What to check after a PDF import (the import window lists what applies to
+each file):
+
+* words joined after a hyphen at the end of a line where the app had to
+  guess; the window names them
+* pages set in two columns: the left column is read before the right one,
+  and footnotes there are not recognised
+* pictures are not brought in: add them again from the original files.
+  Their captions arrive as ordinary text
+* underlining, small capitals and coloured text are lost
+* Bangla, Arabic, Hebrew, Hindi, Thai and Tamil often come out of a PDF
+  with letters in the wrong order or broken apart: treat the result as a
+  rough copy and check every line
+* a scan (pictures of pages) has no text to import; it first needs a text
+  recognition program (OCR). A PDF locked with a password cannot be read
+  either: ask for a copy without the password
 
 ### What is different from the original plan
 
@@ -274,6 +320,7 @@ The manuscript is ordinary Markdown with a few additions:
 | `::image[Caption]{src="images/map.png" width="80%"}` | image with caption |
 | `:::verse` ... `:::` | poetry, line breaks kept |
 | `:::callout` ... `:::` | boxed note (also `note`, `tip`, `warning`) |
+| `:::typed` ... `:::` | typed passage: a letter, note or telegram printed in a typewriter face (Courier Prime unless Design says otherwise), line breaks kept. The "Typed passage" button on the Write screen wraps the selected paragraphs in one |
 | `:index[Term]` | index entry |
 | `:sc[Small Caps]` | small capitals |
 | `::pagebreak` | forced page break |
@@ -296,7 +343,7 @@ imprint:
 | --- | --- |
 | Automatic | The Borderless Publishing mark when the imprint is Borderless Publishing (capitals and extra spaces do not matter), and no logo for any other imprint. This is the default, also for books made before the setting existed |
 | Borderless Publishing mark | The mark, whatever the imprint is called |
-| My own picture | A PNG or JPEG of your own. It is copied into the `images` folder of the book |
+| My own picture | A PNG, JPEG or PDF of your own. It is copied into the `images` folder of the book; a page of a PDF becomes a PNG of 1200 pixels on its longest side, with its clear background kept |
 | No logo | Nothing, anywhere |
 
 **Where it appears.**
@@ -336,6 +383,65 @@ and is never recoloured.
 The mark is drawn by `resources/typst/lib/brand.typ`, with the same shapes
 as the brand kit. The ebook picture is `resources/brand/publisher-logo.png`;
 `npx tsx scripts/make-brand-assets.ts` makes it again from the drawing.
+
+## Using your own PDF files
+
+Files made elsewhere, by a designer or a typesetter, can be used as they are.
+Every PDF chosen is copied into the book folder, so the book stays complete.
+
+**A page of a PDF as a picture.** The front cover picture and the finished
+wrap picture (Cover screen, Pictures) and the publisher logo (Book, Details)
+can be a PDF. When it has more than one page, a small picture of each page
+asks which one. Typst turns that page into a PNG next to the copy of the PDF
+(`cover/art` or `images`): at 300 dots per inch of the printed size (for a
+front picture, the largest front cover among the print editions; for a wrap
+picture, the whole cover), and 1200 pixels on the longest side for a logo,
+which keeps its clear background. A PDF locked with a password, or one that
+cannot be read, is refused with a message that says what to ask for. Compared
+with `pdftoppm` at the same resolution, the pictures have the same size,
+text and fine lines are as sharp, and CMYK colours are turned into RGB a
+little differently (about 8 of 255 levels on average, more in deep cyan).
+
+**My own cover PDF.** The Cover screen has "Cover file" with "Made here" and
+"My own cover PDF", for the edition, platform and kind of cover chosen at the
+top. It is on the Cover screen, not under Editions, because a cover PDF is
+made for one platform and one page count, and that screen already shows them
+with the guides of the cover the platform needs; the PDF is shown under those
+guides. It is checked at once: size with bleed and spine (half a millimetre,
+0.02 in, either way is accepted), one page, fonts embedded, colours where the
+platform has a rule (IngramSpark: CMYK), picture resolution and the barcode
+area. A wrong size is named with its cause, for example "This PDF is 11.7 x
+8.75 in. For 204 pages on cream paper the cover must be 11.76 x 8.75 in: the
+spine is 0.06 in too narrow." and "Ask your designer for a new file for 204
+pages." The ebook cover is still made from the design on the Cover screen.
+
+**My own interior PDF.** Book, Editions has "Interior" for each paperback and
+hardcover: "Typeset from the manuscript" or "My own interior PDF". The PDF is
+checked for each platform of the edition: page size against the trim size
+(with or without bleed), page count against the platform's limits, fonts
+embedded, margins and pictures. Its page count sets the spine width of the
+cover. The ebook, samples and advance reader copies are still made from the
+manuscript.
+
+**On export.** The Export screen lists the files that come from your own PDFs
+and marks each one "Your own PDF". "Check and copy" copies it into the
+exports folder under the usual name, with the report (`_preflight.txt`) next
+to it. A cover PDF is copied byte for byte. An interior PDF is too, unless
+the printer needs blank pages at the end (an even page count; for
+IngramSpark a blank last page) or asks for links and bookmarks to be removed
+(KDP); the report says what was changed. Nothing printed on a page changes.
+
+**No PDF/X conversion.** A PDF of your own is checked, never converted. The
+PDF/X-1a step the app uses for its own files converts pictures to CMYK; on a
+file made elsewhere it would leave RGB text and transparency as they are, so
+the file would claim to be PDF/X-1a without being it, and it could change
+colours the designer chose. IngramSpark takes ordinary PDFs; its check lists
+what to ask the designer for when the file has RGB colours or transparency.
+
+Switching back is one click ("Made here", "Typeset from the manuscript"); the
+PDF stays in the book folder (`own-pdfs`) for later. In `book.json` each
+edition may have `ownInterior` and `ownCovers`; books made before have
+neither and open unchanged.
 
 ## Updating the platform spec files
 
@@ -413,6 +519,20 @@ me. Where they concern a platform rule they are marked in the spec files too.
    read the copyright page of your first book in each language. For
    Chinese, Japanese and Korean, put an OpenType font in the book's
    `fonts` folder: those fonts are too large to bundle.
+
+   Books read from right to left (Arabic, Hebrew, Persian, Urdu) get a
+   mirrored print cover: the front lies to the left of the spine, and the
+   back cover, flaps, safe areas and barcode area move with it, while the
+   lettering, the barcode and the logo are never mirrored. The spine text
+   starts at the head; a switch on the Cover screen turns it the other way.
+   IngramSpark gets the interior in reverse page order with an even page
+   count, as its File Creation Guide asks; KDP gets the normal order. KDP
+   prints right to left paperbacks only in Hebrew and Yiddish (Arabic and
+   Persian only as ebooks) and no right to left hardcovers. When you set up
+   the title, choose Right to left as the reading direction at KDP, and tick
+   Right-to-Left Content under Print Options at IngramSpark; the Export
+   screen and the publishing checklist remind you. Order a printed proof of
+   the first right to left book on each platform.
 5. **Price barcodes.** The five digit price add-on exists for US and Canadian
    dollars only. There is no Australian dollar code, so Australian editions
    use `90000` (no price) or no add-on. The barcodes the app draws are read
@@ -527,6 +647,13 @@ book folder; the app runs Git only in folders you switched it on for.
   back (chapters, parts, footnotes, italics, pictures), Word tracked
   changes become suggestions, hand typed manuscripts without styles are
   split correctly, and the app's own EPUB is read back
+* the PDF import: small PDFs made for the tests (a Word manuscript saved as
+  PDF, a typeset book, a scan, a locked file, two columns, pictures, Bangla)
+  for chapters, paragraphs, italics, footnotes, scene breaks, running heads
+  and page numbers, hyphens and the plain messages; and the sample book's
+  own print PDF, read back and compared word by word with its manuscript
+  (62,817 words with none lost, added or broken; 1,133 paragraphs with none
+  merged or split; all 40 footnotes and 28 scene breaks in place)
 * backups: what goes into the zip, restoring into a new folder, entries
   that try to write outside the folder, the daily backup and pruning; Git
   history, including that hooks stored in a folder are not run
@@ -539,6 +666,13 @@ book folder; the app runs Git only in folders you switched it on for.
 * the spec file editor: every shipped file is valid, dated and names
   https sources; a broken file is refused with the reason
 * large print checks on a real large print build
+* typewriter faces: the catalogue facts and files of Courier Prime and
+  Special Elite, the settings a typewriter body face brings (and that hand
+  settings are kept), a typed letter in a Garamond book (only the letter is
+  printed in Courier Prime, and the ebook embeds only the styles it uses),
+  books set in Courier Prime and Special Elite through EPUBCheck with no
+  type below 7 pt, and the manuscript for submission (Courier Prime 12 pt,
+  24 pt from line to line, the header on every page after the first)
 * the marketing kit (the finished sell sheet and quote cards are measured)
   and the audiobook plan
 * the publisher logo: old book files, the title page, the spine of a thin,
@@ -598,12 +732,71 @@ sits on a baseline grid, so lines on facing pages align.
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Typefaces
+
+Every typeface is bundled, so a book prints the same on any computer. The
+Design tab, the cover builder and the editor setting list them in three
+groups:
+
+| Kind | Typefaces |
+| --- | --- |
+| Serif | EB Garamond, Crimson Pro, Libre Baskerville, Noto Serif Bengali, Tiro Bangla, Amiri, Noto Serif Hebrew, Noto Serif Devanagari |
+| Sans serif | Source Sans 3, Noto Sans Bengali, Noto Naskh Arabic |
+| Typewriter | Courier Prime, Special Elite |
+
+The two typewriter faces:
+
+* **Courier Prime**: a clean typewriter face in which every letter has the
+  same width, with a real italic, bold and bold italic. It is the face of
+  manuscripts and screenplays and the default for typed passages.
+* **Special Elite**: an old, worn typewriter with inky, uneven letters, for
+  titles, letters and short passages. It has no italic and no bold, so
+  emphasis is underlined, as a typist would do it. Nothing is ever slanted
+  or thickened by the software.
+
+Both cover the letters of English, French, Spanish, Portuguese and German
+(except the rare capital sharp s). Neither has Cyrillic or Greek letters,
+small capitals or old style figures; letters a face lacks are taken from
+DejaVu Sans Mono or EB Garamond, so nothing is ever left out.
+
+When the body face of a book is a typewriter face, the book is set the way
+typewriter faces need: 10 pt with a line height of 1.4 (Courier Prime) or
+1.45 (Special Elite), ragged right, without hyphens, drop capital or small
+capital opening words. These values come from setting real pages at 5.5 x
+8.5 in and 6 x 9 in: about 48 and 55 characters a line, and notes no
+smaller than 7 pt. Each of these settings changes only while it still holds
+the template's value: one you set yourself on the Design tab is kept. The
+Design tab shows the new values as soon as you choose the face, and moving
+back to a book face puts the template's values back. The **Typewriter** template
+sets a whole book this way, with chapter titles in Special Elite.
+
+A **typed passage** (`:::typed` in the text, or the Typed passage button on
+the Write screen) prints a letter, note or telegram inside the story in a
+typewriter face, set in from the left with its lines kept. Choose the face
+under "Typed passages" on the Design tab. In the ebook it is embedded when
+"Embed the book's typeface" (Book, Editions) is on, in the styles the
+passages use;
+otherwise the reader's own Courier is named.
+
+The **manuscript for submission (typewriter style)** on the Export screen is
+the standard manuscript format agents and publishers ask for, as a PDF:
+Courier Prime 12 pt, double spaced (24 pt from line to line), one inch
+margins on US Letter or A4, ragged right, every paragraph indented half an
+inch. The first page has your contact details, the word count rounded to
+the nearest hundred or thousand, the title and your name; every other page
+has "Surname / SHORT TITLE / page number" at the top. Each chapter starts
+on a new page a third of the way down, scene breaks are a centred #, and
+THE END follows the last chapter. Pictures become a note in square
+brackets.
+
 ## Licences of bundled material
 
 * Fonts (EB Garamond, Crimson Pro, Libre Baskerville, Source Sans 3, Noto
   Serif Bengali, Noto Sans Bengali, Tiro Bangla, Amiri, Noto Naskh Arabic,
-  Noto Serif Hebrew, Noto Serif Devanagari): SIL Open Font Licence. The
-  licence texts are in `resources/fonts/`.
+  Noto Serif Hebrew, Noto Serif Devanagari, Courier Prime): SIL Open Font
+  Licence. The licence texts are in `resources/fonts/`.
+* Special Elite (Astigmatic): Apache License 2.0, text in
+  `resources/fonts/SpecialElite/LICENSE.txt`.
 * Typst: Apache 2.0. EPUBCheck: BSD 3 clause. Both are downloaded by
   `npm run fetch-tools` at pinned versions and checked against known
   checksums.

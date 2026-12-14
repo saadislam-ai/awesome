@@ -6,6 +6,7 @@
  *   :::callout[Title]        a call-out box (also: note, tip, warning)
  *   :::verse                 poetry, line breaks kept
  *   :::center  /  :::right   alignment
+ *   :::typed                 a letter, telegram or note set as if typed
  *   ::image[Caption]{src="images/map.png" width="80%" bleed="page" alt="..."}
  *   ::pagebreak
  *   :index[Term]             invisible index marker (sub entries: Term!Sub)
@@ -78,6 +79,8 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
   collectDefs(tree);
   const usedFootnotes = new Set<string>();
   const headingIds = new Map<string, number>();
+  /** Inside a typed passage every line break the author typed is kept, like a typist's carriage return. */
+  let keepLineBreaks = false;
 
   const literalDirective = (n: MdNode): string => {
     const colons = n.type === 'textDirective' ? ':' : n.type === 'leafDirective' ? '::' : ':::';
@@ -110,8 +113,15 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
           for (const m of value.matchAll(/\[\^([^\]\s]+)\]/g)) {
             warnings.push({ message: `Footnote [^${m[1]}] has no matching note text.`, line: lineOf(n) });
           }
-          // A single newline inside a paragraph is just a space.
-          pushText(value.replace(/\n/g, ' '));
+          if (keepLineBreaks) {
+            value.split('\n').forEach((part, i) => {
+              if (i > 0) out.push({ t: 'br' });
+              pushText(part);
+            });
+          } else {
+            // A single newline inside a paragraph is just a space.
+            pushText(value.replace(/\n/g, ' '));
+          }
           break;
         }
         case 'emphasis':
@@ -328,6 +338,12 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
             out.push({ t: 'align', align: 'center', c: blocks(body), line });
           } else if (name === 'right') {
             out.push({ t: 'align', align: 'right', c: blocks(body), line });
+          } else if (name === 'typed' || name === 'typewriter') {
+            const outer = keepLineBreaks;
+            keepLineBreaks = true;
+            const c = blocks(body);
+            keepLineBreaks = outer;
+            out.push({ t: 'typed', c, line });
           } else {
             warnings.push({ message: `Unknown block ":::${name}" was treated as ordinary text.`, line });
             out.push(...blocks(body));

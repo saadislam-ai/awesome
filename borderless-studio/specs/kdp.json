@@ -384,6 +384,11 @@
       "id": "kdp-www-amazon-com-kindle-previewer-b-ie-utf8-node-2",
       "title": "https://www.amazon.com/Kindle-Previewer/b?ie=UTF8&node=21381691011",
       "url": "https://www.amazon.com/Kindle-Previewer/b?ie=UTF8&node=21381691011"
+    },
+    {
+      "id": "kdp-GUQT4C8J6RR6V8TY",
+      "title": "Arabic",
+      "url": "https://kdp.amazon.com/en_US/help/topic/GUQT4C8J6RR6V8TY"
     }
   ],
   "notes": [
@@ -1378,6 +1383,40 @@
           ],
           "note": "75 to 550 pages (76 after rounding up to even). Case laminate only. Not sold on Amazon.com.au, Amazon.ca or Amazon.co.jp."
         }
+      }
+    },
+    "rightToLeft": {
+      "formats": [
+        "paperback"
+      ],
+      "inks": [
+        "bw",
+        "premium-color"
+      ],
+      "interiorPageOrder": "normal",
+      "barcodeCorner": "spine",
+      "setupStep": "At KDP, choose Right to left as the reading direction when you set up the paperback.",
+      "notes": [
+        "The cover has the front cover on the left of the spine and the back cover on the right. Trim, spine width, bleed and safe margins are the same as for left-to-right books.",
+        "The 2 x 1.2 in barcode box is the mirror image of the left-to-right one: its left edge 0.25 in to the right of the right-hand spine fold, its bottom edge 0.25 in above the bottom trim.",
+        "The interior PDF starts with page 1, as for any other book.",
+        "KDP prints right-to-left paperbacks only in Hebrew, Yiddish and Japanese. Arabic and Persian are ebook only, and Urdu is not on its language list.",
+        "Right-to-left hardcovers are not available. Standard colour ink and Expanded Distribution are not available for these books.",
+        "A book is rejected when its files do not match the reading direction chosen during setup."
+      ],
+      "_meta": {
+        "verified": true,
+        "sources": [
+          "kdp-G201953020",
+          "kdp-GML3FXP998V8WS4U",
+          "kdp-G201857950",
+          "kdp-GQSHRFWZ5CEY7XAC",
+          "kdp-GDTKFJPNQCBTMRV6",
+          "kdp-kdp-amazon-com-en-us-cover-calculator",
+          "kdp-G200673300",
+          "kdp-GUQT4C8J6RR6V8TY"
+        ],
+        "note": "The cover calculator measurements are the same for both reading directions; the right-to-left template is the mirror image of the left-to-right one. The calculator also issues a right-to-left hardcover template, although the help pages say right-to-left hardcovers are not available."
       }
     }
   },
@@ -4636,7 +4675,7 @@
         "uk",
         "yi"
       ],
-      "note": "Bengali (Bangla) is not supported for print. KDP states that paperback publishing for Indian languages is not available. Japanese paperbacks are only printed for Amazon.co.jp."
+      "note": "Bengali (Bangla) is not supported for print. KDP states that paperback publishing for Indian languages is not available. Japanese paperbacks are only printed for Amazon.co.jp. Arabic and Persian are ebook only at KDP, and Urdu is not on any KDP language list."
     },
     "hardcover": {
       "supported": [
@@ -4678,7 +4717,8 @@
         "sv",
         "uk",
         "yi"
-      ]
+      ],
+      "note": "Hebrew and Yiddish hardcovers are printed left to right only: KDP makes no right-to-left hardcovers."
     },
     "consequence": "KDP says ebook content uploaded in an unsupported language will not display properly and will be removed from sale.",
     "_meta": {

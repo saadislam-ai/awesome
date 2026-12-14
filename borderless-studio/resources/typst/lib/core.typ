@@ -141,6 +141,42 @@
   }
 }
 
+// ---------------------------------------------------------------- styles a font does not have
+
+// What the catalogue says about the font in use here (italic, bold,
+// typewriter, sup), or none for a font the app does not know.
+#let font-facts(cfg) = {
+  let fam = text.font
+  let first = if type(fam) == array { fam.first() } else { fam }
+  if type(first) == dictionary { first = first.name }
+  cfg.at("fontStyles", default: (:)).at(lower(first), default: none)
+}
+
+// A typist marks emphasis by underlining. The line runs through the
+// descenders like a struck underscore, and is drawn in the text colour.
+#let typed-underline(body) = underline(offset: 0.16em, stroke: 0.055em, evade: false, body)
+
+// Italic. Nothing is ever slanted by the software: a typewriter face without
+// an italic underlines the words instead; another face without one (a script
+// that has no italics, such as Bangla) keeps them upright.
+#let styled-emph(cfg, body) = context {
+  let f = font-facts(cfg)
+  if f != none and not f.italic and f.typewriter { typed-underline(body) } else { emph(body) }
+}
+
+// Bold. Nothing is ever thickened by the software: a typewriter face without
+// a bold underlines the words; another face without one (Tiro Bangla) borrows
+// the bold of the next fonts in its list, so the words are still bold.
+#let styled-strong(cfg, body) = context {
+  let f = font-facts(cfg)
+  if f == none or f.bold { strong(body) }
+  else if f.typewriter { typed-underline(body) }
+  else {
+    let fam = text.font
+    if type(fam) == array and fam.len() > 1 { text(font: fam.slice(1), strong(body)) } else { strong(body) }
+  }
+}
+
 // ---------------------------------------------------------------- inline content
 
 // `rb` is the block renderer (passed in because footnotes contain blocks and
@@ -149,8 +185,8 @@
   for n in items {
     let t = n.t
     if t == "text" { n.v }
-    else if t == "em" { emph(render-inlines(cfg, n.c, rb: rb)) }
-    else if t == "strong" { strong(render-inlines(cfg, n.c, rb: rb)) }
+    else if t == "em" { styled-emph(cfg, render-inlines(cfg, n.c, rb: rb)) }
+    else if t == "strong" { styled-strong(cfg, render-inlines(cfg, n.c, rb: rb)) }
     else if t == "sc" { sc(cfg, render-inlines(cfg, n.c, rb: rb)) }
     else if t == "sup" { super(render-inlines(cfg, n.c, rb: rb)) }
     else if t == "sub" { sub(render-inlines(cfg, n.c, rb: rb)) }

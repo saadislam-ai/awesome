@@ -1,6 +1,6 @@
 // Borderless Studio: block level rendering (paragraphs, headings, lists,
-// quotes, figures, tables, call-outs, verse) and the chapter opening
-// paragraph with drop capital and small capital lead-in.
+// quotes, figures, tables, call-outs, verse, typed passages) and the chapter
+// opening paragraph with drop capital and small capital lead-in.
 
 #import "core.typ": *
 
@@ -105,9 +105,9 @@
     set par(justify: false, first-line-indent: 0pt, leading: 0.5em)
     set text(size: size, hyphenate: false, number-type: "lining")
     if style == "sans-bold" { text(font: cfg.fonts.sans, weight: if lvl == 3 { "semibold" } else { "bold" }, body) }
-    else if style == "serif-bold" { text(font: cfg.fonts.heading, weight: "bold", body) }
+    else if style == "serif-bold" { text(font: cfg.fonts.heading, styled-strong(cfg, body)) }
     else if style == "smallcaps" { text(font: cfg.fonts.heading, tracking: 0.04em, sc(cfg, body, which: "heading")) }
-    else { text(font: cfg.fonts.heading, style: "italic", body) }
+    else { text(font: cfg.fonts.heading, styled-emph(cfg, body)) }
   }
   if cfg.bookmarks {
     place(hide(heading(level: lvl + 1, outlined: false, bookmarked: true, numbering: none, inline-text(b.c))))
@@ -205,6 +205,30 @@
   v(pitch(cfg), weak: true)
   on-grid(cfg, content)
   v(pitch(cfg), weak: true)
+}
+
+// ---------------------------------------------------------------- typed passages
+
+// A letter, telegram or note "as if typed" (:::typed). It is set in the
+// typewriter face, sized so its small letters match the body text, ragged
+// right with no hyphens, with an empty line between paragraphs as a typist
+// would leave. Every line keeps the body's line box and pitch, so the text
+// after the passage stays on the baseline grid and facing pages still line
+// up; a long letter runs on over the page like any other text.
+#let typed-block(cfg, b, rb, ctx) = {
+  let fs = body-size(cfg)
+  let fam = cfg.fonts.at("typed", default: ("Courier Prime",))
+  let first = if type(fam) == array { fam.first() } else { fam }
+  let facts = cfg.at("fontStyles", default: (:)).at(lower(first), default: (:))
+  let typewriter = facts.at("typewriter", default: false)
+  block(width: 100%, above: blank-gap(cfg), below: blank-gap(cfg), inset: (left: 1.6em), {
+    set text(font: fam, size: cfg.at("typedScale", default: 0.9) * fs, hyphenate: false, number-type: "lining",
+      top-edge: 0.8 * fs, bottom-edge: -0.2 * fs)
+    set par(justify: false, first-line-indent: 0pt, leading: leading(cfg), spacing: leading(cfg) + pitch(cfg))
+    // Note numbers as ordinary raised figures (see book.typ).
+    set super(typographic: false, size: 0.75em, baseline: -0.4em) if typewriter
+    rb(cfg, b.c, ctx: ctx + (in-box: true))
+  })
 }
 
 // ---------------------------------------------------------------- endnotes list
@@ -305,6 +329,8 @@
         set par(first-line-indent: 0pt, justify: false)
         render-blocks(cfg, b.c, ctx: ctx)
       })
+    } else if t == "typed" {
+      typed-block(cfg, b, render-blocks, ctx)
     } else if t == "code" {
       block(width: 100%, above: blank-gap(cfg), below: blank-gap(cfg),
         text(font: cfg.fonts.mono, size: 0.8em, hyphenate: false, raw(b.v, block: true)))

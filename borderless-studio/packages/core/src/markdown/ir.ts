@@ -58,6 +58,8 @@ export type Block =
   /** Poetry: stanzas of lines, never rewrapped. */
   | { t: 'verse'; stanzas: Inline[][][]; line?: number }
   | { t: 'align'; align: 'center' | 'right'; c: Block[]; line?: number }
+  /** A letter, telegram or note printed as if typed, in the typewriter face. */
+  | { t: 'typed'; c: Block[]; line?: number }
   | { t: 'code'; v: string; line?: number }
   | { t: 'pagebreak'; line?: number };
 
@@ -111,6 +113,7 @@ export function blocksText(blocks: Block[]): string {
       case 'quote':
       case 'callout':
       case 'align':
+      case 'typed':
         out.push(blocksText(b.c));
         break;
       case 'list':
@@ -156,6 +159,7 @@ export function walkInlines(blocks: Block[], visit: (n: Inline) => void): void {
       case 'quote':
       case 'callout':
       case 'align':
+      case 'typed':
         if (b.t === 'callout' && b.title) doInlines(b.title);
         walkInlines(b.c, visit);
         break;
@@ -179,13 +183,27 @@ export function walkInlines(blocks: Block[], visit: (n: Inline) => void): void {
   }
 }
 
+/** Every block of one kind, also inside quotes, boxes, lists and other containers. */
+export function findBlocks<T extends Block['t']>(blocks: Block[], t: T): Extract<Block, { t: T }>[] {
+  const out: Extract<Block, { t: T }>[] = [];
+  const visit = (list: Block[]) => {
+    for (const b of list) {
+      if (b.t === t) out.push(b as Extract<Block, { t: T }>);
+      if (b.t === 'quote' || b.t === 'callout' || b.t === 'align' || b.t === 'typed') visit(b.c);
+      else if (b.t === 'list') b.items.forEach(visit);
+    }
+  };
+  visit(blocks);
+  return out;
+}
+
 /** Every image path used by a list of blocks. */
 export function collectImages(blocks: Block[]): string[] {
   const out = new Set<string>();
   const visitBlocks = (list: Block[]) => {
     for (const b of list) {
       if (b.t === 'figure') out.add(b.src);
-      else if (b.t === 'quote' || b.t === 'callout' || b.t === 'align') visitBlocks(b.c);
+      else if (b.t === 'quote' || b.t === 'callout' || b.t === 'align' || b.t === 'typed') visitBlocks(b.c);
       else if (b.t === 'list') b.items.forEach(visitBlocks);
     }
   };

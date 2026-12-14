@@ -132,6 +132,7 @@ function speakBlocks(blocks: Block[], notes: string[], decisions: string[]): str
         break;
       case 'quote':
       case 'align':
+      case 'typed':
         out.push(speakBlocks(b.c, notes, decisions));
         break;
       case 'callout':

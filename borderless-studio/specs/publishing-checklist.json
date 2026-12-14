@@ -111,6 +111,21 @@
       "id": "ned-gov-au-resources-getting-started-html",
       "title": "https://ned.gov.au/resources/getting-started.html",
       "url": "https://ned.gov.au/resources/getting-started.html"
+    },
+    {
+      "id": "kdp-amazon-com-en-us-help-topic-gml3fxp998v8ws4u",
+      "title": "https://kdp.amazon.com/en_US/help/topic/GML3FXP998V8WS4U",
+      "url": "https://kdp.amazon.com/en_US/help/topic/GML3FXP998V8WS4U"
+    },
+    {
+      "id": "ingramspark-com-hubfs-downloads-file-creation-guide-pdf",
+      "title": "https://www.ingramspark.com/hubfs/downloads/file-creation-guide.pdf",
+      "url": "https://www.ingramspark.com/hubfs/downloads/file-creation-guide.pdf"
+    },
+    {
+      "id": "help-ingramspark-com-hc-en-us-articles-5341507452173",
+      "title": "https://help.ingramspark.com/hc/en-us/articles/5341507452173",
+      "url": "https://help.ingramspark.com/hc/en-us/articles/5341507452173"
     }
   ],
   "items": [
@@ -323,6 +338,23 @@
       }
     },
     {
+      "id": "kdp-rtl-direction",
+      "group": "kdp",
+      "formats": [
+        "paperback"
+      ],
+      "direction": "rtl",
+      "title": "At KDP, choose Right to left as the reading direction when you set up the paperback",
+      "detail": "KDP rejects a book whose files do not match the reading direction chosen at setup. The cover is built with the front cover on the left of the spine and the interior starts with page 1, as KDP asks. KDP prints right-to-left paperbacks only in Hebrew and Yiddish, with black ink or premium colour, and without Expanded Distribution. It prints no right-to-left hardcovers.",
+      "url": "https://kdp.amazon.com/en_US/help/topic/GML3FXP998V8WS4U",
+      "_meta": {
+        "verified": true,
+        "sources": [
+          "kdp-amazon-com-en-us-help-topic-gml3fxp998v8ws4u"
+        ]
+      }
+    },
+    {
       "id": "kdp-expanded-off",
       "group": "kdp",
       "formats": [
@@ -370,6 +402,25 @@
       "_meta": {
         "verified": true,
         "sources": []
+      }
+    },
+    {
+      "id": "ingram-rtl-content",
+      "group": "ingramspark",
+      "formats": [
+        "paperback",
+        "hardcover"
+      ],
+      "direction": "rtl",
+      "title": "At IngramSpark, tick Right-to-Left Content under Print Options when you set up the title",
+      "detail": "IngramSpark calls this reverse binding. The interior file is built in reverse page order (the last page of the book comes first, with an even page count) and the cover has the front cover on the left of the spine, as IngramSpark asks. Without the tick the book is printed the wrong way round.",
+      "url": "https://myaccount.ingramspark.com/",
+      "_meta": {
+        "verified": true,
+        "sources": [
+          "ingramspark-com-hubfs-downloads-file-creation-guide-pdf",
+          "help-ingramspark-com-hc-en-us-articles-5341507452173"
+        ]
       }
     },
     {

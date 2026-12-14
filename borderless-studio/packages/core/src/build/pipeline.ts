@@ -6,26 +6,29 @@ import type { Host } from '../host';
 import { strictestRules, type InteriorRules } from '../calc/geometry';
 import { FONT_CATALOG } from '../fonts/catalog';
 import type { CriticView } from '../markdown/critic';
-import { getFormat, resolveImprintLogo, type PlatformId } from '../model/book';
+import { getFormat, ownCoverInUse, ownInteriorInUse, resolveImprintLogo, type BookFormat, type OwnPdf, type PlatformId } from '../model/book';
+import { OWN_PDF_DIR, PDF_LOCKED, blankPagesNeeded, describeOwnPdfChanges, prepareOwnPrintPdf, readPdfPages } from '../pdf/own';
 import { displayIsbn, type IsbnRegister } from '../isbn';
 import { LAYOUT } from '../project/layout';
 import type { Project } from '../project/store';
 import { bundledSpecsDir, interiorRules, trimAvailability, type SpecSet } from '../specs';
 import { largePrintChecks, loadLargePrintSpec } from '../preflight/largeprint';
-import { walkInlines } from '../markdown/ir';
+import { findBlocks, walkInlines } from '../markdown/ir';
+import { typedStylesUsed } from '../fonts/typewriter';
 import { buildInterior, renderInteriorPreview, type InteriorPreview, type InteriorResult } from '../typeset/interior';
 import { buildEpub, mediaTypeForImage, type EpubFont, type EpubImage, type EpubResult } from '../epub/build';
 import { runEpubCheck, type EpubCheckResult } from '../epub/epubcheck';
-import { joinPath, slugify } from '../util/paths';
+import { basename, joinPath, slugify } from '../util/paths';
 import { rgbToCmykConverter } from '../color/cmyk';
 import type { PdfxOptions } from '../pdf/pdfx';
 import { inspectPdf } from '../pdf/inspect';
 import { imageInfo } from '../image/info';
 import { textNodes } from '../model/book';
-import { buildCoverPdf, buildEbookCover, renderCoverPreview, type CoverBuildInput, type CoverEnv, type CoverPdfResult, type EbookCoverResult } from '../cover/build';
+import { buildCoverPdf, buildEbookCover, renderCoverPreview, renderSuppliedCoverPreview, type CoverBuildInput, type CoverEnv, type CoverPdfResult, type EbookCoverResult } from '../cover/build';
 import { coverGeometry, coverKindsFor, type CoverGeometryResult, type CoverKind } from '../cover/geometry';
 import { CoverDesignSchema, type CoverDesign } from '../cover/model';
 import { bookMockup } from '../cover/mockup';
+import { readingDirection, reversesPages } from '../cover/direction';
 import { buildDocx, type DocxLayout } from '../docx/write';
 import { decodePng, encodePng, flattenAlpha } from '../image/png';
 import { formatPreflight, manuscriptChecks, preflightCover, preflightEpub, preflightInterior, summarise, type ManuscriptDoc, type PreflightReport } from '../preflight/index';
@@ -84,10 +87,22 @@ export function exportBaseName(ctx: BuildContext, opts: ExportCommon, platform?:
   return parts.join('_');
 }
 
+/** A file that comes from a PDF of the publisher's own, copied instead of made by the app. */
+export interface OwnFileUse {
+  /** The PDF inside the book folder. */
+  file: string;
+  /** Its name as it was chosen. */
+  name: string;
+  /** What was done to the copy for the printer, in plain words. Empty when the copy is the file exactly as it is. */
+  changes: string[];
+}
+
 export interface InteriorExport extends InteriorResult {
   platforms: PlatformId[];
   rules: InteriorRules;
   assembled: AssembledBook;
+  /** Set when the interior is the publisher's own PDF, copied instead of typeset. */
+  own?: OwnFileUse;
 }
 
 export interface InteriorExportOptions extends ExportCommon {
@@ -136,6 +151,10 @@ export async function exportInterior(ctx: BuildContext, opts: InteriorExportOpti
   if (format.type === 'ebook') throw new Error('The ebook format has no print interior. Choose a paperback or hardcover format.');
   const spec = specs.platforms[opts.platform];
   if (!spec || !spec.print) throw new Error(`There is no print spec file for ${opts.platform}. Check the Spec updater screen.`);
+  // An edition with an interior PDF of the publisher's own: the file is copied, not typeset.
+  // Samples, advance reader copies and reading copies with bookmarks are still typeset from the manuscript.
+  const own = ownInteriorInUse(format);
+  if (own && !opts.variant && !opts.sampleChapters && !opts.bookmarks) return exportOwnInterior(ctx, format, own, opts);
   const assembled = await assembleProject(ctx, opts);
   const rules = interiorRules(spec, format.type);
   const avail = trimAvailability(spec, format);
@@ -168,6 +187,9 @@ export async function exportInterior(ctx: BuildContext, opts: InteriorExportOpti
     pdfx: opts.pdfStandard === 'plain' || opts.bookmarks
       ? null
       : await pdfxOptions(ctx, opts.platform, format.ink !== 'bw' || !assembled.design.greyscaleImages, spec.print.interiorFile.maxInkPercent),
+    // Print files of a right-to-left book go in reverse page order where the platform asks for it (IngramSpark).
+    // Samples and review copies are for reading, so they keep the normal order.
+    reversePages: reversesPages(spec, readingDirection(project.book.language)) && !opts.bookmarks && !opts.variant && !opts.sampleChapters,
   });
   result.warnings.unshift(...pre);
   if (pre.some((w) => w.severity === 'fail')) result.ok = false;
@@ -176,6 +198,141 @@ export async function exportInterior(ctx: BuildContext, opts: InteriorExportOpti
     await project.writeData(`${LAYOUT.buildDir}/${opts.formatId}-${opts.platform}/last.json`, { pageCount: result.pageCount, builtAt: new Date().toISOString() });
   }
   return { ...result, platforms: [opts.platform], rules, assembled };
+}
+
+/**
+ * The interior of an edition that uses a PDF of the publisher's own: the
+ * file is copied into the exports folder under the usual name. Blank pages
+ * are added at the end where the printer needs an even page count or a blank
+ * last page, and links and bookmarks are removed where the printer asks for
+ * that; nothing printed on a page changes, and colours are never converted
+ * (a PDF made elsewhere may hold colours and transparency that a conversion
+ * could change or that PDF/X-1a does not allow, so the file is checked only).
+ */
+async function exportOwnInterior(ctx: BuildContext, format: BookFormat, own: OwnPdf, opts: InteriorExportOptions): Promise<InteriorExport> {
+  const { project, host } = ctx;
+  const spec = ctx.specs.platforms[opts.platform]!;
+  const type = format.type as 'paperback' | 'hardcover';
+  const rules = interiorRules(spec, type);
+  const avail = trimAvailability(spec, format);
+  // Assembled for the shape of the result only; its messages are about the manuscript, not this file.
+  const assembled = await assembleProject(ctx, opts);
+  const warnings: BuildWarning[] = [];
+  if (avail.problem) warnings.push({ severity: 'fail', code: 'trim-unavailable', message: avail.problem });
+  const m = /^([\d.]+)x([\d.]+)$/.exec(format.trim);
+  const trim = avail.trim ?? { widthIn: m ? Number(m[1]) : 6, heightIn: m ? Number(m[2]) : 9 };
+  const use: OwnFileUse = { file: own.file, name: own.name || basename(own.file), changes: [] };
+  const outFile = opts.outFile ?? project.path(LAYOUT.exportsDir, `${exportBaseName(ctx, opts, opts.platform)}_interior.pdf`);
+  const result = (pdfPath: string, pageCount: number, contentPages: number, added: number, size: { w: number; h: number }, pdfStandard: string | null): InteriorExport => ({
+    ok: Boolean(pdfPath) && !warnings.some((w) => w.severity === 'fail'), pdfPath, pageCount, contentPages, blankPagesAdded: added,
+    margins: { margins: { top: 0, bottom: 0, inside: 0, outside: 0 }, raised: [], headerGapIn: 0, footerGapIn: 0 },
+    page: { trimWidthIn: trim.widthIn, trimHeightIn: trim.heightIn, bleedIn: format.bleed ? rules.bleedIn : 0, pdfWidthIn: size.w, pdfHeightIn: size.h },
+    passes: 0, warnings, log: '', pdfStandard, images: [], platforms: [opts.platform], rules, assembled, own: use,
+  });
+  const abs = project.path(own.file);
+  if (!(await host.exists(abs))) {
+    warnings.push({ severity: 'fail', code: 'own-missing', message: `Your own interior PDF "${use.name}" is no longer in the book folder (${own.file}). Choose it again on the Book screen, under Editions, or switch this edition back to "Typeset from the manuscript".` });
+    return result('', 0, 0, 0, { w: 0, h: 0 }, null);
+  }
+  const bytes = await host.readBinary(abs);
+  const summary = await readPdfPages(bytes);
+  if (!summary.ok || summary.locked) {
+    warnings.push({ severity: 'fail', code: 'own-unreadable', message: summary.locked ? PDF_LOCKED : (summary.problem ?? 'The PDF could not be read.') });
+    return result('', 0, 0, 0, { w: 0, h: 0 }, null);
+  }
+  // Only the last page is analysed here: is anything printed on it?
+  const count = summary.pages.length;
+  const read = await inspectPdf(bytes, { pages: [count] });
+  const lastBlank = read.pages[count - 1]?.ink === null;
+  // book.json keeps the page count, which sets the spine width of the cover; keep it true to the file.
+  if (own.pages !== count || own.lastPageBlank !== lastBlank) {
+    own.pages = count;
+    own.lastPageBlank = lastBlank;
+    await project.saveBook();
+  }
+  if (reversesPages(spec, readingDirection(project.book.language))) {
+    warnings.push({ severity: 'warn', code: 'own-page-order', message: `${spec.displayName} asks for the pages of a book read from right to left in reverse order (the last page first). The app does not change the order of your own PDF: make sure it is in that order before you upload it.` });
+  }
+  const added = blankPagesNeeded(count, lastBlank, rules);
+  let prepared: Awaited<ReturnType<typeof prepareOwnPrintPdf>>;
+  try {
+    prepared = await prepareOwnPrintPdf(bytes, { addBlankPages: added, removeLinks: !spec.print!.interiorFile.bookmarksAllowed });
+  } catch (e) {
+    warnings.push({ severity: 'fail', code: 'own-unreadable', message: `The PDF could not be prepared for ${spec.displayName} (${e instanceof Error ? e.message : String(e)}). Make the PDF again, or add the blank pages at the end yourself.` });
+    return result('', 0, 0, 0, { w: 0, h: 0 }, null);
+  }
+  use.changes = describeOwnPdfChanges(prepared.changes, spec.displayName);
+  await host.mkdirp(outFile.slice(0, outFile.lastIndexOf('/')));
+  await host.writeBinary(outFile, prepared.bytes);
+  const first = read.pages[0];
+  return result(outFile, count + prepared.changes.blankPagesAdded, count, prepared.changes.blankPagesAdded, { w: Math.round((first.width / 72) * 1000) / 1000, h: Math.round((first.height / 72) * 1000) / 1000 }, read.pdfx);
+}
+
+/** Where a PDF of the publisher's own is kept in the book folder. */
+export function ownPdfPath(formatId: string, what: 'interior' | { platform: PlatformId; kind: CoverKind }): string {
+  if (what === 'interior') return `${OWN_PDF_DIR}/${formatId}_interior.pdf`;
+  const suffix = what.kind === 'paperback' ? 'cover' : what.kind === 'case-laminate' ? 'case-cover' : 'dust-jacket';
+  return `${OWN_PDF_DIR}/${formatId}_${what.platform}_${suffix}.pdf`;
+}
+
+/**
+ * Copy a PDF of the publisher's own into the book folder and read what the
+ * app needs to know about it: pages, page size, and for an interior whether
+ * its last page is blank. A file that cannot be read, or is locked, is not
+ * copied; the answer then says why.
+ */
+async function takeOwnPdf(ctx: BuildContext, source: string, rel: string, interior: boolean): Promise<{ ok: true; own: OwnPdf } | { ok: false; problem: string }> {
+  const bytes = await ctx.host.readBinary(source);
+  const summary = await readPdfPages(bytes);
+  if (!summary.ok) return { ok: false, problem: summary.problem ?? 'The file could not be read as a PDF.' };
+  if (summary.locked) return { ok: false, problem: PDF_LOCKED };
+  const count = summary.pages.length;
+  const read = await inspectPdf(bytes, interior ? { pages: [count] } : { shallow: true });
+  const first = read.pages[0];
+  await ctx.host.mkdirp(ctx.project.path(OWN_PDF_DIR));
+  await ctx.host.writeBinary(ctx.project.path(rel), bytes);
+  return {
+    ok: true,
+    own: {
+      use: true, file: rel, name: basename(source), pages: count,
+      widthIn: Math.round((first.width / 72) * 1000) / 1000, heightIn: Math.round((first.height / 72) * 1000) / 1000,
+      lastPageBlank: interior ? read.pages[count - 1]?.ink === null : false,
+    },
+  };
+}
+
+/** Use a finished interior PDF of the publisher's own for a print edition. The book is saved. */
+export async function chooseOwnInterior(ctx: BuildContext, formatId: string, source: string): Promise<{ ok: boolean; problem?: string; own?: OwnPdf }> {
+  const format = getFormat(ctx.project.book, formatId);
+  if (format.type === 'ebook') throw new Error('An ebook is made from the manuscript. Choose a paperback or hardcover edition for an interior PDF.');
+  const res = await takeOwnPdf(ctx, source, ownPdfPath(formatId, 'interior'), true);
+  if (!res.ok) return res;
+  format.ownInterior = res.own;
+  await ctx.project.saveBook();
+  return { ok: true, own: res.own };
+}
+
+/** Use a finished cover PDF of the publisher's own for an edition, platform and cover kind. The book is saved. */
+export async function chooseOwnCover(ctx: BuildContext, target: { formatId: string; platform: PlatformId; kind: CoverKind }, source: string): Promise<{ ok: boolean; problem?: string; own?: OwnPdf }> {
+  const format = getFormat(ctx.project.book, target.formatId);
+  if (format.type === 'ebook') throw new Error('An ebook has no print cover. Choose a paperback or hardcover edition.');
+  const res = await takeOwnPdf(ctx, source, ownPdfPath(target.formatId, { platform: target.platform, kind: target.kind }), false);
+  if (!res.ok) return res;
+  format.ownCovers = { ...(format.ownCovers ?? {}), [`${target.platform}/${target.kind}`]: res.own };
+  await ctx.project.saveBook();
+  return { ok: true, own: res.own };
+}
+
+/**
+ * Check the interior PDF of the publisher's own for one platform without
+ * touching the exports folder: the copy for the printer is made in the build
+ * folder and checked there.
+ */
+export async function checkOwnInterior(ctx: BuildContext, formatId: string, platform: PlatformId): Promise<{ interior: InteriorExport; report: PreflightReport }> {
+  if (!ownInteriorInUse(getFormat(ctx.project.book, formatId))) throw new Error('This edition is typeset from the manuscript; it has no interior PDF of your own to check.');
+  const outFile = ctx.project.path(LAYOUT.buildDir, `own-${formatId}-${platform}`, 'interior.pdf');
+  const interior = await exportInterior(ctx, { formatId, platform, outFile });
+  return { interior, report: await preflightInteriorFile(ctx, interior, platform) };
 }
 
 export interface InteriorPreviewRequest {
@@ -363,6 +520,12 @@ export async function exportEpub(ctx: BuildContext, opts: EpubExportOptions): Pr
   const images = await loadImages(ctx, assembled.stats.images, warnings);
   const cover = await findEbookCover(ctx);
   const fonts = format.ebook.embedFonts ? await loadFonts(ctx, assembled.design.bodyFont) : [];
+  // Typed passages bring their typewriter face too, only in the styles they use (fonts/typewriter.ts).
+  const typed = assembled.sections.flatMap((s) => findBlocks(s.blocks, 'typed'));
+  if (format.ebook.embedFonts && typed.length && assembled.design.typedFont !== assembled.design.bodyFont) {
+    const used = typedStylesUsed(typed);
+    fonts.push(...(await loadFonts(ctx, assembled.design.typedFont)).filter((f) => used.has(`${f.style}-${f.weight}`)));
+  }
   const publisherLogo = await loadEbookLogo(ctx, warnings);
   const result = buildEpub(assembled, {
     images, cover, publisherLogo, coverPage: opts.coverPage ?? false, fonts,
@@ -427,7 +590,19 @@ export async function preflightInteriorFile(ctx: BuildContext, res: InteriorExpo
   let report: PreflightReport;
   if (!res.pdfPath) {
     report = summarise(`${format.label || format.type} interior for ${spec.displayName}`, 'interior', platform, format.id,
-      res.warnings.filter((w) => w.severity !== 'info').map((w) => ({ id: `build-${w.code}`, group: 'book' as const, title: 'Reported while building', status: w.severity === 'fail' ? 'fail' as const : 'warn' as const, detail: w.message, nodeId: w.nodeId })));
+      res.warnings.filter((w) => w.severity !== 'info').map((w) => ({ id: `build-${w.code}`, group: 'book' as const, title: res.own ? 'Your own PDF' : 'Reported while building', status: w.severity === 'fail' ? 'fail' as const : 'warn' as const, detail: w.message, nodeId: w.nodeId })));
+  } else if (res.own) {
+    // A PDF of the publisher's own: the file is checked against the printer's rules. The manuscript and
+    // large print checks are left out, because they are about text the app typesets, not this file.
+    const bytes = await ctx.host.readBinary(res.pdfPath);
+    report = preflightInterior({
+      report: await inspectPdf(bytes), spec, rules: res.rules, book: ctx.project.book, format,
+      trim: { widthIn: res.page.trimWidthIn, heightIn: res.page.trimHeightIn },
+      pageLimits: trimAvailability(spec, format).pages ?? null,
+      fileSizeBytes: bytes.length, buildWarnings: res.warnings, isbnRegister: ctx.isbnRegister,
+      supplied: { name: res.own.name, changes: res.own.changes },
+    });
+    await ctx.host.writeText(res.pdfPath.replace(/_interior\.pdf$|\.pdf$/, '_preflight.txt'), formatPreflight(report));
   } else {
     const bytes = await ctx.host.readBinary(res.pdfPath);
     const pdf = await inspectPdf(bytes);
@@ -436,6 +611,7 @@ export async function preflightInteriorFile(ctx: BuildContext, res: InteriorExpo
       trim: { widthIn: res.page.trimWidthIn, heightIn: res.page.trimHeightIn },
       pageLimits: trimAvailability(spec, format).pages ?? null,
       fileSizeBytes: bytes.length, buildWarnings: res.warnings, images: res.images, isbnRegister: ctx.isbnRegister,
+      reversed: res.reversed,
     });
     const extra = manuscriptChecks(await manuscriptDocs(ctx), ctx.project.book);
     // A large print edition is also held against the accessible format guidance in specs/large-print.json.
@@ -486,8 +662,19 @@ export async function saveCoverDesign(project: Project, design: CoverDesign): Pr
   await project.writeData(LAYOUT.cover, CoverDesignSchema.parse(design));
 }
 
-/** Page count of the last interior built for an edition and platform, or null when none was built yet. */
+/**
+ * Page count of the last interior built for an edition and platform, or null when none was built yet.
+ * For an edition with an interior PDF of the publisher's own it is the page count of that PDF, with the
+ * blank pages the platform needs at the end.
+ */
 export async function lastPageCount(ctx: BuildContext, formatId: string, platform: PlatformId): Promise<number | null> {
+  const format = ctx.project.book.formats.find((f) => f.id === formatId);
+  const own = format ? ownInteriorInUse(format) : null;
+  if (format && own && own.pages > 0) {
+    const spec = ctx.specs.platforms[platform];
+    const type = format.type as 'paperback' | 'hardcover';
+    return own.pages + (spec?.print?.formats[type] ? blankPagesNeeded(own.pages, own.lastPageBlank, interiorRules(spec, type)) : 0);
+  }
   const last = await ctx.project.readData<{ pageCount?: number } | null>(`${LAYOUT.buildDir}/${formatId}-${platform}/last.json`, null);
   return last?.pageCount && last.pageCount > 0 ? last.pageCount : null;
 }
@@ -521,7 +708,8 @@ export async function planCover(ctx: BuildContext, target: CoverTarget): Promise
   const po = format.platformOptions[target.platform] ?? {};
   const design = await loadCoverDesign(ctx.project);
   const res = coverGeometry(spec, format, pages, {
-    kind, templateSpineIn: po.spineWidthIn ?? null, templateWidthIn: po.templateWidthIn ?? null, templateHeightIn: po.templateHeightIn ?? null,
+    kind, direction: readingDirection(ctx.project.book.language),
+    templateSpineIn: po.spineWidthIn ?? null, templateWidthIn: po.templateWidthIn ?? null, templateHeightIn: po.templateHeightIn ?? null,
   });
   if (pages <= 0) res.problems.unshift('The interior could not be built, so the page count for the spine is unknown.');
   return { ...res, pages, kind, design };
@@ -549,6 +737,8 @@ function coverInput(ctx: BuildContext, plan: CoverPlan, format: ReturnType<typeo
 export interface CoverExport extends CoverPdfResult {
   plan: CoverPlan;
   kind: CoverKind;
+  /** Set when the cover is the publisher's own PDF (from a designer), copied instead of built. */
+  own?: OwnFileUse;
 }
 
 /** Build the print cover PDF for an edition and platform and write it to exports/. */
@@ -561,6 +751,28 @@ export async function exportCover(ctx: BuildContext, target: CoverTarget & { out
   });
   if (!plan.geometry || plan.problems.length) return failed(plan.problems.length ? plan.problems : ['The cover could not be laid out.']);
   const g = plan.geometry;
+  // A cover PDF of the publisher's own is copied exactly as it is: it is checked, never converted.
+  const own = ownCoverInUse(format, target.platform, plan.kind);
+  if (own) {
+    const use: OwnFileUse = { file: own.file, name: own.name || basename(own.file), changes: [] };
+    const abs = ctx.project.path(own.file);
+    if (!(await ctx.host.exists(abs))) {
+      return { ...failed([`Your own cover PDF "${use.name}" is no longer in the book folder (${own.file}). Choose it again on the Cover screen, or switch back to the cover made here.`]), own: use };
+    }
+    const bytes = await ctx.host.readBinary(abs);
+    const summary = await readPdfPages(bytes);
+    if (!summary.ok || summary.locked) return { ...failed([summary.locked ? PDF_LOCKED : (summary.problem ?? 'The PDF could not be read.')]), own: use };
+    const outFile = target.outFile ?? ctx.project.path(LAYOUT.exportsDir, `${exportBaseName(ctx, { formatId: target.formatId }, target.platform)}_${coverSuffix(plan.kind)}.pdf`);
+    await ctx.host.mkdirp(outFile.slice(0, outFile.lastIndexOf('/')));
+    await ctx.host.writeBinary(outFile, bytes);
+    const read = await inspectPdf(bytes, { shallow: true });
+    const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+    return {
+      ok: true, pdfPath: outFile, widthIn: r3(read.pages[0].width / 72), heightIn: r3(read.pages[0].height / 72), pdfStandard: read.pdfx,
+      barcodeBox: null, barcodeMagnification: null, log: '', plan, kind: plan.kind, own: use,
+      warnings: plan.cautions.map((message) => ({ severity: 'info' as const, code: 'cover-note', message })),
+    };
+  }
   const spec = ctx.specs.platforms[target.platform]!;
   const coverRules = spec.print!.formats[format.type as 'paperback' | 'hardcover']!.cover;
   // PDF/X and CMYK conversion where the platform's cover rules ask for them.
@@ -577,8 +789,7 @@ export async function exportCover(ctx: BuildContext, target: CoverTarget & { out
     const conv = rgbToCmykConverter(await ctx.host.readBinary(profilePath), { inkLimit: 2.4 });
     toCmyk = (r, gg, b) => conv.color(r, gg, b);
   }
-  const suffix = plan.kind === 'paperback' ? 'cover' : plan.kind === 'case-laminate' ? 'case-cover' : 'dust-jacket';
-  const outFile = target.outFile ?? ctx.project.path(LAYOUT.exportsDir, `${exportBaseName(ctx, { formatId: target.formatId }, target.platform)}_${suffix}.pdf`);
+  const outFile = target.outFile ?? ctx.project.path(LAYOUT.exportsDir, `${exportBaseName(ctx, { formatId: target.formatId }, target.platform)}_${coverSuffix(plan.kind)}.pdf`);
   const res = await buildCoverPdf(coverEnv(ctx, target, plan.kind), coverInput(ctx, plan, format), outFile, { toCmyk, pdfx });
   for (const c of plan.cautions) res.warnings.push({ severity: 'info', code: 'cover-note', message: c });
   if (res.ok) {
@@ -587,6 +798,23 @@ export async function exportCover(ctx: BuildContext, target: CoverTarget & { out
     });
   }
   return { ...res, plan, kind: plan.kind };
+}
+
+/** The end of the file name of a cover file: "cover", "case-cover" or "dust-jacket". */
+function coverSuffix(kind: CoverKind): string {
+  return kind === 'paperback' ? 'cover' : kind === 'case-laminate' ? 'case-cover' : 'dust-jacket';
+}
+
+/**
+ * Check the cover PDF of the publisher's own for an edition, platform and
+ * cover kind without touching the exports folder: the copy is made in the
+ * build folder and checked there.
+ */
+export async function checkOwnCover(ctx: BuildContext, target: CoverTarget & { kind: CoverKind }): Promise<{ cover: CoverExport; report: PreflightReport }> {
+  if (!ownCoverInUse(getFormat(ctx.project.book, target.formatId), target.platform, target.kind)) throw new Error('This cover is made by the cover builder; there is no cover PDF of your own to check.');
+  const outFile = ctx.project.path(LAYOUT.buildDir, `own-${target.formatId}-${target.platform}-${target.kind}`, 'cover.pdf');
+  const cover = await exportCover(ctx, { ...target, outFile });
+  return { cover, report: await preflightCoverFile(ctx, cover, target) };
 }
 
 /** Render the cover as a picture with trim, fold and safe zone guides, for the cover builder screen. */
@@ -598,6 +826,13 @@ export async function previewCover(ctx: BuildContext, target: CoverTarget & { gu
   }
   const format = getFormat(ctx.project.book, target.formatId);
   const env = coverEnv(ctx, target, plan.kind);
+  // A cover PDF of the publisher's own is shown as it is, under the guides of the cover it should be.
+  const own = ownCoverInUse(format, target.platform, plan.kind);
+  if (own) {
+    const out = joinPath(env.buildDir, `preview-own${target.guides === false ? '-clean' : ''}.png`);
+    const res = await renderSuppliedCoverPreview(env, plan.geometry, { path: ctx.project.path(own.file), widthIn: own.widthIn, heightIn: own.heightIn }, out, { guides: target.guides, ppi: target.ppi });
+    return { ...res, plan };
+  }
   const out = joinPath(env.buildDir, `preview${target.guides === false ? '-clean' : ''}.png`);
   const res = await renderCoverPreview(env, coverInput(ctx, plan, format), out, { guides: target.guides, ppi: target.ppi });
   return { ...res, plan };
@@ -625,7 +860,7 @@ export async function exportEbookCover(ctx: BuildContext, opts: { formatId?: str
   const input: CoverBuildInput = {
     book, format, design, imprint: book.imprint, website: book.publisherWebsite,
     geometry: {
-      platform, platformName: ctx.specs.platforms[platform]!.displayName, kind: 'paperback', pages: 0, trimWidthIn: 5, trimHeightIn: 8,
+      platform, platformName: ctx.specs.platforms[platform]!.displayName, kind: 'paperback', direction: readingDirection(book.language), pages: 0, trimWidthIn: 5, trimHeightIn: 8,
       widthIn: 5, heightIn: 8, art: { x: 0, y: 0, w: 5, h: 8 }, onSheet: false, bleedIn: 0, trim: blank, back: blank, spine: blank, front: blank, backFlap: null, frontFlap: null, hinges: [],
       safe: { back: blank, front: blank, spine: null, backFlap: null, frontFlap: null }, barcode: blank, barcodeRequired: false, platformAddsBarcode: false,
       spineWidthIn: 0, spineBasis: '', spineTextAllowed: false, maxInkPercent: null, colorSpace: 'rgb-or-cmyk', minImageDpi: 300, notes: [],
@@ -648,7 +883,7 @@ export async function preflightCoverFile(ctx: BuildContext, res: CoverExport, ta
   const g = res.plan.geometry;
   if (!res.pdfPath || !g) {
     return summarise(`${format.label || format.type} cover for ${spec.displayName}`, 'cover', target.platform, format.id,
-      res.warnings.filter((w) => w.severity !== 'info').map((w) => ({ id: `build-${w.code}`, group: 'cover' as const, title: 'Reported while building', status: w.severity === 'fail' ? 'fail' as const : 'warn' as const, detail: w.message })));
+      res.warnings.filter((w) => w.severity !== 'info').map((w) => ({ id: `build-${w.code}`, group: 'cover' as const, title: res.own ? 'Your own PDF' : 'Reported while building', status: w.severity === 'fail' ? 'fail' as const : 'warn' as const, detail: w.message })));
   }
   const bytes = await ctx.host.readBinary(res.pdfPath);
   const report = preflightCover({
@@ -656,6 +891,7 @@ export async function preflightCoverFile(ctx: BuildContext, res: CoverExport, ta
     interiorPages: await lastPageCount(ctx, target.formatId, target.platform),
     barcodeBox: res.barcodeBox, barcodeMagnification: res.barcodeMagnification, maxInkConverted: res.pdfx?.maxInkConverted ?? null,
     buildWarnings: res.warnings, isbnRegister: ctx.isbnRegister,
+    supplied: res.own ? { name: res.own.name, changes: res.own.changes } : null,
   });
   await ctx.host.writeText(res.pdfPath.replace(/\.pdf$/, '_preflight.txt'), formatPreflight(report));
   return report;

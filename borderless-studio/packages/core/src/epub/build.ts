@@ -562,7 +562,9 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
   ].join('\n');
   files.push({ path: 'OEBPS/toc.ncx', content: ncx });
 
-  const css = fontFaceCss(fonts) + EPUB_CSS({ design, lang, embedded: fonts.length > 0 ? fonts[0].family : null });
+  // The body face is named only when it is embedded; a typed passage face may be embedded on its own.
+  const embeddedFamilies = [...new Set(fonts.map((f) => f.family))];
+  const css = fontFaceCss(fonts) + EPUB_CSS({ design, lang, embedded: embeddedFamilies.includes(design.bodyFont) ? design.bodyFont : null, embeddedFamilies });
   files.push({ path: 'OEBPS/css/book.css', content: css });
 
   for (const f of files) zip[f.path] = utf8(f.content);

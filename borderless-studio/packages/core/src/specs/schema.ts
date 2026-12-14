@@ -167,6 +167,27 @@ export type PrintFormatSpec = z.infer<typeof PrintFormatSchema>;
 
 export const GutterBandSchema = z.object({ minPages: z.number().int(), maxPages: z.number().int(), insideIn: z.number().positive() });
 
+/**
+ * Books read from right to left (Arabic, Hebrew, Persian, Urdu, Yiddish).
+ * The cover always has the front cover on the left of the spine and the back
+ * cover on the right; this section holds what differs between platforms.
+ */
+export const RightToLeftSpecSchema = z.object({
+  /** Print formats the platform makes for right-to-left books. */
+  formats: z.array(z.enum(['paperback', 'hardcover'])).default(['paperback', 'hardcover']),
+  /** Inks the platform offers for right-to-left books, when it limits them. */
+  inks: z.array(z.enum(['bw', 'standard-color', 'premium-color'])).optional(),
+  /** "normal": the interior PDF starts with page 1. "reverse": the last page comes first, and the page count is even. */
+  interiorPageOrder: z.enum(['normal', 'reverse']).default('normal'),
+  /** Where the barcode goes on the back cover: next to the spine (the mirror image of a left-to-right cover) or in the outer corner. */
+  barcodeCorner: z.enum(['spine', 'outer']).default('spine'),
+  /** What the publisher must do when setting up the title on the platform's website, in plain words. */
+  setupStep: z.string().default(''),
+  notes: z.array(z.string()).default([]),
+  ...meta,
+});
+export type RightToLeftSpec = z.infer<typeof RightToLeftSpecSchema>;
+
 export const PrintSpecSchema = z.object({
   inkPaper: z.array(InkPaperSchema),
   bleed: z.object({ amountIn: z.number().nonnegative(), edges: z.array(z.enum(['top', 'bottom', 'outside', 'inside'])).default(['top', 'bottom', 'outside']), ...meta }),
@@ -208,6 +229,7 @@ export const PrintSpecSchema = z.object({
     ...meta,
   }),
   formats: z.object({ paperback: PrintFormatSchema.optional(), hardcover: PrintFormatSchema.optional() }),
+  rightToLeft: RightToLeftSpecSchema.optional(),
 });
 export type PrintSpec = z.infer<typeof PrintSpecSchema>;
 

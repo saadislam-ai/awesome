@@ -5,6 +5,11 @@
 // inches from the top left corner of the file, colours as ink percentages
 // (print) or screen values (ebook cover and previews), and the texts.
 //
+// The reading direction (spec.dir) is decided by the app. For a book read
+// from right to left the panels arrive mirrored (front cover on the left of
+// the spine); this file only puts things on the side the data says, and
+// never mirrors lettering, the barcode or the logo.
+//
 // Nothing here uses transparency, so the print file can become PDF/X-1a.
 
 #import "brand.typ": brand-mark
@@ -19,6 +24,9 @@
 
 // Place something with its top left corner at a position given in inches.
 #let at(x, y, body) = place(top + left, dx: x * 1in, dy: y * 1in, body)
+// Placed text is set flush left unless told otherwise. Text that follows the reading direction
+// starts on this side: the left, or the right for a book read from right to left.
+#let start-side(spec) = if spec.dir == "rtl" { right } else { left }
 #let fill-rect(r, c) = at(r.x, r.y, rect(width: r.w * 1in, height: r.h * 1in, fill: c, stroke: none))
 #let picture(r, path) = at(r.x, r.y, box(width: r.w * 1in, height: r.h * 1in, clip: true,
   image("/" + path, width: 100%, height: 100%, fit: "cover")))
@@ -135,7 +143,8 @@
   // The band runs from the spine fold to the outer edge of the file.
   let band-y = s.y + s.h * 0.56
   let band-h = s.h * 0.3
-  fill-rect((x: p.front.x, y: band-y, w: (b.x + b.w) - p.front.x, h: band-h), col(spec, spec.colors.band))
+  let band = if spec.dir == "rtl" { (x: b.x, w: p.front.x + p.front.w - b.x) } else { (x: p.front.x, w: (b.x + b.w) - p.front.x) }
+  fill-rect((x: band.x, y: band-y, w: band.w, h: band-h), col(spec, spec.colors.band))
   at(s.x, band-y, box(width: w, height: band-h * 1in, inset: (y: band-h * 0.1in), {
     set align(center + horizon)
     front-title-block(spec, w, band-h * 0.8in, center, w * 0.16)
@@ -154,14 +163,17 @@
   if spec.art.front != none { picture(p.frontBleed, spec.art.front) }
   let inset-x = s.w * 0.06
   let tw = w * 0.88
+  // Set to the side where a line starts: the left, or the right for a book read from right to left.
+  let rtl = spec.dir == "rtl"
   at(s.x + inset-x, s.y + s.h * 0.1, box(width: tw, {
+    set align(start-side(spec))
     set text(font: spec.fonts.title, fill: col(spec, spec.colors.accent), size: calc.max(10pt, w * 0.048), tracking: 0.08em, hyphenate: false)
     upper(spec.front.author)
   }))
-  at(s.x + inset-x, s.y + s.h * 0.22, line(length: w * 0.14, stroke: 1.2pt + col(spec, spec.colors.accent)))
-  at(s.x + inset-x, s.y + s.h * 0.27, box(width: tw, height: h * 0.55, front-title-block(spec, tw, h * 0.55, left, w * 0.22)))
+  at(if rtl { s.x + s.w - inset-x - s.w * 0.14 } else { s.x + inset-x }, s.y + s.h * 0.22, line(length: w * 0.14, stroke: 1.2pt + col(spec, spec.colors.accent)))
+  at(s.x + inset-x, s.y + s.h * 0.27, box(width: tw, height: h * 0.55, front-title-block(spec, tw, h * 0.55, start-side(spec), w * 0.22)))
   if spec.front.tagline != "" {
-    at(s.x + inset-x, s.y + s.h * 0.92, box(width: tw, text(font: spec.fonts.title, style: "italic", size: calc.max(8.5pt, w * 0.036), fill: col(spec, spec.colors.text), spec.front.tagline)))
+    at(s.x + inset-x, s.y + s.h * 0.92, box(width: tw, align(start-side(spec), text(font: spec.fonts.title, style: "italic", size: calc.max(8.5pt, w * 0.036), fill: col(spec, spec.colors.text), spec.front.tagline))))
   }
 }
 
@@ -176,7 +188,7 @@
 // The publisher's logo at the place the app worked out (cover.json): the
 // built-in mark, drawn in the colours of this cover, or the book's own
 // picture, which is never recoloured. `l.box` is where the visible logo lies;
-// a turned logo is rotated with the spine text.
+// a turned logo is rotated with the spine text, the same way (spec.spine.turn).
 #let logo(spec, l) = {
   if l == none { return }
   // Before turning, the logo is as wide as its box is high.
@@ -187,7 +199,7 @@
   } else {
     brand-mark(l.size * 1in, page: col(spec, l.page), lines: col(spec, l.lines), small: l.small)
   }
-  at(l.box.x, l.box.y, if l.turned { rotate(90deg, reflow: true, body) } else { body })
+  at(l.box.x, l.box.y, if l.turned { rotate(spec.spine.turn * 1deg, reflow: true, body) } else { body })
 }
 
 // ---- Spine ---------------------------------------------------------------
@@ -210,7 +222,9 @@
     // A little air at both ends of the row. At the foot end the gap before the logo already gives it.
     let head = calc.min(0.2in, s.h * 1in * 0.03)
     let foot = if mark != none { 0pt } else { head }
-    let set-in(size, body) = text(font: spec.fonts.title, size: size, fill: colour, top-edge: "cap-height", bottom-edge: "baseline", hyphenate: false, body)
+    // Each part of the row keeps the direction of the book's language.
+    let dir = if spec.dir == "rtl" { rtl } else { ltr }
+    let set-in(size, body) = text(font: spec.fonts.title, size: size, fill: colour, top-edge: "cap-height", bottom-edge: "baseline", hyphenate: false, dir: dir, body)
     let author(size) = set-in(size * 0.8, text(tracking: 0.05em, upper(sp.author)))
     let title(size) = set-in(size, title-text(spec, sp.title))
     let imprint(size) = set-in(size * 0.7, text(tracking: 0.05em, upper(sp.imprint)))
@@ -225,13 +239,21 @@
         size = size * 0.97
         n += 1
       }
-      // Spine text reads from the top of the book to the bottom (the convention for English language books).
-      at(r.x, r.y, rotate(90deg, reflow: true, box(width: long, height: across, inset: (left: head, right: foot),
+      // The row is turned a quarter turn. Clockwise (90), the left end of the row goes to the head of
+      // the spine and the text reads from the top of the book to the bottom (the convention for English
+      // language books). Counter-clockwise (-90, books read from right to left), the right end goes to
+      // the head. Either way the author stands at the head and the imprint at the foot, by the logo.
+      let cw = spec.spine.turn > 0
+      let (first, last) = if cw { (author(size), imprint(size)) } else { (imprint(size), author(size)) }
+      at(r.x, r.y, rotate(spec.spine.turn * 1deg, reflow: true, box(width: long, height: across, inset: if cw { (left: head, right: foot) } else { (left: foot, right: head) }, {
+        // The three parts are placed from left to right as listed, whatever the direction of the text.
+        set text(dir: ltr)
         grid(columns: (1fr, auto, 1fr), column-gutter: size, rows: across,
-          cell(author(size), left),
+          cell(first, left),
           cell(title(size), center),
-          cell(imprint(size), right),
-        ))))
+          cell(last, right),
+        )
+      })))
     }
   }
   logo(spec, mark)
@@ -253,6 +275,7 @@
   let body(size) = block(width: tw, {
     set text(font: spec.fonts.body, size: size, fill: colour, lang: spec.lang, hyphenate: b.align == "justify")
     set par(leading: 0.62em, justify: b.align == "justify")
+    set align(start-side(spec))
     if b.headline != "" {
       block(spacing: 0pt, text(size: size * 1.45, style: "italic", hyphenate: false, b.headline))
       v(size * 1.1, weak: false)
@@ -269,14 +292,18 @@
   if b.blurb.len() > 0 or b.headline != "" or b.bio.len() > 0 {
     at(s.x + inset-x, s.y + s.h * 0.03, box(width: tw, height: text-h, fit(tw, text-h * 0.96, 11.5pt, 7.5pt, body)))
   }
-  // Publisher logo, imprint and website at the bottom left, level with the barcode.
+  // Publisher logo, imprint and website at the foot, level with the barcode, on the side away from it
+  // (b.foot: the left, or the right on a right-to-left cover whose barcode is next to the spine).
   let lines = (b.imprint, b.website).filter(x => x != "")
   let mark = b.at("logo", default: none)
+  let on-right = b.foot == "right"
   if lines.len() > 0 {
-    let foot-w = if spec.barcode != none { calc.max(0.6, spec.barcode.box.x - 0.2 - (s.x + inset-x)) * 1in } else { tw }
+    let foot-w = if spec.barcode == none { tw }
+      else if on-right { calc.max(0.6, (s.x + s.w - inset-x) - (spec.barcode.box.x + spec.barcode.box.w + 0.2)) * 1in }
+      else { calc.max(0.6, spec.barcode.box.x - 0.2 - (s.x + inset-x)) * 1in }
     // The last line stands level with the bottom of the barcode.
     let foot-bottom = if spec.barcode != none { spec.barcode.box.y + spec.barcode.box.h } else { s.y + s.h - 0.1 }
-    // With a logo the lines start to its right.
+    // With a logo the lines stand beside it, away from the edge.
     let shift = if mark != none { mark.box.w + mark.gap } else { 0 }
     let foot-text = {
       set text(font: spec.fonts.body, size: 8.5pt, fill: colour, hyphenate: false)
@@ -292,7 +319,8 @@
       // Beside a logo, lines that are lower than the logo are centred on it; taller text keeps
       // its last line level with the foot of the logo.
       let lift = if mark != none { calc.max(0pt, (mark.box.h * 1in - measure(box(width: width, foot-text)).height) / 2) } else { 0pt }
-      at(s.x + inset-x + shift, s.y, box(width: width, height: (foot-bottom - s.y) * 1in - lift, align(bottom + left, foot-text)))
+      let x = if on-right { s.x + s.w - inset-x - shift - width / 1in } else { s.x + inset-x + shift }
+      at(x, s.y, box(width: width, height: (foot-bottom - s.y) * 1in - lift, align(bottom + (if on-right { right } else { left }), foot-text)))
     }
   }
   logo(spec, mark)
@@ -331,6 +359,7 @@
     fit(w * 0.84, h * 0.9, 10.5pt, 7.5pt, size => block(width: w * 0.84, {
       set text(font: spec.fonts.body, size: size, fill: col(spec, spec.colors.backText), lang: spec.lang)
       set par(leading: 0.62em, justify: true)
+      set align(start-side(spec))
       paragraphs(paras)
     }))))
 }
@@ -361,12 +390,16 @@
   for r in (p.safeBack, p.safeFront, p.safeSpine, p.safeBackFlap, p.safeFrontFlap) {
     if r != none { outline(r, (paint: rgb(0, 150, 90), thickness: 0.6pt, dash: "dashed")) }
   }
-  // Fold lines at both sides of the spine, and at the flaps of a jacket.
+  // Fold lines at both sides of the spine, and at the flaps of a jacket (on either side of the strip between flap and panel).
   let fold(x) = at(x, a.y, line(start: (0pt, 0pt), end: (0pt, a.h * 1in), stroke: (paint: rgb(0, 120, 220), thickness: 0.6pt, dash: "dash-dotted")))
   fold(p.spine.x)
   fold(p.spine.x + p.spine.w)
-  if p.backFlap != none { fold(p.backFlap.x + p.backFlap.w); fold(p.back.x) }
-  if p.frontFlap != none { fold(p.frontFlap.x); fold(p.front.x + p.front.w) }
+  if p.backFlap != none {
+    if p.backFlap.x < p.back.x { fold(p.backFlap.x + p.backFlap.w); fold(p.back.x) } else { fold(p.back.x + p.back.w); fold(p.backFlap.x) }
+  }
+  if p.frontFlap != none {
+    if p.frontFlap.x > p.front.x { fold(p.frontFlap.x); fold(p.front.x + p.front.w) } else { fold(p.front.x); fold(p.frontFlap.x + p.frontFlap.w) }
+  }
   if spec.barcode != none { outline(spec.barcode.box, 0.6pt + rgb(240, 120, 0)) }
 }
 
@@ -385,11 +418,19 @@
     front(spec)
   } else {
     // Back cover, spine and flaps share the second background colour.
-    let spine-right = p.spine.x + p.spine.w
-    fill-rect((x: full.x, y: full.y, w: spine-right - full.x, h: full.h), col(spec, spec.colors.backBackground))
-    if p.frontFlap != none {
-      let fx = p.front.x + p.front.w
-      fill-rect((x: fx, y: full.y, w: full.x + full.w - fx, h: full.h), col(spec, spec.colors.backBackground))
+    if spec.dir == "rtl" {
+      // Front flap | front | spine | back | back flap.
+      fill-rect((x: p.spine.x, y: full.y, w: full.x + full.w - p.spine.x, h: full.h), col(spec, spec.colors.backBackground))
+      if p.frontFlap != none {
+        fill-rect((x: full.x, y: full.y, w: p.front.x - full.x, h: full.h), col(spec, spec.colors.backBackground))
+      }
+    } else {
+      let spine-right = p.spine.x + p.spine.w
+      fill-rect((x: full.x, y: full.y, w: spine-right - full.x, h: full.h), col(spec, spec.colors.backBackground))
+      if p.frontFlap != none {
+        let fx = p.front.x + p.front.w
+        fill-rect((x: fx, y: full.y, w: full.x + full.w - fx, h: full.h), col(spec, spec.colors.backBackground))
+      }
     }
     if spec.art.wrap != none {
       picture(full, spec.art.wrap)

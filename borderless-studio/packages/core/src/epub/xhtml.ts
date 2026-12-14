@@ -227,6 +227,8 @@ function renderBlock(b: Block, ctx: XhtmlContext, st: BlockState): string {
     }
     case 'align':
       return `<div class="${b.align === 'right' ? 'right' : 'center'}">${renderBlocksInner(b.c, ctx, st.depth + 1)}</div>`;
+    case 'typed':
+      return `<div class="typed">${renderBlocksInner(b.c, ctx, st.depth + 1)}</div>`;
     case 'code':
       return `<pre><code>${escapeXmlText(b.v)}</code></pre>`;
     case 'pagebreak':

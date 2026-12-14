@@ -20,6 +20,7 @@ import { countWords } from '../util/text';
 import { alsoByTitle, bookDigits, chapterLabel, partLabel, stringsFor, type BookStrings } from './strings';
 import { languageInfo } from '../i18n/languages';
 import { designForLanguage } from '../i18n/design';
+import { designForTypeface } from '../fonts/typewriter';
 
 export type Zone = 'front' | 'body' | 'back';
 
@@ -181,10 +182,15 @@ export function assembleBook(
 ): AssembledBook {
   const format = getFormat(book, opts.formatId);
   const chosen = applyDesignOverride(book.design, format.designOverride);
-  const local = designForLanguage(chosen, book.language);
+  // A typewriter body face brings its own size, spacing and ragged right edge (fonts/typewriter.ts).
+  const typeface = designForTypeface(chosen, book.language);
+  const local = designForLanguage(typeface.design, book.language);
   const design = local.design;
   const s = stringsFor(book.language);
-  const warnings: BuildWarning[] = local.notes.map((message) => ({ severity: 'info' as const, code: 'language-fonts', message }));
+  const warnings: BuildWarning[] = [
+    ...typeface.notes.map((message) => ({ severity: 'info' as const, code: 'typewriter-design', message })),
+    ...local.notes.map((message) => ({ severity: 'info' as const, code: 'language-fonts', message })),
+  ];
   const sections: AssembledSection[] = [];
   const isPrint = format.type !== 'ebook';
   const stats: AssembledBook['stats'] = {

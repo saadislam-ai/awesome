@@ -93,6 +93,19 @@
     ),
   )
 
+  // Typewriter faces have superscript figures for 1 to 3 (Special Elite) or
+  // 1 to 4 (Courier Prime) only, and Special Elite gives a wrong size for the
+  // rest. In a book set in one, every note number is the ordinary figure
+  // raised like a typist's half line, large enough never to fall below the
+  // 7 pt print on demand presses ask for.
+  let body-facts = cfg.at("fontStyles", default: (:)).at(lower(cfg.fonts.body.first()), default: (:))
+  let typewriter-body = body-facts.at("typewriter", default: false)
+  set super(typographic: false, size: 0.75em, baseline: -0.4em) if typewriter-body
+  set sub(typographic: false, size: 0.75em, baseline: 0.15em) if typewriter-body
+  // Footnotes are 0.85 x 0.82 of the body size. Typewriter faces are set
+  // small (10 pt) because they are wide, so their notes are kept at 7.1 pt.
+  let note-scale = if typewriter-body { calc.max(0.82, 7.1 / (0.85 * d.fontSizePt)) } else { 0.82 }
+
   set block(spacing: lead)
   set strong(delta: 300)
   set list(spacing: lead)
@@ -106,7 +119,8 @@
     indent: 0pt,
   )
   show footnote.entry: it => {
-    set text(size: 0.82em, top-edge: 0.8em, bottom-edge: -0.2em)
+    set text(size: note-scale * 1em, top-edge: 0.8em, bottom-edge: -0.2em)
+    set super(size: 1em, baseline: -0.3em) if typewriter-body
     set par(leading: 0.38em, spacing: 0.38em, first-line-indent: 0pt, hanging-indent: 0pt)
     it
   }
