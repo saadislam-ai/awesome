@@ -1,8 +1,8 @@
 /**
  * One image in the analyzer: thumbnail, image type check (gate) result with
  * an Auto / Fundus photo / OCT scan override, analysis status and, when done,
- * the full result (summary, heatmap, conditions, DR severity, quality hints,
- * next steps, timing).
+ * the full result (image quality hints with the other caveats, summary,
+ * heatmap, conditions, DR severity, next steps, timing).
  *
  * No card box: the head row (thumbnail, file name, what it was analyzed as,
  * the image type control, Print and Remove as text buttons), then the
@@ -403,7 +403,8 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
     setCamKey(key)
     setView('heatmap')
     // Bring the image block into view when the image is not all on screen: above or below a phone list,
-    // or at the end of a long list, where the sticky block has moved up with the end of its column.
+    // at the end of a long list, where the sticky block has moved up with the end of its column, or when
+    // the sticky block is scrolled down to its About text (scrollIntoView scrolls the block back too).
     const el = heatmapRef.current
     if (!el) return
     const rect = (el.querySelector('figure') ?? el).getBoundingClientRect()
@@ -418,9 +419,12 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
   const t = result.timing
   const gateMs = gate?.timing.totalMs ?? 0
 
-  const quality =
+  // Image quality hints are a caveat on the whole result, so they sit with the other caveats above the summary
+  // (on every screen and in print) rather than with the image, where the sticky viewer could hold them below
+  // the bottom of the window. With no hints, a short line stays under the heatmap explanation.
+  const qualityHints =
     result.quality.warnings.length > 0 ? (
-      <div data-testid="quality-warnings" className="mt-4">
+      <div data-testid="quality-warnings" className="mb-6 max-w-[40rem]">
         <Callout tone="info" title="Image quality">
           <ul className="list-disc space-y-1 pl-5 text-[0.9375rem]">
             {result.quality.warnings.map((w) => (
@@ -430,12 +434,13 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
           <p className="mt-1.5 text-[0.9375rem] text-ink-2">These are hints only; the analysis still ran.</p>
         </Callout>
       </div>
-    ) : (
-      <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
-        <strong className="font-[650] text-ink">Image quality.</strong> No obvious problems detected (very dark, low
-        contrast or blurry images reduce reliability).
-      </p>
-    )
+    ) : null
+  const qualityOk = qualityHints ? null : (
+    <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
+      <strong className="font-[650] text-ink">Image quality.</strong> No obvious problems detected (very dark, low
+      contrast or blurry images reduce reliability).
+    </p>
+  )
 
   return (
     <div data-testid="model-result">
@@ -464,6 +469,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
           known type of the sample.
         </Callout>
       ) : null}
+      {qualityHints}
 
       <ResultSummary
         summary={summary}
@@ -474,12 +480,10 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
       />
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 print:grid-cols-[62mm_minmax(0,1fr)] print:gap-[6mm]">
-        {/* The viewer column runs the full height of the row: on windows tall enough to show the image and its
-            heatmap controls (lg-tall), they stay in view beside the condition list and the explanation and image
-            quality text follow at the end of the column (HeatmapViewer.tsx). */}
-        <div className="min-w-0 lg-tall:flex lg-tall:flex-col print:block print:self-start">
+        {/* The viewer column runs the full height of the row: on lg windows at least 600px tall (lg-sticky) the
+            viewer stays in view in it beside the condition list (HeatmapViewer.tsx). */}
+        <div className="min-w-0 print:self-start">
           <HeatmapViewer
-            className="lg-tall:flex-1"
             mediaRef={heatmapRef}
             result={result}
             tasks={camTasks}
@@ -490,7 +494,7 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
             previewUrl={item.previewUrl}
             fileName={item.name}
           >
-            {quality}
+            {qualityOk}
           </HeatmapViewer>
         </div>
         <div className="min-w-0">

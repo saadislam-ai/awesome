@@ -12,14 +12,21 @@
  *
  * Layout: the view switch, the image on black (no frame), an italic caption,
  * the heatmap controls and the colour key (26rem wide at most, as the image),
- * then the explanation as plain paragraphs with a bold lead-in and the image
- * quality line (`children`). When there is room (about 43rem and wider, in
- * one column) the explanation sits beside the image instead of under it, at
- * most 40rem wide. In the two-column result grid on windows tall enough for
- * it (`lg-tall` in index.css) the image and its controls are sticky, so they
- * stay in view beside a long condition list; the explanation then follows at
- * the end of the column, out of their way. Print keeps the image, the
- * caption and the explanation only, one under the other.
+ * then the explanation as plain paragraphs with a bold lead-in and, when the
+ * image has no quality hints, the image quality line (`children`; the hints
+ * themselves are shown above the result summary, see ImageCard.tsx). When
+ * there is room (about 43rem and wider, in one column) the explanation sits
+ * beside the image instead of under it, at most 40rem wide.
+ *
+ * In the two-column result grid on windows at least 600px tall (`lg-sticky`
+ * in index.css) the whole viewer is sticky, so it stays in view beside a long
+ * condition list, and it always fits the window: the image is sized from the
+ * window height (as large as on other screens when the window is tall
+ * enough), and the explanation and image quality line sit right under the
+ * colour key behind an "About the heatmap" toggle, open from the start when
+ * there is no heatmap. Opened on a short window, the viewer scrolls on its
+ * own to show the text; it never grows taller than the window. Print keeps
+ * the image, the caption and the explanation only, one under the other.
  *
  * By Dr. Saad Islam
  */
@@ -47,9 +54,9 @@ export interface HeatmapViewerProps {
   previewUrl: string
   fileName: string
   className?: string
-  /** More about the image under the explanation (the image quality line). */
+  /** More about the image under the explanation (the "no quality problems" line). */
   children?: ReactNode
-  /** The image with its view switch and heatmap controls (the part that stays in view), e.g. to scroll to it. */
+  /** The image with its view switch and heatmap controls, e.g. to scroll to it. */
   mediaRef?: Ref<HTMLDivElement>
 }
 
@@ -89,11 +96,16 @@ export function HeatmapViewer({
 }: HeatmapViewerProps) {
   const [opacity, setOpacity] = useState(0.6)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const aboutRef = useRef<HTMLDivElement>(null)
   const selectId = useId()
   const sliderId = useId()
   const explainId = useId()
+  const aboutId = useId()
 
   const { canvas, cam } = result
+  // The "About the heatmap" toggle (lg-sticky windows only): open from the start when there is no heatmap at
+  // all, as the viewer is short then and the text explains why.
+  const [aboutOpen, setAboutOpen] = useState(() => !cam)
   const task = tasks.find((t) => t.key === camKey) ?? null
   const aspect = camDisplayAspect(result.kind, result.original)
 
@@ -128,21 +140,41 @@ export function HeatmapViewer({
   const viewLabel = heatmapImageLabel({ kind: result.kind, view, fileName, heatmapFor: noHeatmap ? null : (task?.name ?? null) })
   // At most 26rem wide and 26rem tall on screen (62mm, the width of the image
   // column, in print): a tall image gets a narrower box instead of a taller one.
-  const frameStyle = { aspectRatio: String(aspect), '--frame-w': String(Math.min(1, aspect)) } as CSSProperties
+  // On lg-sticky windows also no taller than the window minus the rest of the
+  // sticky block (--frame-rest), so the whole block fits: window margins 1.25rem,
+  // block padding 0.75, view switch 3.125, caption (two lines) 3.3125, heatmap
+  // controls and colour key 12.65 (when there is a heatmap), gap 0.5 and the
+  // "About" toggle 2, with 0.16 to spare.
+  const frameStyle = {
+    aspectRatio: String(aspect),
+    '--frame-w': String(Math.min(1, aspect)),
+    '--frame-a': String(aspect),
+    '--frame-rest': cam ? '23.75rem' : '11.1rem',
+  } as CSSProperties
+
+  function toggleAbout() {
+    const open = !aboutOpen
+    setAboutOpen(open)
+    // On a short window the text opens below the bottom of the sticky block: scroll the block (and the page,
+    // when the block is not yet at the top of the window) just enough to show it.
+    if (open) requestAnimationFrame(() => aboutRef.current?.scrollIntoView({ block: 'nearest' }))
+  }
 
   return (
     <section
       className={cn(
         // Image block (26rem) and explanation (15rem and up) side by side when both fit, else one under the other.
         'flex flex-wrap items-start gap-x-8 gap-y-4 print:block',
-        'lg-tall:flex-col lg-tall:flex-nowrap lg-tall:items-stretch',
+        // lg-sticky: one column that stays in view and never grows taller than the window (it scrolls on its own
+        // when the About text is open on a short window). The 0.375rem padding (offset by a negative margin, and
+        // as scroll padding) keeps the focus outlines of the controls inside the scroll box.
+        'lg-sticky:sticky lg-sticky:top-2.5 lg-sticky:-m-1.5 lg-sticky:max-h-[calc(100svh-1.25rem)] lg-sticky:flex-col lg-sticky:flex-nowrap lg-sticky:items-stretch lg-sticky:gap-y-2 lg-sticky:overflow-y-auto lg-sticky:scroll-py-1.5 lg-sticky:p-1.5',
         className,
       )}
       aria-label="Image and heatmap"
     >
-      {/* The track the sticky image block moves in: the rest of the column on lg-tall windows. */}
-      <div className="min-w-0 flex-[0_1_26rem] lg-tall:flex-auto print:block">
-        <div ref={mediaRef} className="lg-tall:sticky lg-tall:top-4 print:static">
+      <div className="min-w-0 flex-[0_1_26rem] lg-sticky:flex-none print:block">
+        <div ref={mediaRef}>
           <div className="no-print mb-3">
             <SegmentedControl<HeatmapView>
               label="Image view"
@@ -161,7 +193,7 @@ export function HeatmapViewer({
             <div
               style={frameStyle}
               data-aspect={aspect.toFixed(3)}
-              className="print-exact relative w-full max-w-[calc(26rem*var(--frame-w))] overflow-hidden bg-black print:max-w-[calc(62mm*var(--frame-w))]"
+              className="print-exact relative w-full max-w-[calc(26rem*var(--frame-w))] overflow-hidden bg-black print:max-w-[calc(62mm*var(--frame-w))] lg-sticky:max-w-[min(calc(26rem*var(--frame-w)),calc((100svh-var(--frame-rest))*var(--frame-a)))]"
             >
               <canvas
                 ref={canvasRef}
@@ -244,19 +276,36 @@ export function HeatmapViewer({
         </div>
       </div>
 
-      <div className="min-w-0 max-w-[40rem] flex-[1_1_15rem] lg-tall:flex-none print:mt-4">
-        <div id={explainId} className="space-y-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
-          <p>
-            <strong className="font-[650] text-ink">What it shows.</strong> {HEATMAP_EXPLANATION.means}
-          </p>
-          <p>
-            <strong className="font-[650] text-ink">What it does not show.</strong> {HEATMAP_EXPLANATION.doesNotMean}
-          </p>
-          {noHeatmap && view === 'heatmap' ? (
-            <p className="font-[650] text-ink">No heatmap is available for this condition.</p>
-          ) : null}
+      <div className="min-w-0 max-w-[40rem] flex-[1_1_15rem] lg-sticky:flex-none print:mt-4 print:max-w-none">
+        {/* lg-sticky only: the explanation and the image quality line right under the colour key, behind a toggle,
+            so the block still fits the window. Elsewhere (and in print) they are always shown, without the toggle. */}
+        <button
+          type="button"
+          aria-expanded={aboutOpen}
+          aria-controls={aboutId}
+          onClick={toggleAbout}
+          className="disclose no-print hidden min-h-8 items-center lg-sticky:inline-flex"
+        >
+          {children ? 'About the heatmap and image quality' : 'About the heatmap'}
+        </button>
+        <div
+          ref={aboutRef}
+          id={aboutId}
+          className={cn('lg-sticky:mt-1 lg-sticky:border-l-2 lg-sticky:border-rule lg-sticky:pl-3', !aboutOpen && 'lg-sticky:hidden')}
+        >
+          <div id={explainId} className="space-y-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
+            <p>
+              <strong className="font-[650] text-ink">What it shows.</strong> {HEATMAP_EXPLANATION.means}
+            </p>
+            <p>
+              <strong className="font-[650] text-ink">What it does not show.</strong> {HEATMAP_EXPLANATION.doesNotMean}
+            </p>
+            {noHeatmap && view === 'heatmap' ? (
+              <p className="font-[650] text-ink">No heatmap is available for this condition.</p>
+            ) : null}
+          </div>
+          {children}
         </div>
-        {children}
       </div>
     </section>
   )

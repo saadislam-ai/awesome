@@ -68,12 +68,14 @@
   }
 }
 
-/* Wide and tall enough for the result viewer's view switch, image, caption
-   and heatmap controls (about 43rem tall for a fundus photo) to stay in view
-   beside the condition list, 1rem from the top of the window, with room to
-   spare: then they are sticky (HeatmapViewer.tsx). Shorter windows (and
-   print) keep them in the flow. */
-@custom-variant lg-tall (@media (width >= 64rem) and (height >= 46rem));
+/* Screens with the two-column result grid and a window at least 600px tall
+   (laptop windows included): the result viewer (view switch, image, caption,
+   heatmap controls and the "About the heatmap and image quality" toggle)
+   stays in view beside the condition list, and its image is sized from the
+   window height so the whole block fits the window (HeatmapViewer.tsx).
+   Screen only, so print rules always apply on paper of any size; shorter
+   windows keep the viewer in the flow. */
+@custom-variant lg-sticky (@media screen and (width >= 64rem) and (height >= 37.5rem));
 
 @layer base {
   html {

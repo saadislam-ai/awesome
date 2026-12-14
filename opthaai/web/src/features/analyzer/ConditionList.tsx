@@ -98,8 +98,8 @@ export function ConditionList({ result, diseases, spec, heatmapKey, onShowHeatma
       <h4 id={headingId} className="font-serif text-[1.5rem] leading-[1.25] font-semibold">
         Conditions checked <span className="font-sans text-base font-normal text-ink-3">({rows.length})</span>
       </h4>
-      <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-ink-2">{PROBABILITY_NOTE}</p>
-      <p className="mt-2 max-w-[40rem] font-sans text-[0.875rem] leading-[1.6] text-ink-2">
+      <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-ink-2 print:max-w-none">{PROBABILITY_NOTE}</p>
+      <p className="mt-2 max-w-[40rem] font-sans text-[0.875rem] leading-[1.6] text-ink-2 print:max-w-none">
         <KeyBand band="low" /> below its Possible cut-off
         <Dot /> <KeyBand band="possible" /> from Possible up to Likely
         <Dot /> <KeyBand band="likely" /> at or above Likely
@@ -205,24 +205,24 @@ function ConditionRow({ kind, task, spec, severity, grade, qwk, shown, onShowHea
       </div>
       {task.experimental ? (
         // In the row itself (and in print), not only in the collapsed panel.
-        <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-exp" data-testid="experimental-why">
+        <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-exp print:max-w-none" data-testid="experimental-why">
           Experimental: treat with extra caution.{' '}
           {reason ? `Why: ${reason}.` : 'The data for this condition are limited or less reliable.'}
         </p>
       ) : null}
       <ProbabilityBar p={task.p} band={task.band} thresholds={task.thresholds} showLabels={!compact} className="mt-2" />
       {limit ? (
-        <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-ink-2" data-testid="image-limit">
+        <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-ink-2 print:max-w-none" data-testid="image-limit">
           <strong className="font-[650] text-ink">Keep in mind:</strong> {limit}
         </p>
       ) : null}
       {!flagged && severity ? (
-        <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-ink-2" data-testid="severity-caveat">
+        <p className="mt-2 max-w-[40rem] font-serif text-[0.9375rem] leading-[1.55] text-ink-2 print:max-w-none" data-testid="severity-caveat">
           {severityCaveat(severity)}
         </p>
       ) : null}
       {/* Short: test AUC and sensitivity; everything else is on the Models page (the link right after it). */}
-      <p className="mt-2 max-w-[40rem] font-sans text-[0.875rem] leading-normal text-ink-3 [text-wrap:wrap]">
+      <p className="mt-2 max-w-[40rem] font-sans text-[0.875rem] leading-normal text-ink-3 [text-wrap:wrap] print:max-w-none">
         <span data-testid="condition-metrics">
           Test AUC: <span className={auc === 'pending' ? 'italic' : undefined}>{auc}</span>
           {sensitivity !== 'pending' ? (
@@ -308,7 +308,7 @@ function ConditionRow({ kind, task, spec, severity, grade, qwk, shown, onShowHea
       </div>
       {grade && flagged ? <GradeDistribution grade={grade} qwk={qwk} className="mt-3" /> : null}
       {grade && !flagged ? (
-        <p className="mt-2 max-w-[40rem] font-serif text-[0.875rem] leading-normal text-ink-2" data-testid="dr-grade-hidden">
+        <p className="mt-2 max-w-[40rem] font-serif text-[0.875rem] leading-normal text-ink-2 print:max-w-none" data-testid="dr-grade-hidden">
           Severity grade not shown: it is only meaningful when diabetic retinopathy is flagged.
         </p>
       ) : null}
