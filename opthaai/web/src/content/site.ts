@@ -12,7 +12,7 @@
 export const CONTACT_EMAIL: string | null = null
 
 /** Date shown on the privacy page and the terms (update when the text changes). */
-export const POLICY_LAST_UPDATED = '7 December 2026'
+export const POLICY_LAST_UPDATED = '14 December 2026'
 
 /** Who OpthaAI is and is not for (Home). */
 export const AUDIENCE_FOR: string[] = [

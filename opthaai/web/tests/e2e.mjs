@@ -1558,7 +1558,7 @@ async function main() {
       // The sample image is answered 1.5 s late; the reader wheels while it
       // downloads. The card scroll that follows the click must not start: the
       // app makes no scroll call after the reader's wheel.
-      step('1366x657: a reader who scrolls, tabs or clicks while a sample is still downloading keeps their place; focus never ends off screen')
+      step('1366x657: a reader who scrolls, tabs or clicks while a sample is still downloading keeps their place; focus is not left on an element the new card pushes down')
       {
         const ctx = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
         await ctx.addInitScript(() => {
@@ -1699,9 +1699,20 @@ async function main() {
         watchErrors(cp, 'cancel focus', errors)
         await cp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
         await cp.locator('[data-testid="sample-button"][data-sample*="fundus"]').first().click()
-        const cancel = cp.getByTestId('cancel-download')
-        await cancel.waitFor({ timeout: RESULT_TIMEOUT })
-        await cancel.evaluate((el) => el.focus({ preventScroll: true }))
+        // First let the page give the new card focus (its 120 ms timer), so
+        // that a pass below comes from the panel's own focus move. Then put
+        // focus on "Cancel download" while the panel is up (it shows once
+        // for the engine and again, longer, for the held models).
+        await cp.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'image-card', null, { timeout: RESULT_TIMEOUT })
+        await cp.waitForFunction(
+          () => {
+            const b = document.querySelector('[data-testid="cancel-download"]')
+            b?.focus({ preventScroll: true })
+            return !!b && document.activeElement === b
+          },
+          null,
+          { timeout: RESULT_TIMEOUT, polling: 50 },
+        )
         await cp.waitForFunction(() => !document.querySelector('[data-testid="model-download"]'), null, { timeout: RESULT_TIMEOUT })
         const onCard = await cp.evaluate(() => ({
           card: document.activeElement?.getAttribute('data-testid') === 'image-card',
