@@ -82,8 +82,9 @@ describe('no em or en dashes anywhere', () => {
   // The site owner's rule, also checked with grep before commits. A grep for
   // U+2013/U+2014 needs a UTF-8 locale and must skip binary model weights
   // (LC_ALL=C.UTF-8 grep -rnIP ...), so this test covers every text file.
-  const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'ort', 'models'])
-  const BINARY = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.onnx', '.wasm', '.woff', '.woff2', '.pdf'])
+  // release/ (npm run package) and shots/ (e2e screenshots) are build and test output.
+  const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'ort', 'models', 'release', 'shots'])
+  const BINARY = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.onnx', '.wasm', '.woff', '.woff2', '.pdf', '.zip'])
   function textFiles(dir: string): string[] {
     const out: string[] = []
     for (const e of readdirSync(dir, { withFileTypes: true })) {

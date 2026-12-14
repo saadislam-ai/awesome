@@ -15,9 +15,10 @@
  *
  * /index.html redirects to / (some hosts and bookmarks use it).
  *
- * Routes are case sensitive, like the host: Vercel serves /analyze from
- * analyze.html and answers /Analyze with 404.html (status 404), where the app
- * then shows the Page not found page too, not the Analyze page.
+ * Routes are case sensitive, like the host: the web server (public/.htaccess)
+ * serves /analyze from analyze.html and answers /Analyze with 404.html
+ * (status 404), where the app then shows the Page not found page too, not the
+ * Analyze page.
  *
  * By Dr. Saad Islam
  */

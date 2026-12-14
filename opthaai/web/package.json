@@ -20,7 +20,10 @@
     "smoke-ort": "node tests/smoke-ort.mjs",
     "test:models": "node tests/model-parity.mjs",
     "test:static": "node tests/static-routes.mjs",
-    "e2e": "npm run build && node tests/static-routes.mjs && node tests/e2e.mjs"
+    "test:apache": "node tests/apache-check.mjs",
+    "e2e": "npm run build && node tests/static-routes.mjs && node tests/e2e.mjs",
+    "package": "npm run build && node scripts/package-site.mjs",
+    "deploy:rsync": "node scripts/deploy-rsync.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

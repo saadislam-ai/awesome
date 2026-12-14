@@ -14,7 +14,7 @@
  * Every file is a copy of the built index.html (same scripts and styles), so
  * the app starts the same way on each and React Router renders the page of
  * the address, or the NotFound page on 404.html. The host maps addresses to
- * files: vercel.json "cleanUrls" serves /analyze from analyze.html and
+ * files (public/.htaccess): it serves /analyze from analyze.html and
  * redirects /analyze.html and /analyze/ to /analyze; 404.html is served with
  * status 404 for paths that match no file.
  *

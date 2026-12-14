@@ -1,7 +1,7 @@
 /**
  * Site pages: route meta data (src/components/seo/routeMeta.ts) shared by the
  * pages and the per-route HTML files (scripts/prerender-routes.mjs), the
- * hosting rules that serve those files (vercel.json), the conditions guide
+ * hosting rules that serve those files (public/.htaccess), the conditions guide
  * sources and limits, the print-only running footer, and the children limit
  * and privacy wording.
  *
@@ -17,7 +17,7 @@ import { appRoutes, renderPage, routeFile } from '../scripts/prerender-routes.mj
 import { canonicalFor, canonicalUrl, HOME_TITLE, NOT_FOUND_META, pageTitle, ROUTE_META } from '../src/components/seo/routeMeta.ts'
 import { ALL_CONDITIONS, CONDITIONS_CONTENT_UPDATED } from '../src/content/conditions.ts'
 import { CHILDREN_LIMIT_SHORT } from '../src/content/site.ts'
-import { siteHeadersFromVercel } from '../vite.config.ts'
+import { cacheControlFor, readHtaccess, siteHeadersOf } from '../scripts/htaccess.ts'
 
 /** En and em dash, built from char codes so this file has none. */
 const LONG_DASH = new RegExp(String.fromCharCode(0x5b, 0x2013, 0x2014, 0x5d))
@@ -75,7 +75,7 @@ describe('route meta data', () => {
     expect(canonicalFor('/')).toBe('https://opthaai.com/')
     expect(canonicalFor('/analyze')).toBe('https://opthaai.com/analyze')
     expect(canonicalFor('/analyze/')).toBe('https://opthaai.com/analyze')
-    // Routes are case sensitive like the host (Vercel answers /Analyze with 404.html): no canonical URL there.
+    // Routes are case sensitive like the host (the server answers /Analyze with 404.html): no canonical URL there.
     expect(canonicalFor('/Analyze')).toBeNull()
     expect(canonicalFor('/HOW-IT-WORKS')).toBeNull()
     expect(canonicalFor('/constructor')).toBeNull()
@@ -160,39 +160,37 @@ describe('per-route HTML (scripts/prerender-routes.mjs)', () => {
   })
 })
 
-describe('vercel.json static routing', () => {
-  const vercel = JSON.parse(read('vercel.json')) as {
-    cleanUrls?: boolean
-    trailingSlash?: boolean
-    rewrites?: unknown
-    headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>
-  }
+describe('.htaccess static routing', () => {
+  const { text, rules } = readHtaccess()
+  const lines = text.split('\n').filter((l) => !l.trim().startsWith('#'))
+  const has = (re: RegExp) => lines.some((l) => re.test(l.trim()))
 
   it('serves /route from route.html, without a catch-all rewrite, so unknown paths get 404.html', () => {
-    expect(vercel.cleanUrls).toBe(true)
-    expect(vercel.trailingSlash).toBe(false)
-    expect(vercel.rewrites).toBeUndefined()
+    expect(has(/^ErrorDocument 404 \/404\.html$/)).toBe(true)
+    expect(has(/^RewriteCond %\{REQUEST_FILENAME\}\.html -f$/)).toBe(true)
+    expect(has(/^RewriteRule \^\(\[\^\/\.\]\+\)\$ \$1\.html \[L\]$/)).toBe(true)
+    // No single-page-app fallback: an unknown address must not be served index.html with status 200.
+    expect(has(/^RewriteRule\s.*\bindex\.html\b/)).toBe(false)
+    expect(has(/^FallbackResource\b/)).toBe(false)
+    expect(has(/^Options -Indexes -MultiViews$/)).toBe(true)
   })
 
   it('keeps every security header and sends no-cache for pages only', () => {
-    const site = siteHeadersFromVercel(vercel)
+    const site = siteHeadersOf(rules)
     expect(site['Cross-Origin-Opener-Policy']).toBe('same-origin')
     expect(site['Cross-Origin-Embedder-Policy']).toBe('require-corp')
-    const noCache = vercel.headers
-      .filter((r) => r.headers.some((h) => h.key === 'Cache-Control' && h.value === 'no-cache'))
-      .map((r) => r.source)
-    // The page rule is a plain regular expression in path-to-regexp syntax (one unnamed group).
-    const pageRule = new RegExp(`^${noCache.find((s) => s.startsWith('/((?!'))}$`)
-    for (const p of ['/', '/analyze', '/how-it-works', '/this-does-not-exist']) expect(pageRule.test(p), p).toBe(true)
-    for (const p of ['/assets/index-abc.js', '/models/manifest.json', '/ort/x.wasm', '/samples/a.jpg', '/404.html']) {
-      expect(pageRule.test(p), p).toBe(false)
+    // Pages are served from their .html file, at a clean URL or as the 404 page.
+    for (const [path, file] of [['/', 'index.html'], ['/analyze', 'analyze.html'], ['/how-it-works', 'how-it-works.html'], ['/this-does-not-exist', '404.html']]) {
+      expect(cacheControlFor(rules, path, file), path).toBe('no-cache')
     }
-    expect(noCache).toContain('/(.*)\\.html')
+    for (const [path, file] of [['/assets/index-abc.js', 'index-abc.js'], ['/ort/x.wasm', 'x.wasm'], ['/samples/a.jpg', 'a.jpg'], ['/robots.txt', 'robots.txt']]) {
+      expect(cacheControlFor(rules, path, file), path).not.toBe('no-cache')
+    }
+    expect(cacheControlFor(rules, '/models/manifest.json', 'manifest.json')).toBe('no-cache')
   })
 
   it('revalidates sample images often, since they keep their names when replaced', () => {
-    const rule = vercel.headers.find((r) => r.source === '/samples/(.*)')
-    const cache = rule?.headers.find((h) => h.key === 'Cache-Control')?.value ?? ''
+    const cache = cacheControlFor(rules, '/samples/a.jpg', 'a.jpg') ?? ''
     expect(cache).toMatch(/must-revalidate/)
     expect(Number(/max-age=(\d+)/.exec(cache)?.[1])).toBeLessThanOrEqual(300)
     expect(cache).not.toMatch(/immutable/)
@@ -262,7 +260,8 @@ describe('print, children and privacy wording', () => {
 
   it('names the host and its request logs, and has plain contact wording without an address', () => {
     const page = read('src/pages/Privacy.tsx').replace(/\s+/g, ' ')
-    expect(page).toContain('hosted by Vercel')
+    expect(page).toContain('hosted by ChemiCloud')
+    expect(page).not.toMatch(/vercel/i)
     expect(page).toMatch(/IP address, the browser type, the time and the page or file requested/)
     expect(page).toContain('images are never uploaded')
     expect(page).toContain('A contact address is not yet available')
@@ -293,7 +292,7 @@ describe('print, children and privacy wording', () => {
     for (const f of ['../README.md', 'README.md']) {
       const readme = read(f)
       expect(readme, f).toMatch(/Before launch \(owner\)/)
-      for (const item of ['CONTACT_EMAIL', 'APTOS 2019', 'EyePACS', 'INFINITY', 'Messidor-2', 'Safari', 'Firefox', 'Skew Protection', 'EU MDR', 'MHRA', 'FDA']) {
+      for (const item of ['CONTACT_EMAIL', 'APTOS 2019', 'EyePACS', 'INFINITY', 'Messidor-2', 'Safari', 'Firefox', 'without deleting the old', 'EU MDR', 'MHRA', 'FDA']) {
         expect(readme, `${f}: ${item}`).toContain(item)
       }
     }

@@ -1,0 +1,105 @@
+# OpthaAI, by Dr. Saad Islam
+#
+# Builds, tests and uploads opthaai.com to ChemiCloud (cPanel) over SSH with
+# rsync. It never runs by itself: start it in GitHub under Actions >
+# "Deploy opthaai.com to ChemiCloud" > Run workflow.
+#
+# Repository secrets it needs (Settings > Secrets and variables > Actions; how
+# to make each one is in opthaai/web/README.md, Deploy, "GitHub Actions"):
+#   CHEMICLOUD_SSH_KEY      private key of a key pair made only for deploying,
+#                           authorized in cPanel > SSH Access
+#   CHEMICLOUD_KNOWN_HOSTS  the server's host key line (from your own known_hosts)
+#   CHEMICLOUD_HOST         server host name, for example server.example.com
+#   CHEMICLOUD_USER         cPanel user name
+#   CHEMICLOUD_PORT         SSH port (ChemiCloud uses 1988; empty means 1988)
+#   CHEMICLOUD_PATH         document root of opthaai.com, for example ~/public_html
+#
+# Nothing is deleted on the server (old hashed files stay for tabs opened
+# before the update; remove them by hand a few days later).
+
+name: Deploy opthaai.com to ChemiCloud
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list what would be uploaded (rsync --dry-run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-chemicloud
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: opthaai/web
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: opthaai/web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the built site and .htaccess
+        run: npm run test:static
+        env:
+          STATIC_NO_BROWSER: '1'
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.CHEMICLOUD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.CHEMICLOUD_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::The CHEMICLOUD_SSH_KEY and CHEMICLOUD_KNOWN_HOSTS secrets are not set (see opthaai/web/README.md, Deploy)."
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/chemicloud"
+          chmod 600 "$HOME/.ssh/chemicloud"
+          printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+          # Only connect to the server whose host key is in the secret.
+          printf 'Host *\n  StrictHostKeyChecking yes\n' > "$HOME/.ssh/config"
+          chmod 600 "$HOME/.ssh/config"
+
+      - name: Upload with rsync
+        env:
+          CHEMICLOUD_SSH: ${{ secrets.CHEMICLOUD_USER }}@${{ secrets.CHEMICLOUD_HOST }}
+          CHEMICLOUD_PATH: ${{ secrets.CHEMICLOUD_PATH }}
+          CHEMICLOUD_PORT: ${{ secrets.CHEMICLOUD_PORT }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          export CHEMICLOUD_SSH_KEY_FILE="$HOME/.ssh/chemicloud"
+          if [ "$DRY_RUN" = "true" ]; then
+            npm run deploy:rsync -- --dry-run
+          else
+            npm run deploy:rsync
+          fi
+
+      - name: Remove the key
+        if: always()
+        working-directory: .
+        run: rm -f "$HOME/.ssh/chemicloud"

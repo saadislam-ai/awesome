@@ -4,7 +4,8 @@
  *   npm run e2e            (builds, then runs this script)
  *   node tests/e2e.mjs     (uses the existing dist/)
  *
- * Starts `vite preview` on a free port, then:
+ * Starts `vite preview` on a free port (or uses the server at E2E_BASE_URL),
+ * then:
  *  - checks crossOriginIsolated on /analyze;
  *  - uploads an OCT and a fundus sample with setInputFiles, waits for the
  *    image type check, forces the modality through the UI when the gate is
@@ -55,7 +56,12 @@
  * suite also runs against trained models copied into dist/models.
  *
  * Environment:
- *   SHOTS_DIR           screenshots (default /tmp/claude-0/s/420478219426/scratchpad/shots)
+ *   SHOTS_DIR           screenshots (default web/shots, ignored by git)
+ *   E2E_BASE_URL        test the site served there (for example a local Apache
+ *                       server with the production .htaccess, see
+ *                       tests/apache-check.mjs) instead of starting `vite preview`
+ *   E2E_CHROMIUM_ARGS   extra Chromium flags, separated by spaces (for example to
+ *                       trust the test certificate of that server)
  *   E2E_MODELS_DIR      folder with a manifest.json and its model files to serve
  *                       instead of the built ones (copied into the private dist copy)
  *   E2E_EXPECTATIONS    sample expectations file (default tests/fixtures/sample-expectations.json)
@@ -76,7 +82,7 @@ import { PNG } from 'pngjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
-const SHOTS = process.env.SHOTS_DIR || '/tmp/claude-0/s/420478219426/scratchpad/shots'
+const SHOTS = resolve(process.env.SHOTS_DIR || join(root, 'shots'))
 const SAMPLES = join(root, 'public', 'samples')
 const OCT_FILE = join(SAMPLES, 'oct_kermany_test250_DME.jpg')
 const FUNDUS_FILE = join(SAMPLES, 'fundus_idrid_test39_grade2.jpg')
@@ -87,6 +93,9 @@ const MODELS_OVERRIDE = process.env.E2E_MODELS_DIR ? resolve(process.env.E2E_MOD
 const SAMPLES_ONLY = process.env.E2E_ONLY === 'samples'
 // E2E_ALLOW_STALE=1: missing or outdated sample expectations skip the comparison instead of failing.
 const ALLOW_STALE = process.env.E2E_ALLOW_STALE === '1'
+// E2E_BASE_URL: test an already running server (no `vite preview`, no dist/ copy).
+const BASE_URL = process.env.E2E_BASE_URL ? process.env.E2E_BASE_URL.replace(/\/+$/, '') : null
+const CHROMIUM_ARGS = (process.env.E2E_CHROMIUM_ARGS ?? '').split(/\s+/).filter(Boolean)
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -804,40 +813,55 @@ async function checkSamplePredictions(page, manifest) {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  if (!existsSync(join(root, 'dist', 'index.html'))) {
-    console.log('dist/ is missing: building first')
-    execSync('npm run build', { cwd: root, stdio: 'inherit' })
-  }
+  if (BASE_URL && MODELS_OVERRIDE) throw new Error('E2E_MODELS_DIR cannot be used with E2E_BASE_URL (the models are those of the server)')
   mkdirSync(SHOTS, { recursive: true })
-  const snapshot = await snapshotDist()
-  if (MODELS_OVERRIDE) installModels(MODELS_OVERRIDE, snapshot)
-  // The manifest the page is served, not the one in public/.
-  const manifest = JSON.parse(readFileSync(join(snapshot, 'models', 'manifest.json'), 'utf8'))
+  let snapshot = null
+  let server = null
+  let serverLog = ''
+  let base
+  let manifest
+  if (BASE_URL) {
+    base = BASE_URL
+    // The manifest the page is served, from the server under test.
+    const res = await fetch(`${base}/models/manifest.json`, { cache: 'no-store' })
+    if (!res.ok) throw new Error(`${base}/models/manifest.json: HTTP ${res.status}`)
+    manifest = await res.json()
+  } else {
+    if (!existsSync(join(root, 'dist', 'index.html'))) {
+      console.log('dist/ is missing: building first')
+      execSync('npm run build', { cwd: root, stdio: 'inherit' })
+    }
+    snapshot = await snapshotDist()
+    if (MODELS_OVERRIDE) installModels(MODELS_OVERRIDE, snapshot)
+    // The manifest the page is served, not the one in public/.
+    manifest = JSON.parse(readFileSync(join(snapshot, 'models', 'manifest.json'), 'utf8'))
+  }
   const stub = manifest.stub === true
   const fundusDiseases = manifest.models.fundus.tasks.filter((t) => t.key !== 'abnormal').length
   const octDiseases = manifest.models.oct.tasks.filter((t) => t.key !== 'abnormal').length
   console.log(`served manifest version ${manifest.version}, stub ${stub}`)
-  const port = await freePort()
-  const base = `http://127.0.0.1:${port}`
-  const viteBin = join(root, 'node_modules', 'vite', 'bin', 'vite.js')
-  // --bypass-lock: another `vite preview` of this project (for example a
-  // developer's) must not stop the test, which uses its own port and dist copy.
-  const args = ['preview', '--outDir', snapshot, '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock']
-  const server = spawn(process.execPath, [viteBin, ...args], {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  let serverLog = ''
-  server.stdout.on('data', (d) => (serverLog += d))
-  server.stderr.on('data', (d) => (serverLog += d))
+  if (!BASE_URL) {
+    const port = await freePort()
+    base = `http://127.0.0.1:${port}`
+    const viteBin = join(root, 'node_modules', 'vite', 'bin', 'vite.js')
+    // --bypass-lock: another `vite preview` of this project (for example a
+    // developer's) must not stop the test, which uses its own port and dist copy.
+    const args = ['preview', '--outDir', snapshot, '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock']
+    server = spawn(process.execPath, [viteBin, ...args], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    server.stdout.on('data', (d) => (serverLog += d))
+    server.stderr.on('data', (d) => (serverLog += d))
+  }
 
   const { chromium } = loadPlaywright()
   let browser
   const errors = []
   try {
     await waitForHttp(`${base}/`)
-    console.log(`vite preview on ${base}`)
-    browser = await chromium.launch()
+    console.log(BASE_URL ? `testing the server at ${base}` : `vite preview on ${base}`)
+    browser = await chromium.launch({ args: CHROMIUM_ARGS })
 
     if (SAMPLES_ONLY) {
       step('Sample predictions match the Python reference (sample-expectations.json)')
@@ -1239,8 +1263,8 @@ async function main() {
     for (const err of errors) console.error(`  ${err}`)
   } finally {
     await browser?.close().catch(() => undefined)
-    server.kill('SIGTERM')
-    rmSync(snapshot, { recursive: true, force: true })
+    server?.kill('SIGTERM')
+    if (snapshot) rmSync(snapshot, { recursive: true, force: true })
   }
   if (failures > 0) {
     if (serverLog) console.log(`\n--- vite preview log ---\n${serverLog.slice(-2000)}`)

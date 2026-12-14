@@ -4,7 +4,7 @@
  * training/make_manifest.py publishes every model under a content-hashed name,
  * `<kind>-<first 8 hex digits of its SHA-256>.onnx` (for example
  * "fundus-1a2b3c4d.onnx"), and writes that name into the manifest `file`
- * field. A hashed URL never changes content, so vercel.json serves it with a
+ * field. A hashed URL never changes content, so public/.htaccess serves it with a
  * one-year immutable cache, while manifest.json is always revalidated and any
  * other (unhashed) name, such as the demo stub "gate.onnx", gets a short
  * must-revalidate cache.

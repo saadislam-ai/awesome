@@ -1,10 +1,11 @@
 /**
  * Vite configuration for OpthaAI (By Dr. Saad Islam).
  *
- * Security headers come from vercel.json (the production host config), so
- * local servers can never drift from production:
+ * Security headers come from public/.htaccess (the production web server
+ * rules, read by scripts/htaccess.ts), so local servers can never drift from
+ * production:
  * - `vite preview` (used by the e2e suite) sends every header of the
- *   site-wide "/(.*)" rule: Content-Security-Policy, Permissions-Policy,
+ *   `Header always set` lines: Content-Security-Policy, Permissions-Policy,
  *   X-Frame-Options, the cross-origin isolation headers (COOP, COEP, CORP),
  *   X-Content-Type-Options and Referrer-Policy. The built site is therefore
  *   tested under the production CSP.
@@ -13,47 +14,16 @@
  *   websocket). crossOriginIsolated is still true in dev, so onnxruntime-web
  *   can use multithreaded WebAssembly.
  */
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-
-interface VercelHeaderRule {
-  source: string
-  headers: Array<{ key: string; value: string }>
-}
-
-/** Headers every page of the site must send (checked when the config loads). */
-export const REQUIRED_SECURITY_HEADERS = [
-  'Content-Security-Policy',
-  'Permissions-Policy',
-  'X-Frame-Options',
-  'Cross-Origin-Opener-Policy',
-  'Cross-Origin-Embedder-Policy',
-  'Cross-Origin-Resource-Policy',
-  'X-Content-Type-Options',
-  'Referrer-Policy',
-] as const
-
-/**
- * Headers of the site-wide rule (source "/(.*)") of a vercel.json document.
- * Throws when the rule or one of REQUIRED_SECURITY_HEADERS is missing.
- */
-export function siteHeadersFromVercel(vercel: { headers?: VercelHeaderRule[] }): Record<string, string> {
-  const rule = vercel.headers?.find((r) => r.source === '/(.*)')
-  if (!rule) throw new Error('vercel.json: no site-wide header rule with source "/(.*)"')
-  const headers = Object.fromEntries(rule.headers.map((h) => [h.key, h.value]))
-  const missing = REQUIRED_SECURITY_HEADERS.filter((k) => !headers[k])
-  if (missing.length > 0) throw new Error(`vercel.json: the "/(.*)" rule is missing ${missing.join(', ')}`)
-  return headers
-}
-
-const vercelJson = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')) as { headers?: VercelHeaderRule[] }
+import { readHtaccess, siteHeadersOf } from './scripts/htaccess.ts'
 
 /** Production headers, for `vite preview`. */
-export const previewHeaders: Record<string, string> = siteHeadersFromVercel(vercelJson)
+export const previewHeaders: Record<string, string> = siteHeadersOf(readHtaccess().rules)
 
 /** The same without the CSP, for the dev server (the CSP breaks hot reload). */
 export const devHeaders: Record<string, string> = Object.fromEntries(

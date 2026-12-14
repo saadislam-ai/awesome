@@ -1,42 +1,27 @@
 /**
- * Hosting configuration: model file URLs and their caching (vercel.json),
- * and the security headers shared by vercel.json and `vite preview`.
+ * Hosting configuration: model file URLs and their caching, and the security
+ * headers shared by public/.htaccess (the production web server rules) and
+ * `vite preview`.
  *
- * vercel.json `source` patterns use path-to-regexp syntax. `toRegExp` below
- * converts the two forms used for /models (a literal path, and one named
- * parameter with a custom pattern) the way path-to-regexp does, with Vercel's
- * options (case sensitive, strict).
+ * The cache classes are read from .htaccess with scripts/htaccess.ts: the
+ * `SetEnvIf Request_URI` patterns are the Apache (PCRE) regular expressions
+ * the server uses, so this checks the server's own rules. tests/apache-check.mjs
+ * checks the same on a real Apache server.
  *
  * By Dr. Saad Islam
  */
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import config, { devHeaders, previewHeaders, REQUIRED_SECURITY_HEADERS, siteHeadersFromVercel } from '../vite.config.ts'
+import config, { devHeaders, previewHeaders } from '../vite.config.ts'
+import { cacheClassesFor, cacheControlFor, lintHtaccess, parseHtaccess, readHtaccess, REQUIRED_SECURITY_HEADERS, siteHeadersOf } from '../scripts/htaccess.ts'
 import { isContentHashedModelFile, isSafeModelFileName, modelFileUrl } from '../src/lib/model-files.ts'
 
-interface Rule {
-  source: string
-  headers: Array<{ key: string; value: string }>
-}
-const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as { headers: Rule[] }
+const { rules } = readHtaccess()
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-
-function toRegExp(source: string): RegExp {
-  const m = source.match(/^(.*):[A-Za-z_]+\((.*)\)$/)
-  if (m) return new RegExp(`^${escape(m[1])}(?:${m[2]})$`)
-  if (/[:(*]/.test(source)) throw new Error(`unsupported pattern in this test: ${source}`)
-  return new RegExp(`^${escape(source)}$`)
-}
-
-const modelRules = vercel.headers
-  .filter((r) => r.source.startsWith('/models/'))
-  .map((r) => ({ ...r, re: toRegExp(r.source), cache: r.headers.find((h) => h.key === 'Cache-Control')?.value ?? '' }))
-
+/** Cache-Control of a model file path (exactly one cache class must match it). */
 function cacheOf(path: string): string {
-  const hits = modelRules.filter((r) => r.re.test(path))
-  expect(hits.map((h) => h.source), `exactly one cache rule for ${path}`).toHaveLength(1)
-  return hits[0].cache
+  const hits = cacheClassesFor(rules, path)
+  expect(hits.map((h) => h.env), `exactly one cache class for ${path}`).toHaveLength(1)
+  return cacheControlFor(rules, path, path) ?? ''
 }
 
 describe('model files', () => {
@@ -63,7 +48,7 @@ describe('model files', () => {
   })
 })
 
-describe('vercel.json caching of /models', () => {
+describe('.htaccess caching of /models', () => {
   it('always revalidates the manifest', () => {
     expect(cacheOf('/models/manifest.json')).toBe('no-cache')
   })
@@ -94,17 +79,18 @@ describe('vercel.json caching of /models', () => {
 })
 
 describe('security headers', () => {
-  it('vercel.json sends every security header on every path', () => {
-    const h = siteHeadersFromVercel(vercel)
+  it('.htaccess sends every security header on every response', () => {
+    const h = siteHeadersOf(rules)
     for (const k of REQUIRED_SECURITY_HEADERS) expect(h[k], k).toBeTruthy()
     expect(h['Content-Security-Policy']).toMatch(/worker-src 'self' blob:/)
     expect(h['Content-Security-Policy']).toMatch(/script-src 'self' 'wasm-unsafe-eval'/)
     expect(h['Cross-Origin-Embedder-Policy']).toBe('require-corp')
     expect(h['Cross-Origin-Opener-Policy']).toBe('same-origin')
+    expect(h['Cross-Origin-Resource-Policy']).toBe('same-origin')
   })
 
-  it('vite preview sends exactly the production headers, read from vercel.json', () => {
-    expect(previewHeaders).toEqual(siteHeadersFromVercel(vercel))
+  it('vite preview sends exactly the production headers, read from .htaccess', () => {
+    expect(previewHeaders).toEqual(siteHeadersOf(rules))
     expect(config.preview?.headers).toEqual(previewHeaders)
   })
 
@@ -116,10 +102,42 @@ describe('security headers', () => {
     expect(dev['Cross-Origin-Embedder-Policy']).toBe('require-corp')
   })
 
-  it('fails loudly when a header is missing from vercel.json', () => {
-    expect(() => siteHeadersFromVercel({ headers: [{ source: '/(.*)', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] }] })).toThrow(
-      /Content-Security-Policy/,
+  it('fails loudly when a header is missing from .htaccess', () => {
+    expect(() => siteHeadersOf(parseHtaccess('Header always set X-Frame-Options "DENY"'))).toThrow(/Content-Security-Policy/)
+    expect(() => siteHeadersOf(parseHtaccess('# Header always set X-Frame-Options "DENY"'))).toThrow(/X-Frame-Options/)
+  })
+
+  it('passes the .htaccess safety checks (no 500 on Apache or LiteSpeed, ASCII only)', () => {
+    expect(lintHtaccess(readHtaccess().text)).toEqual([])
+  })
+
+  it('catches .htaccess lines that would take the site down', () => {
+    const ok = '# OpthaAI, by Dr. Saad Islam\n'
+    expect(lintHtaccess(`${ok}RewriteEngine On\n`)).toEqual(['RewriteEngine must be inside <IfModule mod_rewrite.c>'])
+    expect(lintHtaccess(`${ok}<IfModule mod_headers.c>\nHeader always set A "1"\n`)).toEqual(['<ifmodule mod_headers.c> is never closed'])
+    expect(lintHtaccess(`${ok}Options +FollowSymLinks\n`).join()).toMatch(/cPanel servers allow only some Options/)
+    expect(lintHtaccess(`${ok}<IfModule mod_headers.c>\nHeader always edit Set-Cookie a b\n</IfModule>\n`).join()).toMatch(/Header edit/)
+    expect(lintHtaccess(`${ok}<If "%{HTTPS} == 'on'">\n</If>\n`).join()).toMatch(/<If>/)
+    expect(lintHtaccess(`${ok}<IfModule mod_filter.c>\nAddOutputFilterByType DEFLATE text/html\n</IfModule>\n`)).toEqual([
+      'DEFLATE must be inside <IfModule mod_deflate.c>',
+    ])
+    expect(lintHtaccess(`# OpthaAI ${String.fromCharCode(0x2014)} by Dr. Saad Islam\n`)).toHaveLength(2)
+  })
+
+  it('reads only unconditional site-wide headers as site headers', () => {
+    const r = parseHtaccess(
+      [
+        'Header always set A "1"',
+        'Header set Cache-Control "no-cache" env=X',
+        '<FilesMatch "\\.html$">',
+        '  Header always set Cache-Control "no-store"',
+        '</FilesMatch>',
+        'SetEnvIf Request_URI "^/x/" X',
+      ].join('\n'),
     )
-    expect(() => siteHeadersFromVercel({ headers: [] })).toThrow(/no site-wide/)
+    expect(r.siteHeaders).toEqual({ A: '1' })
+    expect(cacheControlFor(r, '/x/a.js', 'a.js')).toBe('no-cache')
+    expect(cacheControlFor(r, '/x/a.html', 'a.html')).toBe('no-store')
+    expect(cacheControlFor(r, '/y', 'y.png')).toBeNull()
   })
 })

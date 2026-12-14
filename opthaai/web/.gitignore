@@ -2,7 +2,6 @@ node_modules
 dist
 dist-ssr
 *.local
-.vercel
 public/ort/
 *.tsbuildinfo
 
@@ -20,3 +19,6 @@ public/ort/
 /blob-report/
 /coverage/
 /shots/
+
+# Upload packages written by npm run package (scripts/package-site.mjs)
+/release/

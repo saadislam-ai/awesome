@@ -96,15 +96,15 @@ export default function Privacy() {
 
             <h2>Hosting and server logs</h2>
             <p>
-              opthaai.com is hosted by Vercel. Like any web host, Vercel's servers receive the standard technical
-              information that a browser sends with every request for a page or file, and Vercel may keep standard
-              request logs, such as the IP address, the browser type, the time and the page or file requested, under
-              its own{' '}
-              <ExternalLink href="https://vercel.com/legal/privacy-notice">privacy notice</ExternalLink>. This is
+              opthaai.com is hosted by ChemiCloud. Like any web host, ChemiCloud's servers receive the standard
+              technical information that a browser sends with every request for a page or file, and ChemiCloud may
+              keep standard server access logs, such as the IP address, the browser type, the time and the page or
+              file requested, under its own{' '}
+              <ExternalLink href="https://chemicloud.com/privacy-policy">privacy policy</ExternalLink>. This is
               needed to deliver the site and protect it from abuse.
             </p>
             <p>
-              These requests never contain your images or results: images are never uploaded, to Vercel or anyone
+              These requests never contain your images or results: images are never uploaded, to ChemiCloud or anyone
               else. OpthaAI does not use request information to identify or profile visitors.
             </p>
 

@@ -1,6 +1,6 @@
 /**
  * Static routes check (npm run test:static, also run by npm run e2e). Builds
- * nothing: run it after `npm run build`.
+ * nothing: run it after `npm run build`. Fast, and needs no web server.
  *
  * 1. dist/ has one HTML file per route of src/App.tsx (written by
  *    scripts/prerender-routes.mjs), each with its own title, meta description,
@@ -8,13 +8,20 @@
  *    twitter:description from src/components/seo/routeMeta.ts, and the same
  *    scripts and styles as index.html. dist/404.html is marked noindex and has
  *    no canonical URL.
- * 2. A tiny local server that behaves like Vercel with this vercel.json
- *    ("cleanUrls": true, "trailingSlash": false, no SPA rewrite, 404.html for
- *    unknown paths, the "headers" rules) answers 200 for every route, redirects
- *    /route/ and /route.html to /route, answers 404 for /this-does-not-exist,
- *    and sends the cross-origin isolation headers (COOP and COEP, needed for
- *    multithreaded WebAssembly), the CSP and no-cache for HTML.
- * 3. In Chromium (Playwright) through that server: every route renders its own
+ * 2. The web server rules, public/.htaccess (ChemiCloud runs LiteSpeed, which
+ *    reads Apache .htaccess files): dist/.htaccess is a copy of it; it passes
+ *    lintHtaccess (scripts/htaccess.ts: nothing that can cause a 500 on Apache
+ *    or LiteSpeed, every module directive inside its <IfModule>, ASCII only);
+ *    it has the redirects, clean URLs, 404 page, file types, compression and
+ *    every production header with its exact value; and every path is in the
+ *    right cache class.
+ * 3. A tiny local server that answers like those rules (301 for /route/,
+ *    /route.html and /index.html, /route served from route.html, 404.html
+ *    with status 404 for unknown and wrong-case paths, the headers and cache
+ *    classes read from .htaccess) answers 200 for every route and 404 for
+ *    /this-does-not-exist. `npm run test:apache` checks the same rules on a
+ *    real Apache server.
+ * 4. In Chromium (Playwright) through that server: every route renders its own
  *    page with the right document title, with and without a trailing slash and
  *    with a query string or #fragment; /analyze is cross-origin isolated; an
  *    unknown address renders the "Page not found" page, marked noindex.
@@ -25,12 +32,13 @@
  * By Dr. Saad Islam
  */
 import { execSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appRoutes, loadRouteMeta, routeFile } from '../scripts/prerender-routes.mjs'
+import { cacheClassesFor, cacheControlFor, lintHtaccess, readHtaccess, siteHeadersOf } from '../scripts/htaccess.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -153,85 +161,141 @@ check(metaValues(notFoundHtml, 'og:url').length === 0, '404.html: no og:url')
 check(JSON.stringify(appTags(notFoundHtml)) === indexApp, '404.html: loads the app (renders the Page not found page)')
 
 // ---------------------------------------------------------------------------
-// 2. A local server with Vercel's static routing for this vercel.json
+// 2. The web server rules: public/.htaccess, copied into dist/
 // ---------------------------------------------------------------------------
 
-const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'))
-check(vercel.cleanUrls === true, 'vercel.json: cleanUrls is true')
-check(vercel.trailingSlash === false, 'vercel.json: trailingSlash is false')
-check(!vercel.rewrites && !vercel.routes, 'vercel.json: no catch-all rewrite (unknown paths get 404.html)')
-
-/**
- * Converts a vercel.json `source` (path-to-regexp syntax) to a RegExp:
- * parenthesised groups are regular expressions, `:name(...)` names a group,
- * a backslash escapes the next character and everything else is literal.
- */
-function sourceToRegExp(source) {
-  let out = ''
-  let i = 0
-  while (i < source.length) {
-    const c = source[i]
-    if (c === '\\') {
-      out += source.slice(i, i + 2)
-      i += 2
-      continue
-    }
-    if (c === ':') {
-      const name = /^:[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(i))
-      if (name) {
-        i += name[0].length
-        if (source[i] !== '(') {
-          out += '([^/]+)'
-          continue
-        }
-      }
-    }
-    if (source[i] === '(') {
-      let depth = 0
-      let j = i
-      for (; j < source.length; j++) {
-        if (source[j] === '\\') {
-          j++
-          continue
-        }
-        if (source[j] === '(') depth++
-        else if (source[j] === ')' && --depth === 0) break
-      }
-      out += source.slice(i, j + 1)
-      i = j + 1
-      continue
-    }
-    out += /[.*+?^${}|[\]/]/.test(source[i]) ? `\\${source[i]}` : source[i]
-    i++
-  }
-  return new RegExp(`^${out}$`)
+/** The production headers, with their exact values (the app needs every one). */
+const EXPECTED_HEADERS = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; upgrade-insecure-requests",
 }
 
-const headerRules = (vercel.headers ?? []).map((r) => ({ re: sourceToRegExp(r.source), headers: r.headers }))
+const { text: htaccess, rules } = readHtaccess()
+const distHtaccess = join(DIST, '.htaccess')
+check(existsSync(distHtaccess), 'dist/.htaccess exists (Vite copies public/.htaccess into dist/)')
+check(existsSync(distHtaccess) && readFileSync(distHtaccess, 'utf8') === htaccess, 'dist/.htaccess is the same as public/.htaccess')
+for (const problem of lintHtaccess(htaccess)) check(false, `.htaccess: ${problem}`)
 
-/** Headers Vercel would add for a request path (later rules override earlier ones). */
-function headersFor(pathname) {
-  const out = {}
-  for (const r of headerRules) if (r.re.test(pathname)) for (const h of r.headers) out[h.key] = h.value
-  return out
+let siteHeaders = {}
+try {
+  siteHeaders = siteHeadersOf(rules)
+} catch (e) {
+  check(false, e.message)
 }
+for (const [k, v] of Object.entries(EXPECTED_HEADERS)) {
+  check(siteHeaders[k] === v, `.htaccess: Header always set ${k} "${v}" (found ${JSON.stringify(siteHeaders[k] ?? null)})`)
+}
+check(
+  Object.keys(siteHeaders).every((k) => k in EXPECTED_HEADERS || k === 'Strict-Transport-Security'),
+  `.htaccess: no unexpected site-wide header (${Object.keys(siteHeaders).join(', ')})`,
+)
+
+/** Directive lines (comments removed), for the checks below. */
+const directives = htaccess.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+const hasLine = (re) => directives.some((l) => re.test(l))
+const RULES = [
+  [/^Options -Indexes -MultiViews$/, 'no folder listings, no MultiViews'],
+  [/^ErrorDocument 404 \/404\.html$/, 'unknown addresses get 404.html with status 404'],
+  [/^DirectoryIndex index\.html$/, 'index.html serves /'],
+  [/^DirectorySlash Off$/, '/models is served as the page, not redirected to the folder'],
+  [/^RewriteEngine On$/, 'rewriting on'],
+  [/^RewriteRule \^\\\.well-known\/ - \[L\]$/, '/.well-known/ (AutoSSL checks) is left alone'],
+  [/^RewriteCond %\{HTTP_HOST\} \^www\\\.\(\.\+\)\$ \[NC\]$/, 'www host detected'],
+  [/^RewriteRule \^ https:\/\/%1%\{REQUEST_URI\} \[R=301,L\]$/, 'www redirects to the https apex in one 301'],
+  [/^RewriteCond %\{HTTPS\} !=on$/, 'plain http detected'],
+  [/^RewriteRule \^ https:\/\/%\{HTTP_HOST\}%\{REQUEST_URI\} \[R=301,L\]$/, 'http redirects to https with a 301'],
+  [/^RewriteRule \^ \/ \[R=301,L\]$/, '/index.html redirects to /'],
+  [/^RewriteRule \^ \/%1 \[R=301,L,NE\]$/, '/route.html redirects to /route'],
+  [/^RewriteCond %\{REQUEST_FILENAME\} !-d$/, 'the trailing slash rule skips folders'],
+  [/^RewriteRule \^\(\[A-Za-z0-9\]\[A-Za-z0-9\._~\/-\]\*\?\)\/\+\$ \/\$1 \[R=301,L\]$/, '/route/ redirects to /route'],
+  [/^RewriteCond %\{REQUEST_FILENAME\}\.html -f$/, 'clean URLs only for existing .html files'],
+  [/^RewriteRule \^\(\[\^\/\.\]\+\)\$ \$1\.html \[L\]$/, '/route serves route.html'],
+  [/^AddType text\/javascript \.js \.mjs$/, '.js and .mjs are JavaScript'],
+  [/^AddType application\/wasm \.wasm$/, '.wasm is application/wasm'],
+  [/^AddType application\/octet-stream \.onnx$/, '.onnx is application/octet-stream'],
+  [/^AddType application\/manifest\+json \.webmanifest$/, '.webmanifest is application/manifest+json'],
+  [/^ExpiresActive Off$/, 'server-wide Expires rules do not add to the cache headers'],
+  [/^AddOutputFilterByType BROTLI_COMPRESS .*\bapplication\/wasm\b/, 'Brotli for the WebAssembly engine and text'],
+  [/^AddOutputFilterByType DEFLATE .*\bapplication\/wasm\b/, 'gzip for the WebAssembly engine and text'],
+]
+for (const [re, what] of RULES) check(hasLine(re), `.htaccess: ${what} (${re})`)
+/** Content types of an `AddOutputFilterByType FILTER type ...` line. */
+const compressed = (filter) =>
+  directives.filter((l) => l.startsWith(`AddOutputFilterByType ${filter} `)).flatMap((l) => l.split(/\s+/).slice(2))
+for (const type of ['text/html', 'text/css', 'text/javascript', 'application/json', 'application/manifest+json', 'image/svg+xml', 'application/wasm']) {
+  check(compressed('DEFLATE').includes(type), `.htaccess: gzip for ${type}`)
+  check(compressed('BROTLI_COMPRESS').includes(type), `.htaccess: Brotli for ${type}`)
+}
+check(!hasLine(/^AddOutputFilterByType .*application\/octet-stream/), '.htaccess: the .onnx models are not compressed on the fly')
+check(htaccess.startsWith('# OpthaAI, by Dr. Saad Islam\n'), '.htaccess: starts with "# OpthaAI, by Dr. Saad Islam"')
+
+// Cache classes: [request path, file served, expected Cache-Control].
+const YEAR = 'public, max-age=31536000, immutable'
+const SHORT = 'public, max-age=300, must-revalidate'
+const CHECK = 'public, max-age=0, must-revalidate'
+const assetFile = appTags(indexHtml).map((t) => attr(t, 'src') ?? attr(t, 'href')).find((u) => u?.startsWith('/assets/'))
+const CACHE_CASES = [
+  ['/', 'index.html', 'no-cache'],
+  ['/analyze', 'analyze.html', 'no-cache'],
+  ['/models', 'models.html', 'no-cache'],
+  ['/this-does-not-exist', '404.html', 'no-cache'],
+  ['/assets/missing.js', '404.html', 'no-cache'],
+  [assetFile ?? '/assets/index-abc.js', 'index.js', YEAR],
+  ['/assets/inference.worker-abc.js', 'inference.worker-abc.js', YEAR],
+  ['/ort/ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.wasm', YEAR],
+  ['/ort/ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.mjs', YEAR],
+  ['/models/fundus-0f8567bb.onnx', 'fundus-0f8567bb.onnx', YEAR],
+  ['/models/manifest.json', 'manifest.json', 'no-cache'],
+  ['/models/gate.onnx', 'gate.onnx', SHORT],
+  ['/models/fundus-0F8567BB.onnx', 'fundus-0F8567BB.onnx', SHORT],
+  ['/samples/fundus_idrid_test39_grade2.jpg', 'fundus_idrid_test39_grade2.jpg', SHORT],
+  ['/robots.txt', 'robots.txt', CHECK],
+  ['/sitemap.xml', 'sitemap.xml', CHECK],
+  ['/site.webmanifest', 'site.webmanifest', CHECK],
+  ['/favicon.svg', 'favicon.svg', CHECK],
+  ['/og-image.jpg', 'og-image.jpg', CHECK],
+]
+for (const [path, file, want] of CACHE_CASES) {
+  check(cacheClassesFor(rules, path).length <= 1, `.htaccess: ${path} is in at most one cache class`)
+  const got = cacheControlFor(rules, path, file)
+  check(got === want, `.htaccess: ${path} (${file}) Cache-Control "${want}" (got ${JSON.stringify(got)})`)
+}
+// Every file in dist/ outside the pages gets a cache rule.
+for (const f of listFiles(DIST)) {
+  const rel = `/${f.split(sep).join('/')}`
+  if (rel === '/.htaccess' || rel.endsWith('.html')) continue
+  check(cacheControlFor(rules, rel, rel) !== null, `.htaccess: ${rel} has a cache rule`)
+}
+
+function listFiles(dir, prefix = '') {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? listFiles(join(dir, e.name), join(prefix, e.name)) : [join(prefix, e.name)],
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 3. A local server that answers like the .htaccess rules
+// ---------------------------------------------------------------------------
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
-  '.wasm': 'application/wasm',
-  '.onnx': 'application/octet-stream',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain',
   '.xml': 'application/xml',
-  '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
+  ...rules.types,
 }
 
 function fileIn(dist, pathname) {
@@ -240,34 +304,51 @@ function fileIn(dist, pathname) {
   return existsSync(p) && statSync(p).isFile() ? p : null
 }
 
+function isDir(dist, pathname) {
+  const p = normalize(join(dist, decodeURIComponent(pathname)))
+  return (p === dist || p.startsWith(dist + sep)) && existsSync(p) && statSync(p).isDirectory()
+}
+
 /**
- * Vercel static routing: trailing slash and .html redirects (308), then the
- * file itself, then <path>.html (cleanUrls), then 404.html with status 404.
+ * The .htaccess rules in order (the local server is the https apex, so the
+ * https and www redirects do not apply): /index.html and /route.html
+ * redirect (301), /route/ redirects unless it is a folder that is not a page,
+ * then route.html for a one-word path (also /models, which is a folder too),
+ * then the file itself, then 404.html with status 404 (403 for a folder).
  */
 function resolveRequest(dist, pathname) {
-  if (pathname.length > 1 && pathname.endsWith('/')) return { redirect: pathname.replace(/\/+$/, '') || '/' }
-  if (pathname.endsWith('.html')) {
-    const clean = pathname.slice(0, -'.html'.length)
-    return { redirect: clean === '/index' ? '/' : clean }
-  }
+  if (/^\/+index(\.html)?$/.test(pathname)) return { redirect: '/' }
+  const html = /^\/+([A-Za-z0-9][A-Za-z0-9._~/-]*?)\.html$/.exec(pathname)
+  if (html) return { redirect: `/${html[1]}` }
+  const slash = /^\/([A-Za-z0-9][A-Za-z0-9._~/-]*?)\/+$/.exec(pathname)
+  if (slash && (!isDir(dist, pathname) || fileIn(dist, `/${slash[1]}.html`))) return { redirect: `/${slash[1]}` }
   if (pathname === '/') return { status: 200, file: join(dist, 'index.html') }
+  const page = /^\/([^/.]+)$/.exec(pathname)
+  const pageFile = page && page[1] !== '404' ? fileIn(dist, `/${page[1]}.html`) : null
+  if (pageFile) return { status: 200, file: pageFile }
   const direct = fileIn(dist, pathname)
   if (direct) return { status: 200, file: direct }
-  const html = fileIn(dist, `${pathname}.html`)
-  if (html) return { status: 200, file: html }
+  if (isDir(dist, pathname)) return { status: 403 }
   return { status: 404, file: join(dist, '404.html') }
 }
 
 function serve(dist) {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
-    const hdrs = headersFor(url.pathname)
     const r = resolveRequest(dist, url.pathname)
+    const hdrs = { ...siteHeaders }
     if (r.redirect) {
-      res.writeHead(308, { ...hdrs, Location: r.redirect + url.search })
+      res.writeHead(301, { ...hdrs, Location: r.redirect + url.search })
       res.end()
       return
     }
+    if (!r.file) {
+      res.writeHead(r.status, hdrs)
+      res.end()
+      return
+    }
+    const cache = cacheControlFor(rules, url.pathname, r.file)
+    if (cache) hdrs['Cache-Control'] = cache
     const body = readFileSync(r.file)
     res.writeHead(r.status, { ...hdrs, 'Content-Type': TYPES[extname(r.file)] ?? 'application/octet-stream', 'Content-Length': body.length })
     res.end(req.method === 'HEAD' ? undefined : body)
@@ -295,30 +376,31 @@ try {
     check(canonicals(r.body)[0] === e.url, `GET ${path}: serves the page with canonical ${e.url}`)
     check(titleOf(r.body) === e.title, `GET ${path}: serves the page titled "${e.title}"`)
     check(isolationOk(r.headers), `GET ${path}: COOP same-origin and COEP require-corp`)
-    check(/wasm-unsafe-eval/.test(r.headers.get('content-security-policy') ?? ''), `GET ${path}: Content-Security-Policy`)
+    for (const [k, v] of Object.entries(EXPECTED_HEADERS)) check(r.headers.get(k) === v, `GET ${path}: ${k}`)
     check(r.headers.get('cache-control') === 'no-cache', `GET ${path}: Cache-Control no-cache (got ${r.headers.get('cache-control')})`)
     const q = await get(`${path}?utm_source=test`)
     check(q.status === 200 && canonicals(q.body)[0] === e.url, `GET ${path}?query: 200, same page`)
     if (path === '/') continue
     const slash = await get(`${path}/`)
-    check(slash.status === 308 && slash.location === path, `GET ${path}/: 308 to ${path} (got ${slash.status} ${slash.location})`)
+    check(slash.status === 301 && slash.location === path, `GET ${path}/: 301 to ${path} (got ${slash.status} ${slash.location})`)
     const slashQ = await get(`${path}/?a=1`)
-    check(slashQ.status === 308 && slashQ.location === `${path}?a=1`, `GET ${path}/?a=1: 308 keeps the query`)
+    check(slashQ.status === 301 && slashQ.location === `${path}?a=1`, `GET ${path}/?a=1: 301 keeps the query`)
     const dotHtml = await get(`${path}.html`)
-    check(dotHtml.status === 308 && dotHtml.location === path, `GET ${path}.html: 308 to ${path}`)
+    check(dotHtml.status === 301 && dotHtml.location === path, `GET ${path}.html: 301 to ${path}`)
   }
   const idx = await get('/index.html')
-  check(idx.status === 308 && idx.location === '/', 'GET /index.html: 308 to /')
+  check(idx.status === 301 && idx.location === '/', 'GET /index.html: 301 to /')
 
-  for (const path of ['/this-does-not-exist', '/conditions/glaucoma', '/analyze/extra/', '/Analyze-typo', '/Analyze', '/missing.png']) {
+  for (const path of ['/this-does-not-exist', '/conditions/glaucoma', '/analyze/extra/', '/Analyze-typo', '/Analyze', '/missing.png', '/404', '/assets/missing.js']) {
     const r = await get(path)
     if (path.endsWith('/')) {
-      check(r.status === 308, `GET ${path}: 308 (trailing slash) first`)
+      check(r.status === 301, `GET ${path}: 301 (trailing slash) first`)
       continue
     }
     check(r.status === 404, `GET ${path}: 404 (got ${r.status})`)
     check(JSON.stringify(metaValues(r.body, 'robots')) === JSON.stringify(['noindex']), `GET ${path}: serves 404.html (noindex)`)
     check(isolationOk(r.headers), `GET ${path}: COOP and COEP on the 404 page too`)
+    check(r.headers.get('cache-control') === 'no-cache', `GET ${path}: the 404 page is not cached`)
   }
 
   const manifest = await get('/models/manifest.json')
@@ -330,7 +412,7 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  // 3. The app in Chromium through the same server
+  // 4. The app in Chromium through the same server
   // -------------------------------------------------------------------------
   if (NO_BROWSER) {
     console.log('SKIPPED browser checks (STATIC_NO_BROWSER=1)')
