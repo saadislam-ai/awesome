@@ -124,7 +124,7 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
   let rows: Awaited<ReturnType<typeof reachPlan>>['rows'] = [];
   let base = publisher?.baseCurrency ?? '';
   try {
-    const plan = await reachPlan(ctx, await loadPricing(ctx.project, { ingramDiscountPercent: publisher?.ingramDiscountPercent }));
+    const plan = await reachPlan(ctx, await loadPricing(ctx.project));
     rows = plan.rows;
     base = base || plan.baseCurrency;
   } catch {

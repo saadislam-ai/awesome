@@ -182,7 +182,7 @@ export function trimAvailability(spec: PlatformSpec, format: Pick<BookFormat, 'i
 /** The interior rules of one platform for a print format, in the neutral form the page builder uses. */
 export function interiorRules(spec: PlatformSpec, type: PrintFormatType): InteriorRules {
   const print = spec.print;
-  if (!print) throw new Error(`${spec.displayName} has no print rules in its spec file.`);
+  if (!print) throw new Error(`${spec.displayName} has no print rules (Settings, Platform rules).`);
   const pf = print.formats[type];
   const limits = pf ? pf.trimSizes.flatMap((t) => Object.values(t.pages)) : [];
   return {
@@ -244,7 +244,7 @@ export function spineWidth(
   const option = inkPaperFor(spec, format);
   const perPage = option ? s.perPageIn[option.id] : undefined;
   if (!option || perPage === undefined) {
-    return finish(null, '', `The ${spec.displayName} spec file has no paper thickness for this ink and paper choice.`);
+    return finish(null, '', `The ${spec.displayName} platform rules have no paper thickness for this ink and paper choice.`);
   }
   const width = roundIn(pages * perPage + s.baseIn, 4);
   const basis = s.baseIn ? `${pages} pages x ${perPage} in + ${s.baseIn} in` : `${pages} pages x ${perPage} in`;

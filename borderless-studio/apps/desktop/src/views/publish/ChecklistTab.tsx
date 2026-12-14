@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Info } from 'lucide-react';
 import {
-  bundledSpecsDir, checklistFor, isoDate, loadChecklist, loadChecklistState, saveChecklistState,
+  bundledSpecsDir, checklistFor, isoDate, leftOutLines, leftOutPlatforms, loadChecklist, loadChecklistState, saveChecklistState, usablePlatforms,
   type ChecklistFile, type ChecklistState,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
@@ -26,6 +26,7 @@ export function ChecklistTab() {
   const project = useStore((s) => s.project)!;
   const host = useStore((s) => s.host);
   const library = useStore((s) => s.library);
+  const specs = useStore((s) => s.specs);
   useStore((s) => s.rev);
   const [file, setFile] = useState<ChecklistFile | null>(null);
   const [state, setState] = useState<ChecklistState | null>(null);
@@ -36,7 +37,11 @@ export function ChecklistTab() {
   }, [host, library, project]);
 
   if (!file || !state) return <div className="dim">{file === null && state ? 'The publishing checklist is missing from the platform rules that came with the app. Install the app again to put it back.' : 'Opening the checklist...'}</div>;
-  const items = checklistFor(file, project.book);
+  // Steps for a platform that does not accept the book's language for a format are left out (no KDP steps for a Bangla paperback).
+  const book = project.book;
+  const platforms = specs?.platforms ?? {};
+  const items = checklistFor(file, { language: book.language, formats: book.formats.map((f) => ({ ...f, platforms: specs ? usablePlatforms(book, f, platforms) : f.platforms })) });
+  const leftOut = leftOutLines(leftOutPlatforms(book, platforms));
   const toggle = (id: string, done: boolean) => {
     const next = structuredClone(state);
     if (done) next.done[id] = isoDate(new Date());
@@ -56,6 +61,7 @@ export function ChecklistTab() {
         <span className="badge accent">{doneCount} of {items.length} steps done</span>
         <span className="small dim">Last checked against official pages on {file.lastVerified}. Steps that could not be confirmed are marked.</span>
       </div>
+      {leftOut.map((line) => <div key={line} className="small dim" style={{ marginBottom: 8 }}>{line}</div>)}
       {groups.map((g) => (
         <div className="card" key={g}>
           <h2>{GROUPS[g] ?? g}</h2>

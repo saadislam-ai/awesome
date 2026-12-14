@@ -21,8 +21,12 @@ export const PricingSettingsObject = z.object({
   freeEbook: z.boolean().default(false),
   /** How suggested prices are rounded up. */
   ending: z.enum(PRICE_ENDINGS).default('.99'),
-  /** Wholesale discount set at IngramSpark, in percent. */
-  ingramDiscountPercent: z.number().min(0).max(80).default(30),
+  /**
+   * Wholesale discount set at IngramSpark, in percent. Empty (null): each
+   * market uses the lowest discount IngramSpark publishes for it, which
+   * keeps every price as low as the platform allows.
+   */
+  ingramDiscountPercent: z.number().min(0).max(80).nullable().default(null),
   /** The ebook is enrolled in KDP Select (exclusive to Amazon). */
   kdpSelect: z.boolean().default(false),
   /** Size of the ebook file in megabytes, used for KDP price limits and delivery cost. Empty: taken from the last export. */

@@ -25,9 +25,9 @@ export function printCost(
   market: PrintMarket, type: 'paperback' | 'hardcover', costGroup: string, costClass: 'regular' | 'large', pages: number,
 ): PrintCost {
   const table = market.costs[type]?.[costGroup];
-  if (!table) return { cost: null, basis: '', problem: `The spec file has no printing cost for this ink and paper in ${market.label}.` };
+  if (!table) return { cost: null, basis: '', problem: `The platform rules have no printing cost for this ink and paper in ${market.label}. Add it under Settings, Platform rules.` };
   const bands: CostBand[] = table[costClass].length ? table[costClass] : table.regular;
-  if (bands.length === 0) return { cost: null, basis: '', problem: `The spec file has no printing cost for this size in ${market.label}.` };
+  if (bands.length === 0) return { cost: null, basis: '', problem: `The platform rules have no printing cost for this page size in ${market.label}. Add it under Settings, Platform rules.` };
   // Presses print whole sheets: an odd page count is charged as the next even one.
   const billed = pages % 2 === 0 ? pages : pages + 1;
   const sorted = [...bands].sort((a, b) => a.minPages - b.minPages);

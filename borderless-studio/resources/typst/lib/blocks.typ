@@ -64,7 +64,16 @@
       number-type: "lining", hyphenate: false, cap)
     let cap-w = measure(cap-box).width
     let gap = 0.14 * fs
-    let side = size.width - cap-w - gap
+    // An opening quotation mark ("It was...) is set before the drop capital,
+    // at about a third of its size and level with its top. It stays inside
+    // the text block, so nothing reaches into the margin the printer needs.
+    let quote = o.at("capQuote", default: none)
+    let q = if quote != none and quote != "" {
+      text(font: cfg.fonts.heading, size: cap-size * 0.36, top-edge: "cap-height", bottom-edge: "baseline",
+        number-type: "lining", hyphenate: false, quote)
+    } else { none }
+    let q-w = if q != none { measure(q).width + 0.05 * fs } else { 0pt }
+    let side = size.width - q-w - cap-w - gap
     // Letters such as J and Q hang below the baseline. Give them one more
     // indented line so the tail never collides with the text underneath.
     let full = measure(text(font: cfg.fonts.heading, size: cap-size, top-edge: "cap-height", bottom-edge: "bounds", cap)).height
@@ -80,18 +89,10 @@
       join-words(cfg, words.slice(0, k), none, sc-count: k1, break-after: if brk != none and brk < k { brk } else { none }))
     let k = max-fitting(words.len(), k => measure(block(width: side, first-part(k))).height <= side-height + 0.5pt)
     let has-rest = k < words.len()
-    // An opening quotation mark ("It was...) hangs in the margin beside the
-    // drop capital, at about a third of its size and level with its top, so
-    // the capital itself stays in line with the text below.
-    let quote = o.at("capQuote", default: none)
     block(width: 100%, height: side-height, breakable: false, {
-      if quote != none and quote != "" {
-        let q = text(font: cfg.fonts.heading, size: cap-size * 0.36, top-edge: "cap-height", bottom-edge: "baseline",
-          number-type: "lining", hyphenate: false, quote)
-        place(top + left, dx: -measure(q).width - 0.06 * fs, dy: (0.8 - cfg.capHeightEm) * fs, q)
-      }
-      place(top + left, dy: (0.8 - cfg.capHeightEm) * fs, cap-box)
-      place(top + left, dx: cap-w + gap, block(width: side, par(first-line-indent: 0pt, {
+      if q != none { place(top + left, dy: (0.8 - cfg.capHeightEm) * fs, q) }
+      place(top + left, dx: q-w, dy: (0.8 - cfg.capHeightEm) * fs, cap-box)
+      place(top + left, dx: q-w + cap-w + gap, block(width: side, par(first-line-indent: 0pt, {
         join-words(cfg, words.slice(0, k), rb, sc-count: k1, break-after: if brk != none and brk < k { brk } else { none })
         if has-rest { linebreak(justify: true) }
       })))

@@ -172,7 +172,7 @@ export function coverGeometry(
   const tw = trim.widthIn;
   const th = trim.heightIn;
   if (kind === 'dust-jacket' && !c.dustJacket) {
-    return { geometry: null, problems: [`${name} does not make dust jackets (its spec file has no dust jacket section).`], cautions };
+    return { geometry: null, problems: [`${name} does not make dust jackets (its platform rules have no dust jacket section).`], cautions };
   }
 
   let spineRes = spineWidth(spec, format, pages, opts.templateSpineIn ?? null);
@@ -280,7 +280,7 @@ export function coverGeometry(
       g.barcode = rect(g.back.x + g.back.w - fromSide - g.barcode.w, g.barcode.y, g.barcode.w, g.barcode.h);
     }
     if (!rules) {
-      cautions.push(`The ${name} spec file says nothing about books read from right to left. The cover has the front on the left of the spine, as KDP and IngramSpark ask for these books; check with ${name} before you upload it.`);
+      cautions.push(`The ${name} platform rules say nothing about books read from right to left. The cover has the front on the left of the spine, as KDP and IngramSpark ask for these books; check with ${name} before you upload it.`);
     } else if (!rules.formats.includes(format.type)) {
       cautions.push(`${name} does not print ${format.type}s that read from right to left. Publish this edition through a platform that does.`);
     }

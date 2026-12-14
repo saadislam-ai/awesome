@@ -1,7 +1,7 @@
 /**
- * ISBN manager. The register belongs to the library, not to one book: it
- * lists every ISBN you own and which book and edition each one went to, so
- * that a number is never used twice.
+ * ISBN manager. "Your ISBNs" belong to the library, not to one book: the
+ * list holds every ISBN you own and which book and format each one went to,
+ * so that a number is never used twice.
  */
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CircleAlert, Plus } from 'lucide-react';
@@ -14,6 +14,7 @@ import { useBookEditor } from '../../ui/useBook';
 import { Field } from '../../ui/kit';
 import { trackSave } from '../../state/saving';
 import { HelpLink } from '../../help/HelpLink';
+import { ISBN_EXPLAINED } from './isbnText';
 
 export function IsbnTab() {
   const library = useStore((s) => s.library);
@@ -37,17 +38,17 @@ export function IsbnTab() {
     setReg(structuredClone(next));
     if (!library) return;
     await trackSave('isbns', library.saveIsbnRegister(next), {
-      what: 'The ISBN register could not be saved, so this change to your ISBNs is not kept yet.',
+      what: 'Your ISBNs could not be saved, so this change is not kept yet.',
       retry: () => void save(next),
     });
   };
-  if (!reg) return <div className="dim">Opening the ISBN register...</div>;
+  if (!reg) return <div className="dim">Opening your ISBNs...</div>;
 
   const add = (text: string, label: string) => {
     const next = structuredClone(reg);
     const res = addIsbns(next, text, label || `Added ${isoDate(new Date())}`);
     void save(next);
-    if (res.added.length) toast('ok', `${res.added.length} ISBN${res.added.length === 1 ? '' : 's'} added to the register.`);
+    if (res.added.length) toast('ok', `${res.added.length} ISBN${res.added.length === 1 ? '' : 's'} added to your ISBNs.`);
     for (const r of res.rejected.slice(0, 4)) toast('warn', `"${r.input}" was not added: ${r.problem}`);
     return res.added.length > 0;
   };
@@ -60,7 +61,7 @@ export function IsbnTab() {
       update((b) => { b.formats.find((x) => x.id === formatId)!.isbn = isbn; });
       void save(next);
     } catch (e) {
-      toastError(isbn ? 'The ISBN was not given to this edition.' : 'The ISBN was not taken off this edition.', e);
+      toastError(isbn ? 'The ISBN was not given to this format.' : 'The ISBN was not taken off this format.', e);
     }
   };
   const free = freeIsbns(reg);
@@ -71,9 +72,10 @@ export function IsbnTab() {
     <div className="page-narrow">
       <div className="card">
         <div className="row"><h2 style={{ margin: 0 }}>ISBNs of this book</h2><HelpLink topic="isbn" /></div>
-        <p className="dim small">Each edition needs its own ISBN. A new price, a new cover or a corrected reprint keeps its number; a new format or a substantially revised edition needs a new one.</p>
+        <p className="small isbn-explain">{ISBN_EXPLAINED}</p>
+        <p className="dim small">Each format needs its own ISBN. A new price, a new cover or a corrected reprint keeps its number; a new format or a substantially revised edition needs a new one.</p>
         <table className="table">
-          <thead><tr><th>Edition</th><th>ISBN</th><th>Choose from your register</th><th /></tr></thead>
+          <thead><tr><th>Format</th><th>ISBN</th><th>Choose from your ISBNs</th><th /></tr></thead>
           <tbody>
             {book.formats.map((f) => {
               const v = f.isbn ? validateIsbn(f.isbn) : null;
@@ -84,17 +86,18 @@ export function IsbnTab() {
                   <td className="selectable">
                     {f.isbn ? displayIsbn(reg, f.isbn) : <span className="faint">none</span>}{' '}
                     {v && (v.valid ? <CheckCircle2 size={13} color="var(--ok)" style={{ verticalAlign: -2 }} /> : <CircleAlert size={13} color="var(--fail)" style={{ verticalAlign: -2 }} />)}
-                    {f.isbn && !rec && <div className="small faint">Not in your register yet.</div>}
+                    {f.isbn && !rec && <div className="small faint">Not in your ISBNs yet.</div>}
+                    {v && !v.valid && <div className="small" style={{ color: 'var(--fail)' }}>{v.problem}</div>}
                   </td>
                   <td>
                     <select className="select" value="" aria-label={`Choose an ISBN for ${f.label || f.id}`} data-field={`publish.isbn.${f.id}`} onChange={(e) => e.target.value && assign(f.id, e.target.value)}>
-                      <option value="">{free.length ? `${free.length} free ISBN${free.length === 1 ? '' : 's'}...` : 'No free ISBN in the register'}</option>
+                      <option value="">{free.length ? `${free.length} free ISBN${free.length === 1 ? '' : 's'}...` : 'None of your ISBNs is free'}</option>
                       {free.slice(0, 50).map((r) => <option key={r.isbn} value={r.isbn}>{displayIsbn(reg, r.isbn)}  ({r.block})</option>)}
                     </select>
                   </td>
                   <td className="right" style={{ whiteSpace: 'nowrap' }}>
-                    {f.isbn && !rec && v?.valid && <button className="btn small" onClick={() => assign(f.id, f.isbn)}>Record in the register</button>}
-                    {f.isbn && <button className="btn small ghost" title="Take the ISBN off this edition and mark it as free again" onClick={() => { if (window.confirm('Take this ISBN off the edition? Only do this if the number has never been published.')) assign(f.id, ''); }}>Release</button>}
+                    {f.isbn && !rec && v?.valid && <button className="btn small" onClick={() => assign(f.id, f.isbn)}>Add to your ISBNs</button>}
+                    {f.isbn && <button className="btn small ghost" title="Take the ISBN off this format and mark it as free again" onClick={() => { if (window.confirm('Take this ISBN off the format? Only do this if the number has never been published.')) assign(f.id, ''); }}>Release</button>}
                   </td>
                 </tr>
               );
@@ -105,11 +108,11 @@ export function IsbnTab() {
       </div>
 
       <div className="card">
-        <h2>Add ISBNs to your register</h2>
+        <h2>Add to your ISBNs</h2>
         <div className="grid2">
           <div>
             <Field label="Paste ISBNs" hint="One on each line, with or without hyphens. Hyphens you type are kept for display.">
-              <textarea className="textarea" rows={5} value={lines} placeholder={'978-0-6480000-0-7\n978-0-6480000-1-4'} onChange={(e) => setLines(e.target.value)} />
+              <textarea className="textarea" rows={5} value={lines} placeholder={'978-0-6480000-0-6\n978-0-6480000-1-3'} onChange={(e) => setLines(e.target.value)} />
             </Field>
             <div className="row" style={{ marginTop: 8 }}>
               <input className="input" placeholder="Label, for example: Block of 10 bought in 2026" aria-label="Label for these ISBNs" value={block} onChange={(e) => setBlock(e.target.value)} />
@@ -138,10 +141,10 @@ export function IsbnTab() {
 
       <div className="card">
         <div className="row">
-          <h2 className="grow" style={{ margin: 0 }}>Register</h2>
+          <h2 className="grow" style={{ margin: 0 }}>Your ISBNs</h2>
           <span className="badge">{reg.records.length} ISBNs, {free.length} free</span>
         </div>
-        {reg.records.length === 0 ? <p className="dim small">No ISBNs yet. Add the numbers you bought from Thorpe-Bowker (MyIdentifiers).</p> : (
+        {reg.records.length === 0 ? <p className="dim small">No ISBNs yet. Add the numbers you bought from Thorpe-Bowker (MyIdentifiers) above.</p> : (
           <table className="table">
             <thead><tr><th>ISBN</th><th>Used for</th><th>Block</th><th title="Title details lodged with the ISBN agency">Registered</th></tr></thead>
             <tbody>

@@ -5,23 +5,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CircleAlert, ClipboardCopy, FileDown, Info, Plus, Search, Trash2 } from 'lucide-react';
 import {
-  checkListing, descriptionHtml, exportListingFiles, joinPath, loadListing, loadPricing, parseThema, reachPlan, saveListing, searchThema, sheetFor, themaPath,
-  type Listing, type ListingIssue, type ListingSheet, type PlatformId, type ThemaEntry,
+  checkListing, descriptionHtml, exportListingFiles, fillListingBio, joinPath, leftOutLines, leftOutPlatforms, loadCoverDesign, loadListing, loadPricing, parseThema,
+  reachPlan, readBackCoverSources, saveListing, searchThema, sheetFor, themaPath, usablePlatforms,
+  type Listing, type ListingIssue, type ListingSheet, type PlatformId, type ReachPlan, type ThemaEntry,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
-import { Field, Seg } from '../../ui/kit';
+import { Field, Seg, fmtNumber } from '../../ui/kit';
 import { markPending, trackSave } from '../../state/saving';
 import { HelpLink } from '../../help/HelpLink';
+import { SendOutChecks, sendOutProblems } from './SendOutChecks';
 
-function copy(text: string, toast: (kind: 'ok' | 'fail', text: string) => void, what: string): void {
-  void navigator.clipboard.writeText(text).then(() => toast('ok', `${what} copied.`), () => toast('fail', 'The text could not be copied. Select it and copy it by hand.'));
+type ToastOk = (kind: 'ok', text: string) => void;
+type ToastFail = (what: string, e: unknown, opts?: { todo?: string }) => void;
+
+function copy(text: string, toast: ToastOk, toastError: ToastFail, what: string): void {
+  void navigator.clipboard.writeText(text).then(
+    () => toast('ok', `${what} copied.`),
+    (e) => toastError('The text could not be copied.', e, { todo: 'Select it and copy it by hand.' }),
+  );
 }
 
 export function ListingTab() {
   const project = useStore((s) => s.project)!;
   const specs = useStore((s) => s.specs);
   const host = useStore((s) => s.host);
-  const publisher = useStore((s) => s.publisher);
   const buildContext = useStore((s) => s.buildContext);
   const toast = useStore((s) => s.toast);
   const toastError = useStore((s) => s.toastError);
@@ -39,10 +46,37 @@ export function ListingTab() {
   const autoShown = useRef(false);
   const timer = useRef<number | null>(null);
   const book = project.book;
+  const rev = useStore((s) => s.rev);
+  // The back cover text, offered for an empty description.
+  const [blurb, setBlurb] = useState('');
+  // The book checks and the prices, for the box above the sheet buttons.
+  const [checked, setChecked] = useState<{ plan: ReachPlan | null; register: Awaited<ReturnType<typeof buildContext>>['isbnRegister'] } | null>(null);
 
   useEffect(() => {
-    void loadListing(project).then(setListing);
+    void (async () => {
+      const loaded = await loadListing(project);
+      // An empty "About the author" is filled from the About the Author page.
+      const sources = await readBackCoverSources(project).catch(() => null);
+      const filled = sources ? fillListingBio(loaded, sources.aboutPage) : null;
+      if (filled) {
+        setListing(filled);
+        void trackSave('listing', saveListing(project, filled), { what: 'The listing could not be saved.' });
+      } else setListing(loaded);
+      setBlurb((await loadCoverDesign(project).catch(() => null))?.back.blurb.trim() ?? '');
+    })();
   }, [project]);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const ctx = await buildContext();
+        const settings = await loadPricing(project);
+        setChecked({ plan: await reachPlan(ctx, settings), register: ctx.isbnRegister ?? null });
+      } catch {
+        // The checks are a help: without them the tab still works.
+        setChecked({ plan: null, register: null });
+      }
+    })();
+  }, [project, rev, buildContext]);
   useEffect(() => {
     void host.paths().then(async (p) => {
       try {
@@ -65,7 +99,9 @@ export function ListingTab() {
     timer.current = window.setTimeout(save, 500);
   };
 
-  const targets = useMemo(() => book.formats.filter((f) => f.enabled).flatMap((f) => f.platforms.filter((p) => specs?.platforms[p]).map((p) => ({ formatId: f.id, platform: p, label: `${specs!.platforms[p]!.displayName}: ${f.label || f.id}` }))), [book.formats, specs]);
+  // Platforms that refuse the book's language are left out, with one line that says so.
+  const targets = useMemo(() => book.formats.filter((f) => f.enabled).flatMap((f) => usablePlatforms(book, f, specs?.platforms ?? {}).map((p) => ({ formatId: f.id, platform: p, label: `${specs!.platforms[p]!.displayName}: ${f.label || f.id}` }))), [book, book.formats, specs]);
+  const leftOut = leftOutLines(leftOutPlatforms(book, specs?.platforms ?? {}));
   const remembered = target ? targets.find((t) => t.formatId === target.formatId && t.platform === target.platform) ?? null : null;
   const current = remembered ?? targets[0] ?? null;
 
@@ -75,7 +111,7 @@ export function ListingTab() {
       setTarget(t);
       rememberForBook('listingSheet', `${t.formatId}|${t.platform}`);
       const ctx = await buildContext();
-      const settings = await loadPricing(project, { ingramDiscountPercent: publisher?.ingramDiscountPercent ?? 30 });
+      const settings = await loadPricing(project);
       setSheet(await sheetFor(ctx, t.formatId, t.platform, listing, await reachPlan(ctx, settings), settings));
     } catch (e) {
       toastError('The listing sheet could not be made.', e);
@@ -94,7 +130,7 @@ export function ListingTab() {
     if (!listing) return;
     try {
       await saveListing(project, listing);
-      const settings = await loadPricing(project, { ingramDiscountPercent: publisher?.ingramDiscountPercent ?? 30 });
+      const settings = await loadPricing(project);
       const res = await exportListingFiles(await buildContext(), listing, settings);
       toast('ok', `${res.files.length} files written to the exports folder: a listing sheet for each edition and platform, and one ONIX file.`);
       void host.ui?.revealPath(res.onixPath);
@@ -110,7 +146,7 @@ export function ListingTab() {
   const hits = searchThema(thema, query, 12);
   // The same remark from several platforms is shown once, with the platforms it concerns.
   const issues: { platform: string; issue: ListingIssue }[] = [];
-  for (const p of new Set(book.formats.filter((f) => f.enabled).flatMap((f) => f.platforms))) {
+  for (const p of new Set(book.formats.filter((f) => f.enabled).flatMap((f) => usablePlatforms(book, f, specs?.platforms ?? {})))) {
     const spec = specs?.platforms[p];
     if (!spec) continue;
     for (const issue of checkListing(listing, book, spec)) {
@@ -121,6 +157,8 @@ export function ListingTab() {
   }
   const order = { fail: 0, warn: 1, info: 2 } as const;
   issues.sort((a, b) => order[a.issue.severity] - order[b.issue.severity]);
+  const problems = checked ? sendOutProblems(book, specs?.platforms ?? {}, checked.register ?? null, checked.plan) : [];
+  const bioFromPage = listing.authorBioFrom === 'about-page' && listing.authorBio.trim() !== '';
 
   return (
     <div style={{ maxWidth: 1180, margin: '0 auto' }}>
@@ -129,17 +167,26 @@ export function ListingTab() {
           <div className="card">
             <div className="row">
               <h2 className="grow" style={{ margin: 0 }}>Description</h2>
-              <span className={`badge ${html.tooLong ? 'fail' : ''}`}>{html.length} of {html.limit ?? 4000} characters for KDP</span>
+              <span className={`badge ${html.tooLong ? 'fail' : ''}`} title="KDP counts the formatting codes it adds for italic, bold and paragraphs">{fmtNumber(html.length)} of {fmtNumber(html.limit ?? 4000)} characters (KDP counts its formatting codes)</span>
             </div>
             <p className="dim small">A blank line starts a new paragraph. *Italic*, **bold**, lists with a hyphen and headings with ## work. The app turns this into what each store accepts.</p>
             <textarea className="textarea" rows={14} aria-label="Description" data-field="listing.description" value={listing.description} onChange={(e) => change((l) => { l.description = e.target.value; })} />
+            {!listing.description.trim() && blurb && (
+              <div className="row small" style={{ marginTop: 6 }}>
+                <span className="dim grow">The back cover already has a text.</span>
+                <button className="btn small" onClick={() => change((l) => { l.description = blurb; })}>Use the back cover text</button>
+              </div>
+            )}
             <div style={{ height: 10 }} />
             <Field label="Short description" name="listing.shortDescription" hint="One or two sentences, for IngramSpark and places that show little text.">
               <textarea className="textarea" rows={2} value={listing.shortDescription} onChange={(e) => change((l) => { l.shortDescription = e.target.value; })} />
             </Field>
             <div style={{ height: 10 }} />
-            <Field label="About the author" name="listing.authorBio" hint="For IngramSpark's contributor biography and for ONIX.">
-              <textarea className="textarea" rows={3} value={listing.authorBio} onChange={(e) => change((l) => { l.authorBio = e.target.value; })} />
+            <Field
+              label="About the author" name="listing.authorBio"
+              hint={bioFromPage ? 'Taken from your About the Author page. Edit it here to use different words.' : "For IngramSpark's contributor biography and for ONIX."}
+            >
+              <textarea className="textarea" rows={3} value={listing.authorBio} onChange={(e) => change((l) => { l.authorBio = e.target.value; l.authorBioFrom = e.target.value.trim() ? '' : 'none'; })} />
             </Field>
           </div>
 
@@ -235,7 +282,7 @@ export function ListingTab() {
           <div className="card">
             <div className="row">
               <h2 className="grow" style={{ margin: 0 }}>Description as KDP will show it</h2>
-              <button className="btn small" onClick={() => copy(html.text, toast, 'The KDP description')}><ClipboardCopy size={13} /> Copy HTML</button>
+              <button className="btn small" onClick={() => copy(html.text, toast, toastError, 'The KDP description')}><ClipboardCopy size={13} /> Copy HTML</button>
             </div>
             <div className="kdp-preview selectable" dangerouslySetInnerHTML={{ __html: html.text || '<p><i>The description is empty.</i></p>' }} />
           </div>
@@ -246,6 +293,8 @@ export function ListingTab() {
               <button className="btn small primary" onClick={() => void exportAll()}><FileDown size={13} /> Write all sheets and ONIX</button>
             </div>
             <p className="dim small">Every field of the platform's form, in order, filled in from this book. Copy field by field while you set up the title.</p>
+            <SendOutChecks problems={problems} />
+            {leftOut.map((line) => <div key={line} className="small dim" style={{ marginBottom: 6 }}>{line}</div>)}
             <select className="select" aria-label="Listing sheet for" data-field="listing.sheet" value={current ? `${current.formatId}|${current.platform}` : ''} onChange={(e) => { const [formatId, platform] = e.target.value.split('|'); void showSheet({ formatId, platform: platform as PlatformId }); }}>
               {targets.map((t) => <option key={`${t.formatId}|${t.platform}`} value={`${t.formatId}|${t.platform}`}>{t.label}</option>)}
             </select>
@@ -253,9 +302,10 @@ export function ListingTab() {
             {sheet && (
               <div className="sheet">
                 {sheet.fields.map((f, i) => (
-                  <div key={i} className="sheet-row">
-                    <div className="sheet-label">{f.label}{f.value && <button aria-label={`Copy ${f.label}`} className="btn ghost icon small" title="Copy" onClick={() => copy(f.value, toast, f.label)}><ClipboardCopy size={12} /></button>}</div>
+                  <div key={i} className={`sheet-row${f.problem ? ' bad' : ''}`}>
+                    <div className="sheet-label">{f.label}{f.value && <button aria-label={`Copy ${f.label}`} className="btn ghost icon small" title="Copy" onClick={() => copy(f.value, toast, toastError, f.label)}><ClipboardCopy size={12} /></button>}</div>
                     <div className={`sheet-value selectable${f.long ? ' long' : ''}`}>{f.value || <span className="faint">(empty)</span>}</div>
+                    {f.problem && <div className="small sheet-problem" role="alert"><CircleAlert size={12} /> {f.problem}</div>}
                     {f.note && <div className="small faint">{f.note}</div>}
                   </div>
                 ))}

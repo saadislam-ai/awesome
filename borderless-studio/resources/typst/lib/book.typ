@@ -102,9 +102,10 @@
   let typewriter-body = body-facts.at("typewriter", default: false)
   set super(typographic: false, size: 0.75em, baseline: -0.4em) if typewriter-body
   set sub(typographic: false, size: 0.75em, baseline: 0.15em) if typewriter-body
-  // Footnotes are 0.85 x 0.82 of the body size. Typewriter faces are set
-  // small (10 pt) because they are wide, so their notes are kept at 7.1 pt.
-  let note-scale = if typewriter-body { calc.max(0.82, 7.1 / (0.85 * d.fontSizePt)) } else { 0.82 }
+  // Footnotes are 0.85 x 0.82 of the body size, but never below 7.1 pt: a
+  // small body (10 pt, or a typewriter face set small because it is wide)
+  // would otherwise print notes under the 7 pt the printers ask for.
+  let note-scale = calc.max(0.82, 7.1 / (0.85 * d.fontSizePt))
 
   set block(spacing: lead)
   set strong(delta: 300)

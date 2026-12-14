@@ -200,7 +200,7 @@
     else if t == "fn" {
       if rb != none { footnote(rb(cfg, n.c, ctx: (in-note: true))) }
     }
-    else if t == "noteref" { super(typographic: false, size: 0.62em, baseline: -0.42em, fmt-number(cfg, n.n)) }
+    else if t == "noteref" { context super(typographic: false, size: calc.max(7pt, 0.62em.to-absolute()), baseline: -0.42em, fmt-number(cfg, n.n)) }
     else if t == "index" {
       [#metadata((term: n.term, sub: n.at("sub", default: none))) <bs-idx>]
     }

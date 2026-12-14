@@ -1,6 +1,7 @@
 /**
  * Settings: appearance, editor, publisher details, the optional assistant,
- * the external tools the app found, and the platform spec files.
+ * the programs the app uses (each with its location, which can be chosen),
+ * and the platform rules.
  */
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CircleAlert, FolderOpen } from 'lucide-react';
@@ -10,6 +11,7 @@ import { Field, Seg } from '../ui/kit';
 import { AssistantSettings } from './AssistantSettings';
 import { FontOptions } from '../editor/FontOptions';
 import { SpecFilesCard } from './SpecFiles';
+import { locationText, programFromChoice } from './toolLocation';
 
 const TOOLS: { id: ToolId; name: string; purpose: string; needed: boolean }[] = [
   { id: 'typst', name: 'Typst', purpose: 'Typesets print interiors, covers and graphics', needed: true },
@@ -26,12 +28,48 @@ export function SettingsView() {
   const library = useStore((s) => s.library);
   const toastError = useStore((s) => s.toastError);
   const chooseLibraryFolder = useStore((s) => s.chooseLibraryFolder);
+  const toast = useStore((s) => s.toast);
   const [tools, setTools] = useState<Record<string, ToolInfo>>({});
   const [publisher, setPublisher] = useState<PublisherProfile | null>(useStore.getState().publisher);
 
+  const checkTools = () => Promise.all(TOOLS.map((t) => host.toolInfo(t.id))).then((list) => setTools(Object.fromEntries(list.map((i) => [i.id, i]))));
   useEffect(() => {
-    void Promise.all(TOOLS.map((t) => host.toolInfo(t.id))).then((list) => setTools(Object.fromEntries(list.map((i) => [i.id, i]))));
+    void checkTools();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host]);
+
+  /** Choose where a program is. The choice is kept in the settings and used from now on. */
+  const chooseTool = async (t: (typeof TOOLS)[number]) => {
+    try {
+      const picked = await host.ui?.pickFile(t.id === 'epubcheck' ? 'Choose the EPUBCheck file (epubcheck.jar)' : `Choose the ${t.name} program`);
+      if (!picked) return;
+      const choice = programFromChoice(t.id, picked, t.name);
+      if (!choice.path) {
+        toast('warn', `${t.name} was not changed. ${choice.problem ?? ''}`.trim());
+        return;
+      }
+      await update({ toolPaths: { ...settings.toolPaths, [t.id]: choice.path } });
+      const info = await host.toolInfo(t.id);
+      setTools((all) => ({ ...all, [t.id]: info }));
+      if (info.found && info.path === choice.path) toast('ok', `${t.name}: the app now uses the program you chose.`);
+      else toast('warn', `${t.name}: the file you chose could not be used, so the app still uses ${info.found && info.path ? info.path : 'nothing'}. Check that you chose the program itself, then choose it again.`);
+    } catch (e) {
+      toastError(`The location of ${t.name} could not be changed.`, e, { todo: 'Choose the program again.' });
+    }
+  };
+
+  const resetTool = async (t: (typeof TOOLS)[number]) => {
+    try {
+      const next = { ...settings.toolPaths };
+      delete next[t.id];
+      await update({ toolPaths: next });
+      const info = await host.toolInfo(t.id);
+      setTools((all) => ({ ...all, [t.id]: info }));
+      toast('ok', `${t.name}: the app looks for it in the usual places again.`);
+    } catch (e) {
+      toastError(`The location of ${t.name} could not be changed.`, e, { todo: 'Press "Use the usual one" again.' });
+    }
+  };
 
   const savePublisher = async (patch: Partial<PublisherProfile>) => {
     if (!publisher || !library) return;
@@ -100,14 +138,15 @@ export function SettingsView() {
 
           <div className="card" data-field="settings.tools" tabIndex={-1}>
             <h2>Tools</h2>
-            <p className="dim small">Everything here runs on this computer. The app never needs the internet to write or export.</p>
+            <p className="dim small">Everything here runs on this computer. The app never needs the internet to write or export. When a program is installed somewhere the app does not look, press &quot;Choose...&quot; beside it and pick the program.</p>
             <table className="table">
-              <thead><tr><th>Tool</th><th>Status</th><th>Used for</th></tr></thead>
+              <thead><tr><th>Program</th><th>Status</th><th>Used for</th></tr></thead>
               <tbody>
-                {TOOLS.map((t) => {
+                {TOOLS.flatMap((t) => {
                   const info = tools[t.id];
-                  return (
-                    <tr key={t.id}>
+                  const chosen = settings.toolPaths?.[t.id];
+                  return [
+                    <tr key={t.id} className="tool-row">
                       <td><b>{t.name}</b></td>
                       <td>
                         {!info ? <span className="faint">checking...</span> : info.found ? (
@@ -123,8 +162,19 @@ export function SettingsView() {
                         )}
                       </td>
                       <td className="dim">{t.purpose}</td>
-                    </tr>
-                  );
+                    </tr>,
+                    <tr key={`${t.id}-location`} className="tool-location-row">
+                      <td colSpan={3}>
+                        <Field label="Location" name={`settings.tools.${t.id}`}>
+                          <div className="tool-location">
+                            <input className="input small" readOnly aria-label={`Location of ${t.name}`} value={info ? locationText(info.found, info.path, info.source) : 'Checking...'} title={info?.path ?? ''} />
+                            <button type="button" className="btn small" aria-label={`Choose where ${t.name} is`} onClick={() => void chooseTool(t)}>Choose...</button>
+                            {chosen ? <button type="button" className="btn small ghost" title={`Forget ${chosen} and look for ${t.name} in the usual places`} onClick={() => void resetTool(t)}>Use the usual one</button> : <span />}
+                          </div>
+                        </Field>
+                      </td>
+                    </tr>,
+                  ];
                 })}
               </tbody>
             </table>

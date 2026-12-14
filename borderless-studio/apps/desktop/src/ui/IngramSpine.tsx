@@ -129,8 +129,8 @@ export function IngramSpineFields(props: { format: BookFormat; pages?: PageSourc
       </div>
       <div className="grid3">
         <OptionalNumber label="Spine width (in)" name={`edition.${f.id}.spineWidth`} rule={SPINE_RULE} value={ingram.spineWidthIn ?? null} onChange={(v) => setIngram({ spineWidthIn: v })} />
-        <OptionalNumber label="Template width (in)" rule={WIDTH_RULE} value={ingram.templateWidthIn ?? null} onChange={(v) => setIngram({ templateWidthIn: v })} />
-        <OptionalNumber label="Template height (in)" rule={HEIGHT_RULE} value={ingram.templateHeightIn ?? null} onChange={(v) => setIngram({ templateHeightIn: v })} />
+        <OptionalNumber label="Template width (in)" name={`edition.${f.id}.templateWidth`} rule={WIDTH_RULE} value={ingram.templateWidthIn ?? null} onChange={(v) => setIngram({ templateWidthIn: v })} />
+        <OptionalNumber label="Template height (in)" name={`edition.${f.id}.templateHeight`} rule={HEIGHT_RULE} value={ingram.templateHeightIn ?? null} onChange={(v) => setIngram({ templateHeightIn: v })} />
       </div>
       {typeof ingram.templateFile === 'string' && ingram.templateFile && <div className="small dim selectable" style={{ marginTop: 6 }}>Template kept in the book folder: {ingram.templateFile}</div>}
       <p className="small dim" style={{ margin: '8px 0 0' }}>The template size is printed at its bottom left. With it, the cover file is made in exactly that size. Ask for a new template whenever the page count or the paper changes.</p>

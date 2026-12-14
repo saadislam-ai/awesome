@@ -104,7 +104,7 @@ export function BookSetupFields(props: { state: BookSetupState; language: string
     <>
       <KindOfBook value={setup.genre} onChange={props.state.pickGenre} />
       <div className="grid3 book-setup">
-        <Field label="Publish through" hint={ticked.length === 0 ? 'Nothing is ticked yet. You can choose later under Book, Editions.' : undefined}>
+        <Field label="Publish through" hint={ticked.length === 0 ? 'Nothing is ticked yet. You can choose later under Book, Formats.' : undefined}>
           <div className="col" style={{ gap: 3 }}>
             {ALL.map((p) => (
               <label className="check" key={p}>
@@ -137,7 +137,7 @@ export function BookSetupFields(props: { state: BookSetupState; language: string
         ) : (
           <div className="notice small ebook-only">
             <Info size={15} />
-            <span>Ebook only for now: no paperback is made, so no page size or paper is needed. You can add a paperback later under Book, Editions.</span>
+            <span>Ebook only for now: no paperback is made, so no page size or paper is needed. You can add a paperback later under Book, Formats.</span>
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-/** The Publish screen: prices, the retail listing, ISBNs, the publishing checklist, the marketing kit and audiobook preparation. */
+/** The Publish screen: what is left before the upload, prices, the retail listing, ISBNs, the publishing checklist, the marketing kit and audiobook preparation. */
 import { BookTitle } from '../../App';
 import { useStore } from '../../state/store';
 import { SaveSign } from '../../ui/SaveSign';
@@ -8,8 +8,10 @@ import { IsbnTab } from './IsbnTab';
 import { ChecklistTab } from './ChecklistTab';
 import { AudiobookTab } from './AudiobookTab';
 import { MarketingTab } from './MarketingTab';
+import { ReadyTab } from './ReadyTab';
 
 const TABS = [
+  { id: 'ready', label: 'Ready?' },
   { id: 'prices', label: 'Prices' },
   { id: 'listing', label: 'Listing' },
   { id: 'isbn', label: 'ISBNs' },
@@ -22,7 +24,7 @@ type TabId = (typeof TABS)[number]['id'];
 export function PublishView() {
   // The open tab is kept in the store and remembered for each book, so it comes back after a restart.
   const saved = useStore((s) => s.tabs.publish);
-  const tab: TabId = TABS.some((t) => t.id === saved) ? (saved as TabId) : 'prices';
+  const tab: TabId = TABS.some((t) => t.id === saved) ? (saved as TabId) : 'ready';
   const setTabIn = useStore((s) => s.setTab);
   const setTab = (t: TabId) => setTabIn('publish', t);
   return (
@@ -36,6 +38,7 @@ export function PublishView() {
         <SaveSign />
       </div>
       <div className="page">
+        {tab === 'ready' && <ReadyTab />}
         {tab === 'prices' && <PricingTab />}
         {tab === 'listing' && <ListingTab />}
         {tab === 'isbn' && <IsbnTab />}

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { Inline } from '../markdown/ir';
 import { parseMarkdown } from '../markdown/parse';
 import { bookTextStyle, smartenBlocks } from '../markdown/typography';
-import type { Book } from '../model/book';
+import type { Book, PlatformId } from '../model/book';
 import type { PlatformSpec } from '../specs/schema';
 
 export const ListingSchema = z.object({
@@ -41,6 +41,12 @@ export const ListingSchema = z.object({
   /** Where the book may be sold. */
   territories: z.enum(['world', 'selected']).default('world'),
   authorBio: z.string().default(''),
+  /**
+   * Where "About the author" came from. 'about-page': copied from the About
+   * the Author page and not changed since, so it follows that page. 'none':
+   * emptied on purpose, so it is not filled again. '': typed here.
+   */
+  authorBioFrom: z.enum(['', 'about-page', 'none']).default(''),
 });
 export type Listing = z.infer<typeof ListingSchema>;
 
@@ -142,6 +148,42 @@ export interface ListingIssue {
 
 const BISAC_CODE = /^[A-Z]{3}\d{6}$/;
 
+/** The number of words of a description, counted the way a reader would (formatting marks left out). */
+export function descriptionWords(source: string, book: Book): number {
+  const text = descriptionPlain(source, book).text;
+  return text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+}
+
+/**
+ * "Amazon KDP allows 200 characters for the title and subtitle together; this has 246."
+ * For the strictest of the platforms the book is ticked for, or null when the title fits everywhere.
+ */
+export function titleLengthNote(book: Book, platforms: Partial<Record<PlatformId, PlatformSpec>>): string | null {
+  const length = `${book.title}${book.subtitle ? ': ' + book.subtitle : ''}`.length;
+  let worst: { name: string; max: number } | null = null;
+  for (const p of new Set(book.formats.filter((f) => f.enabled).flatMap((f) => f.platforms))) {
+    const spec = platforms[p];
+    const max = spec?.listing?.titleSubtitleMaxChars;
+    if (!spec || !max || length <= max) continue;
+    if (!worst || max < worst.max) worst = { name: spec.displayName, max };
+  }
+  return worst ? `${worst.name} allows ${worst.max} characters for the title and subtitle together; this has ${length}.` : null;
+}
+
+/**
+ * Fill an empty "About the author" from the About the Author page of the
+ * book, and keep a copy that was not changed by hand in step with that page.
+ * Returns null when nothing changes. A box emptied on purpose stays empty.
+ */
+export function fillListingBio(listing: Listing, aboutPage: string): Listing | null {
+  const about = aboutPage.trim();
+  if (!about || listing.authorBioFrom === 'none') return null;
+  const empty = !listing.authorBio.trim();
+  const follows = listing.authorBioFrom === 'about-page' && listing.authorBio !== about;
+  if (!empty && !follows) return null;
+  return { ...listing, authorBio: about, authorBioFrom: 'about-page' };
+}
+
 /** Check a listing against one platform's limits. */
 export function checkListing(listing: Listing, book: Book, spec: PlatformSpec): ListingIssue[] {
   const out: ListingIssue[] = [];
@@ -156,7 +198,11 @@ export function checkListing(listing: Listing, book: Book, spec: PlatformSpec): 
   } else {
     const d = spec.platform === 'kdp' ? descriptionHtml(listing.description, book, spec) : descriptionPlain(listing.description, book, rules?.descriptionMaxChars ?? null);
     if (d.tooLong) out.push({ severity: 'fail', field: 'description', message: `The description is ${d.length} characters${spec.platform === 'kdp' ? ' including formatting tags' : ''}; ${name} allows ${d.limit}.` });
-    else if (d.length < 400) out.push({ severity: 'info', field: 'description', message: `The description is short (${d.length} characters). Most product pages do better with 150 to 300 words.` });
+    else {
+      // One check for every shop, in words: the advice is about words, not characters.
+      const words = descriptionWords(listing.description, book);
+      if (words < 150) out.push({ severity: 'info', field: 'description', message: `The description has ${words} ${words === 1 ? 'word' : 'words'}. Most product pages do better with 150 to 300 words.` });
+    }
   }
   const keywords = listing.keywords.map((k) => k.trim()).filter(Boolean);
   if (rules?.keywordSlots) {

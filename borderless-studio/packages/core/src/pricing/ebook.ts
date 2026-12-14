@@ -38,7 +38,7 @@ export function kdpMinimumPrice(market: EbookMarket, plan: KdpPlan, fileSizeMB: 
 export function kdpEbookRoyalty(market: EbookMarket, plan: KdpPlan, listPrice: number, fileSizeMB: number, exclusive = false): KdpEbookResult {
   const p = market.plans[plan];
   const empty: KdpEbookResult = { plan, allowed: false, royalty: 0, netPrice: 0, deliveryCost: 0, min: 0, max: 0 };
-  if (!p) return { ...empty, reason: `${market.label} has no ${plan}% plan in the spec file.` };
+  if (!p) return { ...empty, reason: `${market.label} has no ${plan}% plan in the platform rules.` };
   const min = kdpMinimumPrice(market, plan, fileSizeMB) ?? 0;
   const net = market.listPriceIncludesTax && market.taxPercent ? listPrice / (1 + market.taxPercent / 100) : listPrice;
   const delivery = roundMoney(p.deliveryPerMB * fileSizeMB, market.decimals);

@@ -1,13 +1,16 @@
 /**
- * The spec files: where every platform number lives. This card lists them
- * with their age and sources; the editor checks a file before saving it as
- * your own copy in the library, and can go back to the file that came with
- * the app.
+ * The platform rules: where every platform number lives. This card lists the
+ * files with their age and sources; the editor checks a file before saving it
+ * as your own copy in the library, and can go back to the file that came with
+ * the app. Above the text, the numbers that change most (currency rates,
+ * printing costs, royalty rates) can be changed in a short form, and mistakes
+ * are told in words with their line.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ExternalLink, Pencil } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Pencil, Search } from 'lucide-react';
 import {
-  SPEC_FILES, bundledSpecsDir, inspectSpecFile, joinPath, markVerified, readSpecFile, resetSpecFile, saveSpecFile, type SpecFileInfo,
+  SPEC_FILES, bundledSpecsDir, inspectSpecFile, joinPath, markVerified, quickCostGroups, quickCosts, quickCurrencies, quickRates, readSpecFile, resetSpecFile, saveSpecFile,
+  setQuickNumber, specProblemsInWords, type QuickNumber, type SpecFileInfo,
 } from '@borderless/core';
 import { useStore } from '../state/store';
 import { FailNotice, Modal } from '../ui/kit';
@@ -151,7 +154,42 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
   }, [host, library, props.file, toastError]);
 
   const info = inspectSpecFile(props.file, text || '{}');
+  const problems = useMemo(() => (info.valid ? [] : specProblemsInWords(text || '{}', info.errors)), [info.valid, info.errors, text]);
   const changed = text !== saved;
+
+  /** Select a line of the text and scroll it into view. */
+  const showLine = (line: number) => {
+    const el = box.current;
+    if (!el) return;
+    const value = el.value;
+    let start = 0;
+    for (let l = 1; l < line && start >= 0; l++) start = value.indexOf('\n', start) + 1;
+    const end = value.indexOf('\n', start);
+    el.focus();
+    el.setSelectionRange(start, end < 0 ? value.length : end);
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 18;
+    el.scrollTop = Math.max(0, (line - 4) * lineHeight);
+  };
+
+  // Find in the text: Enter or "Next" selects the next place, from the cursor on.
+  const [find, setFind] = useState('');
+  const [found, setFound] = useState<{ at: number; of: number } | null>(null);
+  const findNext = () => {
+    const el = box.current;
+    const word = find.trim().toLowerCase();
+    if (!el || !word) return;
+    const hay = el.value.toLowerCase();
+    const places: number[] = [];
+    for (let at = hay.indexOf(word); at >= 0; at = hay.indexOf(word, at + 1)) places.push(at);
+    if (places.length === 0) { setFound({ at: 0, of: 0 }); return; }
+    const from = el.selectionEnd ?? 0;
+    const k = Math.max(0, places.findIndex((p) => p >= from));
+    const pos = places[k] ?? places[0];
+    const line = el.value.slice(0, pos).split('\n').length;
+    showLine(line);
+    el.setSelectionRange(pos, pos + word.length);
+    setFound({ at: places.indexOf(pos) + 1, of: places.length });
+  };
   const save = async () => {
     try {
       const current = box.current?.value ?? text;
@@ -216,17 +254,149 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
           )}
         </div>
         <div className="spec-main">
-          <textarea ref={box} className="textarea spec-text" spellCheck={false} defaultValue="" onInput={typed} />
+          {text && info.valid && <QuickForm file={props.file} text={text} onChange={(next) => setText(next)} />}
+          <div className="spec-find" role="search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              className="input small" type="search" placeholder="Find in the text" aria-label="Find in the text" value={find}
+              onChange={(e) => { setFind(e.target.value); setFound(null); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); findNext(); } }}
+            />
+            <button type="button" className="btn small" disabled={!find.trim()} onClick={findNext}>Next</button>
+            {found && <span className="small dim" role="status">{found.of === 0 ? 'Not found.' : `${found.at} of ${found.of}`}</span>}
+          </div>
+          <textarea ref={box} className="textarea spec-text" spellCheck={false} defaultValue="" onInput={typed} aria-label={`The text of ${meta.label}`} />
           {info.valid
             ? <div className="small" style={{ color: 'var(--ok)', marginTop: 6 }}><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> The file is valid{changed ? '. Not saved yet.' : origin === 'user' ? ' and in use (your copy).' : ' (the one that came with the app).'}</div>
             : (
-              <div className="notice fail small selectable" style={{ marginTop: 6, display: 'block' }}>
-                <b>{info.errors.length === 1 ? 'One thing' : `${info.errors.length} things`} must be fixed before this can be saved:</b>
-                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>{info.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+              <div className="notice fail small selectable" style={{ marginTop: 6, display: 'block' }} role="alert">
+                <b>{problems.length === 1 ? 'One thing' : `${problems.length} things`} must be fixed before this can be saved:</b>
+                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                  {problems.map((p, i) => (
+                    <li key={i}>
+                      {p.text}
+                      {p.line !== null && <>{' '}<button type="button" className="link-button" onClick={() => showLine(p.line!)}>Show line {p.line}</button></>}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** A number in a table cell: applied when the cell is left or Enter is pressed, never while it is not a number. A comma works as the decimal sign. */
+function NumberCell(props: { label: string; value: number; onApply: (v: number) => void }) {
+  const [typed, setTyped] = useState(String(props.value));
+  useEffect(() => setTyped(String(props.value)), [props.value]);
+  const parsed = Number(typed.trim().replace(',', '.'));
+  const bad = typed.trim() === '' || !Number.isFinite(parsed) || parsed < 0;
+  const apply = () => { if (!bad && parsed !== props.value) props.onApply(parsed); else if (bad) setTyped(String(props.value)); };
+  return (
+    <input
+      className="input small" inputMode="decimal" aria-label={props.label} value={typed} aria-invalid={bad || undefined}
+      onChange={(e) => setTyped(e.target.value)} onBlur={apply}
+      onKeyDown={(e) => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') setTyped(String(props.value)); }}
+    />
+  );
+}
+
+/** The numbers that change most, above the text of a rules file. Each change replaces only that number in the text. */
+function QuickForm(props: { file: string; text: string; onChange: (next: string) => void }) {
+  const toastError = useStore((s) => s.toastError);
+  const [type, setType] = useState<'paperback' | 'hardcover'>('paperback');
+  const [size, setSize] = useState<'regular' | 'large'>('regular');
+  const groups = useMemo(() => (props.file === 'currencies.json' ? [] : quickCostGroups(props.text, type)), [props.file, props.text, type]);
+  const [groupIn, setGroup] = useState('');
+  const group = groups.some((g) => g.id === groupIn) ? groupIn : groups[0]?.id ?? '';
+  const set = (q: QuickNumber, v: number) => {
+    try {
+      props.onChange(setQuickNumber(props.text, q, v));
+    } catch (e) {
+      toastError(`${q.label} was not changed.`, e);
+    }
+  };
+
+  if (props.file === 'currencies.json') {
+    const cur = quickCurrencies(props.text);
+    if (!cur) return null;
+    return (
+      <details className="spec-quick" open>
+        <summary><b>Currency rates</b> <span className="dim small">(how much of each currency 1 {cur.base} buys)</span></summary>
+        <p className="small dim" style={{ margin: '6px 0' }}>Look up today&apos;s rates (for example on your bank&apos;s website), type them here, then press &quot;I checked the sources today&quot; and &quot;Save as my copy&quot;.</p>
+        <div className="spec-quick-grid">
+          {cur.rows.map((r) => (
+            <label key={r.code} className="spec-rate">
+              <span>1 {cur.base} =</span>
+              <NumberCell label={`${r.code} for 1 ${cur.base}`} value={r.value} onApply={(v) => set(r, v)} />
+              <span>{r.code}</span>
+            </label>
+          ))}
+        </div>
+      </details>
+    );
+  }
+
+  if (!['kdp.json', 'ingramspark.json', 'draft2digital.json'].includes(props.file) || groups.length === 0) return null;
+  const costs = quickCosts(props.text, type, group, size);
+  const rates = quickRates(props.text, type);
+  return (
+    <details className="spec-quick" open>
+      <summary><b>Printing costs and royalties</b> <span className="dim small">(the numbers that change most)</span></summary>
+      <div className="row wrap" style={{ gap: 8, margin: '8px 0' }}>
+        <select className="select small" style={{ width: 'auto' }} aria-label="Format" value={type} onChange={(e) => setType(e.target.value as 'paperback' | 'hardcover')}>
+          <option value="paperback">Paperback</option>
+          <option value="hardcover">Hardcover</option>
+        </select>
+        <select className="select small" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Ink and paper" value={group} onChange={(e) => setGroup(e.target.value)}>
+          {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+        </select>
+        <select className="select small" style={{ width: 'auto' }} aria-label="Page size" value={size} onChange={(e) => setSize(e.target.value as 'regular' | 'large')}>
+          <option value="regular">Regular page sizes</option>
+          <option value="large">Large page sizes</option>
+        </select>
+      </div>
+      {costs.length === 0
+        ? <p className="small dim">This platform has no printing cost for this choice.</p>
+        : (
+          <table className="table small">
+            <thead><tr><th>Marketplace</th><th>Pages</th><th>Printing cost per book</th><th>Printing cost per page</th></tr></thead>
+            <tbody>
+              {costs.map((c, i) => (
+                <tr key={i}>
+                  <td>{c.marketLabel}</td>
+                  <td className="dim">{c.pages}</td>
+                  <td><span className="row" style={{ gap: 4 }}><span className="dim">{c.currency}</span><NumberCell label={`Printing cost per book, ${c.marketLabel}, ${c.pages}`} value={c.perBook.value} onApply={(v) => set(c.perBook, v)} /></span></td>
+                  <td><span className="row" style={{ gap: 4 }}><span className="dim">{c.currency}</span><NumberCell label={`Printing cost per page, ${c.marketLabel}, ${c.pages}`} value={c.perPage.value} onApply={(v) => set(c.perPage, v)} /></span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      {rates.length > 0 && (
+        <table className="table small" style={{ marginTop: 10 }}>
+          <thead><tr><th>Marketplace</th><th>What you are paid</th></tr></thead>
+          <tbody>
+            {rates.map((r) => (
+              <tr key={r.market}>
+                <td>{r.marketLabel}</td>
+                <td>
+                  <div className="row wrap" style={{ gap: '4px 14px' }}>
+                    {r.numbers.map((n, i) => (
+                      <label key={i} className="row" style={{ gap: 4 }}>
+                        <span className="dim">{n.label}{n.percent ? ' (%)' : ''}</span>
+                        <NumberCell label={`${n.label}, ${r.marketLabel}`} value={n.value} onApply={(v) => set(n, v)} />
+                      </label>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </details>
   );
 }

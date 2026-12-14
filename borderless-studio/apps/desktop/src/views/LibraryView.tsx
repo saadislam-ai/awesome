@@ -101,7 +101,7 @@ export function LibraryView() {
             <AlertTriangle size={16} />
             <div>
               The platform rules for {stale.map((s) => s!.displayName).join(', ')} were last checked more than six months ago.
-              Printing costs and file rules change, so please review them. <a href="#" onClick={(e) => { e.preventDefault(); setView('settings'); }}>Open the spec list</a>
+              Printing costs and file rules change, so please review them. <a href="#" onClick={(e) => { e.preventDefault(); useStore.getState().goTo({ view: 'settings', field: 'settings.platformRules' }); }}>Open Settings, Platform rules</a>
             </div>
           </div>
         )}

@@ -73,11 +73,11 @@ npm run cli -- tools                        show which helper tools were found
 | --- | --- |
 | Library | All books; new book, bring in a manuscript, restore from a backup, add an existing folder, series |
 | Write | The text with binder and inspector (details, review of changes, spelling and style check, assistant, history, search). The switch at the top changes to the outline, the index cards or the story bible; the split screen button keeps a second document in view |
-| Book | Details (with the publisher logo), editions (trim, paper, ISBN, large print), interior design with live pages, front and back matter, backups and versions |
+| Book | Details (with the publisher logo), formats (page size, paper, ISBN, large print), interior design with live pages, front and back matter, backups and versions |
 | Cover | Cover design for every format, ebook cover (also for a book that is only an ebook), 3D picture, and the IngramSpark spine width |
 | Export | Interiors, covers and ebooks with their checks; samples and advance copies; the manuscript for submission (typewriter style PDF); Word files; ebook preview and Kindle Previewer |
-| Publish | Prices, listing, ISBNs, checklist, marketing kit, audiobook preparation |
-| Settings | Appearance, publisher details, the optional assistant, helper tools, platform rules (spec files) |
+| Publish | Ready? (what is left before each upload), prices, listing, ISBNs, checklist, marketing kit, audiobook preparation |
+| Settings | Appearance, publisher details, the optional assistant, the programs the app uses and where they are, platform rules |
 
 ### Help, messages and saving
 
@@ -104,8 +104,10 @@ npm run cli -- tools                        show which helper tools were found
   makes the default library (Documents, Borderless Studio). In Settings,
   "Change..." next to the library folder points the app at another library.
 * **Each book remembers** the tab that was last open on Book and on Publish,
-  the listing sheet that was last shown, and the format, platform and kind
-  of cover last shown on Cover. This is kept in the app
+  the listing sheet that was last shown, the format, platform and kind
+  of cover last shown on Cover, the format shown in the page view of
+  Interior design and whether its safe zone is shown, and the card sizes
+  and paper of the marketing kit. This is kept in the app
   settings, not in the book folder.
 
 ### The Library
@@ -121,7 +123,7 @@ npm run cli -- tools                        show which helper tools were found
   books, and no Arabic paperbacks), its box is unticked for those formats
   and a sentence says so and where the book goes instead; the box can be
   ticked again. A book with no print platform is an ebook only book: it has
-  no paperback until you add one under Book, Editions, and the dialog does
+  no paperback until you add one under Book, Formats, and the dialog does
   not ask for a page size. These facts come from the platform rules in
   `specs/`, not from the app.
 * **The cards.** Each book has one card, even after the library folder was
@@ -211,7 +213,7 @@ each file):
   number came from (your own interior PDF, or the interior last built for
   IngramSpark), opens the template generator, reads the template size from
   the template PDF and takes the spine width printed on it. The same boxes
-  are on the Book screen, under Editions. Until the width is typed, the
+  are on the Book screen, under Formats. Until the width is typed, the
   preview draws the spine at an estimate from the page count and says so
   once, above the preview; "Build cover file" waits for the real width.
 * **Picture sizes.** Under each picture the screen gives its size in pixels
@@ -299,6 +301,93 @@ each file):
   is optional, and to press the button again afterwards.
 * **The Word manuscript** numbers its pages from the first page of text, as
   the PDF manuscript does: the title page has no number.
+
+### The Book screen
+
+* **Details.** When the title and subtitle together are longer than a shop
+  allows, a red line under Title says so, for example "Amazon KDP allows
+  200 characters for the title and subtitle together; this has 246." When
+  the title is too long for one line at the top of a page, a notice says
+  where it will be cut, and the field "Short title for the tops of pages"
+  lets you choose the words yourself (it can also be filled in for any
+  book). Removing a person shows "Removed Ann Editor, the editor." with
+  "Undo".
+* **Formats** (the tab was called Editions). Each paperback, hardcover and
+  ebook has its own ISBN; an empty ISBN field explains what an ISBN is and
+  where Australian publishers buy one, and "Choose from your ISBNs" opens
+  Publish, ISBNs at that format. "Page size" is grouped by who prints it.
+  When a platform does not take books in the book's language, one notice
+  names the language, gives that platform's note and has a button to untick
+  it, for example "Untick Amazon KDP".
+* **Interior design.** The running head choices say which pages they are
+  for: "Even pages (left hand) show" and "Odd pages (right hand) show"; in
+  a book read from right to left the sides are the other way round, and so
+  is "On an odd page" for chapter openings. Above the page view a legend
+  explains the marks ("Pink: the printer allows no text or pictures here.
+  Blue dashes: the edge of your text."), "Show the safe zone" switches them
+  off, and the line under the pages names the platforms in full ("Smallest
+  margins allowed by Amazon KDP and IngramSpark: ..."). A format that
+  prints your own interior PDF shows the pages of that PDF instead.
+* **The printed pages.** A running head always stays on one line: a title
+  too long for that is cut at a whole word and ends with an ellipsis, or the
+  short title is used. A chapter that opens with speech and a drop capital
+  keeps its opening quotation mark, set smaller just before the large
+  letter and inside the text, so nothing reaches into the margin the
+  printer needs (also in the ebook and the Word file). Bringing such a PDF
+  back in as a manuscript reads the mark and the letter as one word again.
+  Chapter numbers in capitals
+  print as "CHAPTER ONE". Nothing in the book prints smaller than 7 pt:
+  footnotes and their numbers, the copyright page and the group names of
+  the "Also by" page keep at least that size even with a small body type.
+
+### The Publish screen
+
+* **Ready?** is the first tab. It has one block for each platform and
+  format, for example "Amazon KDP paperback", with what is still left in a
+  numbered list, each with a button to the place where it is done ("Open
+  Export", "Open Book, Formats", "Open Publish, Listing"). It uses the
+  checks the app already runs: files not built, or older than your last
+  change, failed checks, a missing author or ISBN, listing problems and
+  prices that cannot be worked out. A block with nothing left says "Ready
+  to upload. Files built today at 10:42 am."
+* **Prices** ("Earnings per copy"). Before the first build the printing
+  costs are worked out from an estimate of the page count, made from the
+  word count, the page size and the design, and one line says so: "Printing
+  costs are estimated from 62,498 words (about 208 pages for the
+  paperback). Build the interior on Export for exact figures." "Change the
+  estimate" lets you type your own. A format a platform cannot print gets
+  one sentence with the reason and what to do instead of a table. The
+  column headings explain themselves when the pointer rests on them, and
+  the royalty and tax are said in words ("50% royalty", "includes 7% tax
+  added at the checkout").
+* **Listing.** Above the sheet buttons, "Fix these before you send
+  anything out" lists what is wrong in the book (no author, an ISBN with a
+  typing mistake, a price below a shop's lowest) with buttons to fix it,
+  and the sheet marks each wrong value. The description check counts words
+  for every shop ("The description has 40 words. Most product pages do
+  better with 150 to 300 words."), and the counter keeps the characters for
+  the limit ("272 of 4,000 characters (KDP counts its formatting codes)").
+  An empty "About the author" is filled from the About the Author page,
+  with the note "Taken from your About the Author page. Edit it here to use
+  different words." Platforms that do not take the book's language are
+  left out, with a line that says so.
+* **ISBNs.** The register is called "Your ISBNs", with a short explanation
+  of what an ISBN is and examples that are valid ISBNs
+  (978-0-6480000-0-6 and 978-0-6480000-1-3).
+* **Checklist** shows only the steps of platforms each format can use.
+* **Marketing** runs the same checks before making the kit, and asks
+  "Make the kit anyway?" when the sell sheet would go out without an author
+  name.
+
+### Settings
+
+* **Tools** lists each program the app uses with its "Location" and a
+  "Choose..." button, for a program installed somewhere the app does not
+  look. On a Mac you can choose the app in Applications; the program inside
+  it is used. EPUBCheck is its .jar file. "Use the usual one" forgets the
+  choice. The choice is kept in the app settings and used from then on.
+* **Platform rules** are described under
+  [Updating the platform spec files](#updating-the-platform-spec-files).
 
 ### What is different from the original plan
 
@@ -594,7 +683,7 @@ little differently (about 8 of 255 levels on average, more in deep cyan).
 
 **My own cover PDF.** The Cover screen has "Cover file" with "Made here" and
 "My own cover PDF", for the edition, platform and kind of cover chosen at the
-top. It is on the Cover screen, not under Editions, because a cover PDF is
+top. It is on the Cover screen, not under Formats, because a cover PDF is
 made for one platform and one page count, and that screen already shows them
 with the guides of the cover the platform needs; the PDF is shown under those
 guides. It is checked at once: size with bleed and spine (half a millimetre,
@@ -605,13 +694,14 @@ area. A wrong size is named with its cause, for example "This PDF is 11.7 x
 spine is 0.06 in too narrow." and "Ask your designer for a new file for 204
 pages." The ebook cover is still made from the design on the Cover screen.
 
-**My own interior PDF.** Book, Editions has "Interior" for each paperback and
+**My own interior PDF.** Book, Formats has "Interior" for each paperback and
 hardcover: "Typeset from the manuscript" or "My own interior PDF". The PDF is
 checked for each platform of the edition: page size against the trim size
 (with or without bleed), page count against the platform's limits, fonts
 embedded, margins and pictures. Its page count sets the spine width of the
 cover. The ebook, samples and advance reader copies are still made from the
-manuscript.
+manuscript. The page view of Book, Interior design shows the pages of your PDF
+for that format, with a note that the design is not used for it.
 
 **On export.** The Export screen lists the files that come from your own PDFs
 and marks each one "Your own PDF". "Check and copy" copies it into the
@@ -662,12 +752,21 @@ months.
 
 To change a rule:
 
-1. Open **Settings** in the app and find the file under "Platform rules
-   (spec files)". Press **Open**. You see the text of the file, its sources
-   as links, and the parts that are not yet confirmed against an official
-   page.
-2. Change the value. The app checks the file as you type and says in plain
-   words what is wrong; a file with a mistake cannot be saved.
+1. Open **Settings** in the app and find the file under "Platform rules".
+   Press **Open**. You see the text of the file, its sources as links, and
+   the parts that are not yet confirmed against an official page.
+2. Change the value. The numbers that change most have a short form above
+   the text: for Currency rates one row for each currency ("1 AUD = 0.666586
+   USD"); for Amazon KDP, IngramSpark and Draft2Digital the printing cost per
+   book and per page for each marketplace (choose the format, the ink and
+   paper, and regular or large page sizes) and what you are paid (royalty
+   rates, or IngramSpark's lowest wholesale discount and its fee). A number
+   changed there replaces only that number in the text. Anything else is
+   changed in the text itself; the Find box above it finds a word (Enter
+   goes to the next place). The app checks the file as you type and says in
+   plain words what is wrong, with the line, for example "Line 2: a
+   quotation mark is missing before the name." and a button that shows that
+   line; a file with a mistake cannot be saved.
 3. After comparing the file with its sources, press **I checked the sources
    today**. That sets the date and clears the six month warning.
 4. Press **Save as my copy**. Your copy is stored in the `specs` folder of
@@ -689,12 +788,14 @@ me. Where they concern a platform rule they are marked in the spec files too.
 1. **IngramSpark wholesale discount of 30 percent.** Every published minimum
    is higher: 40 percent for the US and Canada, 35 percent for the UK, EU and
    Australia. Check on the title setup page what your account really allows.
-   The pricing calculator will use your 30 percent but warn about it.
+   The pricing calculator now uses the published lowest discount of each
+   market while the discount box on Publish, Prices is empty. If you type 30
+   there, it uses your 30 percent but warns about it.
 2. **IngramSpark spine width and template size.** IngramSpark publishes no
    spine formula. Take the spine width from its cover template generator for
    the exact page count and paper, and enter it on the Cover screen, in the
    "IngramSpark spine width" panel (the same boxes are on the Book screen,
-   under Editions). IngramSpark also asks that the cover file keeps the document
+   under Formats). IngramSpark also asks that the cover file keeps the document
    size of its template. When you enter that size, or let the app read it
    from the template PDF, the cover is exported on a sheet of that size with
    the cover in the centre. A real template could not be examined while this
@@ -1012,7 +1113,7 @@ A **typed passage** (`:::typed` in the text, or the Typed passage button on
 the Write screen) prints a letter, note or telegram inside the story in a
 typewriter face, set in from the left with its lines kept. Choose the face
 under "Typed passages" on the Design tab. In the ebook it is embedded when
-"Embed the book's typeface" (Book, Editions) is on, in the styles the
+"Embed the book's typeface" (Book, Formats) is on, in the styles the
 passages use;
 otherwise the reader's own Courier is named.
 

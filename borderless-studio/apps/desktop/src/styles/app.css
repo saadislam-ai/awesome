@@ -765,3 +765,49 @@ button.save-sign.fail {
   .export-todo { flex-wrap: wrap; }
   .export-todo-buttons { max-width: none; width: 100%; justify-content: flex-start; padding-left: 23px; }
 }
+
+/* ------------------------------------------------------------ BOOK, PUBLISH AND SETTINGS lane: ready tab, price estimates, sheet problems, page size legend, tool locations, platform rules form */
+.estimate-line { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--sunken); }
+.estimate-line .link-button { font-size: inherit; }
+.price-low { color: var(--fail); margin-top: 3px; white-space: normal; text-align: right; }
+.sheet-row.bad .sheet-value { outline: 2px solid var(--fail); outline-offset: 2px; border-radius: 4px; }
+.sheet-problem { color: var(--fail); display: flex; gap: 5px; align-items: flex-start; margin-top: 4px; }
+.sheet-problem svg { flex: none; margin-top: 2px; }
+.sendout .issue { align-items: flex-start; }
+.sendout .issue > .selectable { flex: 1; min-width: 0; }
+.ready-block { border-left: 4px solid var(--warn); }
+.ready-block.done { border-left-color: var(--ok); }
+.ready-block h3 { margin: 0; }
+.ready-left { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ready-left li { display: flex; gap: 8px; align-items: flex-start; }
+.ready-left li > .grow { min-width: 0; overflow-wrap: anywhere; }
+.ready-left li > .btn { flex: none; }
+.page-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+/* The pages never shrink under the legend and notes above them: the page view scrolls instead. */
+.preview > .spread { flex: 1 0 auto; }
+.page-legend .swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+/* Drawn on white, as the marks are on the page pictures, so they look the same in the dark theme. */
+.page-legend .swatch.pink { background: linear-gradient(rgba(220, 40, 60, 0.22), rgba(220, 40, 60, 0.22)) #fff; }
+.page-legend .swatch.red { border: 1.5px solid rgba(220, 40, 60, 0.8); background: #fff; }
+.page-legend .swatch.blue { border: 1.5px dashed #3a7bd5; background: #fff; }
+.tool-location { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.tool-location .input { min-width: 0; text-overflow: ellipsis; }
+.table tr.tool-row td { border-bottom: none; padding-bottom: 2px; }
+.table tr.tool-location-row td { padding-top: 0; }
+.tool-location-row .field { margin: 0; }
+.spec-main { min-width: 0; }
+.spec-quick { margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; max-height: 34vh; overflow: auto; }
+.spec-quick summary { cursor: pointer; }
+.spec-quick table { width: 100%; }
+.spec-quick td, .spec-quick th { padding: 3px 6px; }
+.spec-quick .input { width: 90px; min-width: 70px; }
+.spec-quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; }
+.spec-rate { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.spec-find { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.spec-find .input { width: 220px; }
+.spec-editor:has(.spec-quick[open]) .spec-text { height: 40vh; }
+.isbn-explain { line-height: 1.55; }
+.running-warning { margin-top: 6px; }
+@media (max-width: 760px) {
+  .tool-location { grid-template-columns: 1fr; }
+}

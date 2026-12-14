@@ -4,9 +4,10 @@
  */
 import { useState, type ReactNode } from 'react';
 import {
-  TEMPLATE_IDS, TEMPLATE_PRESETS, designFromTemplate, designWithBodyFont, isTypewriterFont, type Book, type Design, type FontKind,
+  TEMPLATE_IDS, TEMPLATE_PRESETS, designFromTemplate, designWithBodyFont, isTypewriterFont, languageInfo, type Book, type Design, type FontKind,
 } from '@borderless/core';
 import { useBookEditor } from '../../ui/useBook';
+import { useStore } from '../../state/store';
 import { Field, NumberField, Seg } from '../../ui/kit';
 import { HelpLink } from '../../help/HelpLink';
 import { FontOptions } from '../../editor/FontOptions';
@@ -61,8 +62,19 @@ export function DesignTab() {
   const d = book.design;
   const set = (change: (d: D) => void) => update((b: Book) => change(b.design));
   const printFormats = book.formats.filter((f) => f.type !== 'ebook');
-  const [formatId, setFormatId] = useState(printFormats.find((f) => f.enabled)?.id ?? printFormats[0]?.id ?? '');
+  const rememberForBook = useStore((s) => s.rememberForBook);
+  const recallForBook = useStore((s) => s.recallForBook);
+  // The format shown in the preview last time for this book comes back.
+  const [formatId, setFormatIdIn] = useState(() => {
+    const kept = recallForBook<string>('designPreviewFormat', '');
+    return printFormats.some((f) => f.id === kept) ? kept : printFormats.find((f) => f.enabled)?.id ?? printFormats[0]?.id ?? '';
+  });
+  const setFormatId = (id: string) => { setFormatIdIn(id); rememberForBook('designPreviewFormat', id); };
   const custom = d.customMargins ?? { top: 0.8, bottom: 0.9, inside: 0.85, outside: 0.65 };
+  // A right-to-left book is bound on the right: page 1 is a left hand page, so even pages are on the right.
+  const rtl = languageInfo(book.language).dir === 'rtl';
+  const evenSide = rtl ? 'right' : 'left';
+  const oddSide = rtl ? 'left' : 'right';
 
   return (
     <div className="design">
@@ -116,8 +128,8 @@ export function DesignTab() {
         <Group title="Running heads and page numbers">
           <div className="checks"><Check label="Running heads" name="design.runningHeads" help="running-head" checked={d.runningHeads.enabled} onChange={(v) => set((x) => { x.runningHeads.enabled = v; })} /></div>
           <div className="grid2">
-            <Sel label="Left hand pages show" name="design.runningHeads.verso" value={d.runningHeads.verso} options={[['author', 'Author'], ['title', 'Book title'], ['part', 'Part title'], ['chapter', 'Chapter title'], ['none', 'Nothing']]} onChange={(v) => set((x) => { x.runningHeads.verso = v; })} />
-            <Sel label="Right hand pages show" name="design.runningHeads.recto" value={d.runningHeads.recto} options={[['title', 'Book title'], ['chapter', 'Chapter title'], ['part', 'Part title'], ['none', 'Nothing']]} onChange={(v) => set((x) => { x.runningHeads.recto = v; })} />
+            <Sel label={`Even pages (${evenSide} hand) show`} name="design.runningHeads.verso" value={d.runningHeads.verso} options={[['author', 'Author'], ['title', 'Book title'], ['part', 'Part title'], ['chapter', 'Chapter title'], ['none', 'Nothing']]} onChange={(v) => set((x) => { x.runningHeads.verso = v; })} />
+            <Sel label={`Odd pages (${oddSide} hand) show`} name="design.runningHeads.recto" value={d.runningHeads.recto} options={[['title', 'Book title'], ['chapter', 'Chapter title'], ['part', 'Part title'], ['none', 'Nothing']]} onChange={(v) => set((x) => { x.runningHeads.recto = v; })} />
             <Sel label="Style" name="design.runningHeads.style" value={d.runningHeads.style} options={[['smallcaps', 'Small capitals'], ['italic', 'Italic'], ['caps', 'Capitals'], ['plain', 'Plain']]} onChange={(v) => set((x) => { x.runningHeads.style = v; })} />
             <Sel label="Position" name="design.runningHeads.align" value={d.runningHeads.align} options={[['center', 'Centred'], ['outside', 'Outside edge']]} onChange={(v) => set((x) => { x.runningHeads.align = v; })} />
             <Num label="Size (pt)" name="design.runningHeads.size" what="Running head size" value={d.runningHeads.sizePt} min={6} max={14} step={0.25} onChange={(v) => set((x) => { x.runningHeads.sizePt = v; })} />
@@ -131,7 +143,7 @@ export function DesignTab() {
 
         <Group title="Chapter openings">
           <div className="grid2">
-            <Sel label="Chapters start" name="design.chapter.start" value={d.chapterOpener.startOn} options={[['any', 'On the next page'], ['recto', 'On a right hand page']]} onChange={(v) => set((x) => { x.chapterOpener.startOn = v; })} />
+            <Sel label="Chapters start" name="design.chapter.start" value={d.chapterOpener.startOn} options={[['any', 'On the next page'], ['recto', `On an odd page (${oddSide} hand)`]]} onChange={(v) => set((x) => { x.chapterOpener.startOn = v; })} />
             <Num label="Drop from the top" name="design.chapter.sink" value={d.chapterOpener.sink} min={0} max={0.6} step={0.02} hint="Share of the page height left empty above the heading." onChange={(v) => set((x) => { x.chapterOpener.sink = v; })} />
             <Sel label="Chapter number" name="design.chapter.number" value={d.chapterOpener.numberStyle} options={[['none', 'None'], ['arabic', '1'], ['roman', 'I'], ['words', 'One'], ['chapter-arabic', 'Chapter 1'], ['chapter-words', 'Chapter One'], ['chapter-roman', 'Chapter I']]} onChange={(v) => set((x) => { x.chapterOpener.numberStyle = v; })} />
             <Sel label="Number set in" name="design.chapter.numberCase" help="small-capitals" value={d.chapterOpener.numberCase} options={[['smallcaps', 'Small capitals'], ['upper', 'Capitals'], ['as-is', 'As written']]} onChange={(v) => set((x) => { x.chapterOpener.numberCase = v; })} />
@@ -177,7 +189,7 @@ export function DesignTab() {
 
       <div className="design-preview">
         {printFormats.length === 0
-          ? <div className="empty"><h2>No print edition</h2><p>Add a paperback or hardcover edition to see its pages.</p></div>
+          ? <div className="empty"><h2>No print format</h2><p>Add a paperback or hardcover under Book, Formats to see its pages.</p></div>
           : <PagePreview formats={printFormats} formatId={formatId} onFormat={setFormatId} refreshKey={rev} />}
       </div>
     </div>

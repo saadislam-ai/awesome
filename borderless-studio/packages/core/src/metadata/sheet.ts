@@ -6,6 +6,7 @@ import type { Book, BookFormat } from '../model/book';
 import { authorsLine } from '../model/book';
 import type { PlatformSpec } from '../specs/schema';
 import type { PriceRow } from '../pricing/reach';
+import { validateIsbn } from '../isbn';
 import { descriptionHtml, descriptionPlain, type Listing } from './listing';
 
 export interface SheetField {
@@ -15,6 +16,8 @@ export interface SheetField {
   note?: string;
   /** Long values (descriptions) are shown in a box of their own. */
   long?: boolean;
+  /** A value that is wrong and must not be entered as it is, in words: shown in red beside it. */
+  problem?: string;
 }
 
 export interface ListingSheet {
@@ -37,7 +40,17 @@ export interface SheetInput {
   /** Whether the cover file carries its own barcode. */
   coverHasBarcode?: boolean;
   isbnDisplay?: string;
-  ingramDiscountPercent?: number;
+  /** The wholesale discount typed in on Publish, Prices; null: the lowest each market allows. */
+  ingramDiscountPercent?: number | null;
+}
+
+/** The wholesale discount in words: the one typed in, or the lowest of each market. */
+function discountLine(input: SheetInput): string {
+  if (input.ingramDiscountPercent === undefined) return '';
+  if (input.ingramDiscountPercent !== null) return `${input.ingramDiscountPercent}%`;
+  const markets = (input.spec.pricing.print?.marketplaces ?? []).filter((m) => m.discount);
+  if (!markets.length) return 'The lowest your account allows';
+  return `The lowest allowed in each market: ${markets.map((m) => `${m.discount!.min}% in ${m.label}`).join(', ')}`;
 }
 
 const LANGUAGE_NAME: Record<string, string> = { en: 'English', bn: 'Bengali (Bangla)', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', hi: 'Hindi', ar: 'Arabic', pt: 'Portuguese', nl: 'Dutch', ja: 'Japanese' };
@@ -134,7 +147,7 @@ export function listingSheet(input: SheetInput): ListingSheet {
     add('On sale date', book.publicationDate, 'Usually the same as the publication date.');
     add('List prices', priceLines, 'Prices are entered without tax.', true);
     if (!isEbook) {
-      add('Wholesale discount', input.ingramDiscountPercent !== undefined ? `${input.ingramDiscountPercent}%` : '', 'Use the lowest your account allows in each market to keep the price low.');
+      add('Wholesale discount', discountLine(input), 'Use the lowest your account allows in each market to keep the price low.');
       add('Returns', 'No', 'Accepting returns can cost you the printing of every returned copy.');
     }
   } else {
@@ -150,11 +163,38 @@ export function listingSheet(input: SheetInput): ListingSheet {
     add('Cover file', isEbook ? input.files?.ebookCover ?? '' : input.files?.cover ?? '');
     add('Price', priceLines, isEbook && prices.some((p) => p.price === 0) ? 'A price of 0.00 makes the ebook free where stores allow it.' : undefined, true);
   }
+  markProblems(f, input);
   return {
     title: `${spec.displayName}: ${format.label || format.type}`,
     platform: spec.platform, formatId: format.id,
-    fields: f.filter((x) => x.value !== '' || x.note),
+    fields: f.filter((x) => x.value !== '' || x.note || x.problem),
   };
+}
+
+/** Mark the values the platform will refuse, or that would go out wrong: a title that is too long, a missing author, an ISBN with a typing mistake, a price below the lowest. */
+function markProblems(fields: SheetField[], input: SheetInput): void {
+  const { book, format, spec } = input;
+  const name = spec.displayName;
+  const field = (label: string | RegExp) => fields.find((x) => (typeof label === 'string' ? x.label === label : label.test(x.label)));
+  const max = spec.listing?.titleSubtitleMaxChars;
+  const length = `${book.title}${book.subtitle ? ': ' + book.subtitle : ''}`.length;
+  const title = field('Title');
+  if (title && max && length > max) title.problem = `Too long: ${name} allows ${max} characters for the title and subtitle together; this has ${length}. Shorten it under Book, Details.`;
+  if (!book.contributors.some((c) => c.name.trim())) {
+    const author = field('Author') ?? field('Author: last name');
+    if (author) author.problem = 'Missing: the book has no author name. Type it under Book, Details, People.';
+  }
+  const isbn = field('ISBN');
+  if (isbn && format.isbn) {
+    const v = validateIsbn(format.isbn);
+    const why = v.problem ?? 'It is not a valid ISBN.';
+    if (!v.valid) isbn.problem = `Not valid: ${why.charAt(0).toLowerCase()}${why.slice(1)} Do not enter it. Correct it under Book, Formats.`;
+  }
+  const low = (input.prices ?? []).filter((p) => p.price !== null && p.minimum !== null && p.price < p.minimum - 1e-9);
+  const prices = field(/^(List prices|Price)$/);
+  if (prices && low.length) {
+    prices.problem = low.map((p) => `${p.marketLabel}: ${p.currency} ${p.price!.toFixed(p.decimals)} is below ${name}'s lowest price of ${p.currency} ${p.minimum!.toFixed(p.decimals)}; ${name} will refuse it.`).join(' ');
+  }
 }
 
 /** The sheet as plain text, for the exports folder. */
@@ -164,9 +204,11 @@ export function sheetText(sheet: ListingSheet, book: Book): string {
     if (field.long || field.value.includes('\n')) {
       lines.push(`${field.label.toUpperCase()}`);
       if (field.note) lines.push(`(${field.note})`);
+      if (field.problem) lines.push(`WRONG: ${field.problem}`);
       lines.push(field.value, '');
     } else {
       lines.push(`${field.label.toUpperCase()}: ${field.value}${field.note ? `   (${field.note})` : ''}`);
+      if (field.problem) lines.push(`   WRONG: ${field.problem}`);
     }
   }
   return lines.join('\n').trimEnd() + '\n';

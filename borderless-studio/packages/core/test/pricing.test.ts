@@ -207,13 +207,29 @@ describe('Reach First plan', () => {
   });
 
   it('warns that a 30% IngramSpark discount is below the published minimums and shows the fallback price', () => {
-    const au = row('paperback/ingramspark/AU');
+    // The discount is typed in here: without one, each market uses its published minimum (next test).
+    const thirty = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({ ingramDiscountPercent: 30 }), pages, ebookFileSizeMB: 0.3 });
+    const au = thirty.rows.find((r) => r.key === 'paperback/ingramspark/AU')!;
     expect(au.cost).toBe(7.61);
     expect(au.minimum).toBe(11.18);
     expect(au.price).toBe(11.99);
     expect(au.notes.join(' ')).toMatch(/below the published minimum of 35% for Australia.*lowest price becomes 12\.99/);
-    expect(plan.warnings.join(' ')).toMatch(/below every minimum IngramSpark publishes/);
-    expect(plan.notes.join(' ')).toMatch(/Expanded Distribution switched off/);
+    expect(thirty.warnings.join(' ')).toMatch(/below every minimum IngramSpark publishes/);
+    expect(thirty.notes.join(' ')).toMatch(/Expanded Distribution switched off/);
+  });
+
+  it('uses the lowest IngramSpark discount of each market when none is typed in', () => {
+    expect(settings.ingramDiscountPercent).toBeNull();
+    const au = row('paperback/ingramspark/AU');
+    expect(au.cost).toBe(7.61);
+    // the price the 30% case above says it becomes at the published 35%
+    expect(au.price).toBe(12.99);
+    expect(au.notes.join(' ')).not.toMatch(/below the published minimum/);
+    expect(au.rateNote).toMatch(/less the 35% wholesale discount \(the lowest IngramSpark allows here\)/);
+    const us = row('paperback/ingramspark/US');
+    expect(us.rateNote).toMatch(/less the 40% wholesale discount/);
+    expect(us.problems).toEqual([]);
+    expect(plan.warnings.join(' ')).not.toMatch(/below every minimum IngramSpark publishes/);
   });
 
   it('prices ebooks at the floor: 0.99 on Kindle, and free on Draft2Digital when a free ebook is chosen', () => {
@@ -295,5 +311,68 @@ describe('Reach First plan', () => {
     expect(none.rows.find((r) => r.key === 'paperback/kdp/US')!.problems.join(' ')).toMatch(/Build the interior/);
     const estimate = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({ pagesEstimate: { paperback: 204 } }) });
     expect(estimate.rows.find((r) => r.key === 'paperback/kdp/US')!.cost).toBe(3.45);
+  });
+});
+
+describe('price tables that cannot be worked out, in words', () => {
+  const book = BookSchema.parse({
+    id: 'bk_blocked', title: 'Blocked', contributors: [{ name: 'A. Writer' }],
+    formats: [{ id: 'paperback', type: 'paperback', label: 'Paperback', trim: '5.5x8.5', paper: 'cream', platforms: ['kdp', 'ingramspark'] }],
+  });
+  const settings = PricingSettingsSchema.parse({});
+
+  it('asks for the page count once per table when nothing is built or estimated', () => {
+    const plan = buildReachPlan({ book, specs, settings });
+    const kdpBlock = plan.blocked.find((b) => b.platform === 'kdp')!;
+    expect(kdpBlock.reason).toBe('no-pages');
+    expect(kdpBlock.text).toBe('The price depends on the number of pages. Build the paperback on Export, or type an estimate of its pages.');
+  });
+
+  it('says once that a 10 page book is too thin, with the same limits as Export', () => {
+    const plan = buildReachPlan({ book, specs, settings, pages: { paperback: { kdp: 10 } } });
+    const kdpBlock = plan.blocked.find((b) => b.platform === 'kdp')!;
+    expect(kdpBlock.reason).toBe('pages');
+    expect(kdpBlock.text).toMatch(/^Amazon KDP cannot print this paperback: it has 10 pages and Amazon KDP prints 24 to \d+ pages at this size and paper\. Add pages, or untick Amazon KDP for this format\.$/);
+    expect(plan.blocked.filter((b) => b.platform === 'kdp')).toHaveLength(1);
+  });
+
+  it('calls an estimated page count "about"', () => {
+    const plan = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({ pagesEstimate: { paperback: 2000 } }) });
+    expect(plan.blocked.find((b) => b.platform === 'kdp')!.text).toMatch(/it will have about 2000 pages .*Choose a larger page size or a smaller type size, or untick Amazon KDP/);
+  });
+
+  it('marks rows priced from an estimate and leaves built ones alone', () => {
+    const est = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({ pagesEstimate: { paperback: 204 } }) });
+    expect(est.blocked).toEqual([]);
+    expect(est.rows.find((r) => r.key === 'paperback/kdp/US')!.pagesEstimated).toBe(true);
+    const built = buildReachPlan({ book, specs, settings, pages: { paperback: { kdp: 204, ingramspark: 206 } } });
+    expect(built.rows.find((r) => r.key === 'paperback/kdp/US')!.pagesEstimated).toBe(false);
+  });
+
+  it('names a size the platform does not print', () => {
+    const odd = BookSchema.parse({ ...book, formats: [{ ...book.formats[0], trim: '4.1x4.1' }] });
+    const plan = buildReachPlan({ book: odd, specs, settings, pages: { paperback: { kdp: 200 } } });
+    expect(plan.blocked.find((b) => b.platform === 'kdp')!.text).toMatch(/^Amazon KDP cannot print this paperback\. .*Choose another page size, paper or ink under Book, Formats, or untick Amazon KDP for this format\.$/);
+  });
+
+  it('explains the royalty rate and the tax in the reader\'s price', () => {
+    const plan = buildReachPlan({ book, specs, settings, pages: { paperback: { kdp: 204, ingramspark: 206 } } });
+    const us = plan.rows.find((r) => r.key === 'paperback/kdp/US')!;
+    expect(us.rateNote).toBe('Amazon KDP pays 50% of the list price below USD 9.99 and 60% from USD 9.99; printing is then taken off.');
+    const de = plan.rows.find((r) => r.key === 'paperback/kdp/DE')!;
+    expect(de.taxNote).toBe('plus 7% tax at the checkout');
+    expect(de.shelfTaxNote).toBe('includes 7% tax added at the checkout');
+    const ingramAu = plan.rows.find((r) => r.key === 'paperback/ingramspark/AU')!;
+    expect(ingramAu.rateNote).toMatch(/^IngramSpark pays the list price less the 35% wholesale discount \(the lowest IngramSpark allows here\) and its [\d.]+% fee; printing is then taken off\.$/);
+    const typed = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({ ingramDiscountPercent: 30 }), pages: { paperback: { kdp: 204, ingramspark: 206 } } });
+    expect(typed.rows.find((r) => r.key === 'paperback/ingramspark/AU')!.rateNote).toMatch(/^IngramSpark pays the list price less your 30% wholesale discount and its [\d.]+% fee; printing is then taken off\.$/);
+  });
+
+  it('leaves out a platform that refuses the language, with one line', () => {
+    const bangla = BookSchema.parse({ ...book, language: 'bn' });
+    const plan = buildReachPlan({ book: bangla, specs, settings, pages: { paperback: { kdp: 204, ingramspark: 206 } } });
+    expect(plan.rows.some((r) => r.platform === 'kdp')).toBe(false);
+    expect(plan.leftOut).toEqual(['Amazon KDP does not accept paperbacks in Bangla, so it is not listed here.']);
+    expect(plan.rows.some((r) => r.platform === 'ingramspark')).toBe(true);
   });
 });

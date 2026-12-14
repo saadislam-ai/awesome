@@ -5,8 +5,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  BookSchema, ListingSchema, buildOnix, checkListing, descriptionHtml, descriptionPlain, listingSheet, parsePlatformSpec, parseThema, searchThema,
-  sheetText, themaPath,
+  BookSchema, ListingSchema, buildOnix, checkListing, descriptionHtml, descriptionPlain, descriptionWords, fillListingBio, listingSheet, parsePlatformSpec, parseThema, searchThema,
+  sheetText, themaPath, titleLengthNote,
 } from '../src/index';
 
 const root = path.resolve(__dirname, '..', '..', '..');
@@ -121,6 +121,14 @@ describe('listing sheets', () => {
     expect(is.fields.find((f) => f.label === 'Returns')!.value).toBe('No');
     expect(is.fields.find((f) => f.label === 'Page count')!.value).toBe('206');
   });
+
+  it('names the lowest discount of each market when no IngramSpark discount is typed in', () => {
+    const is = listingSheet({ book, format: book.formats[0], listing, spec: ingram, pages: 206, ingramDiscountPercent: null });
+    const line = is.fields.find((f) => f.label === 'Wholesale discount')!.value;
+    expect(line).toMatch(/^The lowest allowed in each market: /);
+    expect(line).toContain('35% in Australia');
+    expect(line).toContain('40% in United States');
+  });
 });
 
 describe('Thema lookup', () => {
@@ -202,5 +210,44 @@ describe('ONIX 3.0', () => {
     } finally {
       fs.rmSync(file, { force: true });
     }
+  });
+});
+
+describe('listing checks in words, and wrong values marked in the sheet', () => {
+  const kdpSpec = kdp;
+  const ingramSpec = ingram;
+  const short = ListingSchema.parse({ description: 'A river, a ledger and a family that keeps both. Forty years of crossings.' });
+
+  it('says the same short description check for every shop, counted in words', () => {
+    const a = checkListing(short, book, kdpSpec).find((i) => i.field === 'description')!.message;
+    const b = checkListing(short, book, ingramSpec).find((i) => i.field === 'description')!.message;
+    expect(a).toBe('The description has 14 words. Most product pages do better with 150 to 300 words.');
+    expect(b).toBe(a);
+    expect(descriptionWords('**Bold** and *italic* words', book)).toBe(4);
+  });
+
+  it('names the strictest platform when the title and subtitle are too long', () => {
+    const long = BookSchema.parse({ ...book, title: 'T'.repeat(190), subtitle: 'S'.repeat(54) });
+    expect(titleLengthNote(long, { kdp: kdpSpec, ingramspark: ingramSpec })).toBe('Amazon KDP allows 200 characters for the title and subtitle together; this has 246.');
+    expect(titleLengthNote(book, { kdp: kdpSpec })).toBeNull();
+  });
+
+  it('fills About the author from the About the Author page once, and follows it until it is changed by hand', () => {
+    const filled = fillListingBio(ListingSchema.parse({}), 'Dr Saad Islam grew up in Khulna.')!;
+    expect(filled).toMatchObject({ authorBio: 'Dr Saad Islam grew up in Khulna.', authorBioFrom: 'about-page' });
+    expect(fillListingBio(filled, 'Dr Saad Islam grew up in Khulna and lives in Sydney.')!.authorBio).toBe('Dr Saad Islam grew up in Khulna and lives in Sydney.');
+    expect(fillListingBio({ ...filled, authorBio: 'My own words.', authorBioFrom: '' }, 'Another text.')).toBeNull();
+    expect(fillListingBio(ListingSchema.parse({ authorBioFrom: 'none' }), 'Another text.')).toBeNull();
+  });
+
+  it('marks an ISBN with a typing mistake, a missing author and a price below the lowest', () => {
+    const bad = BookSchema.parse({ ...book, contributors: [{ name: '', role: 'author' }], formats: [{ ...book.formats[0], isbn: '9781234567890' }, ...book.formats.slice(1)] });
+    const prices = [{ marketLabel: 'Amazon.com', currency: 'USD', decimals: 2, price: 3, minimum: 6.9, taxNote: '' }] as never;
+    const sheet = listingSheet({ book: bad, format: bad.formats[0], listing: short, spec: kdpSpec, pages: 204, prices });
+    const field = (label: string) => sheet.fields.find((f) => f.label === label)!;
+    expect(field('ISBN').problem).toBe('Not valid: the check digit is wrong (the last digit should be 7). One of the digits was probably mistyped. Do not enter it. Correct it under Book, Formats.');
+    expect(field('Author: last name').problem).toMatch(/^Missing: the book has no author name\./);
+    expect(field('List prices').problem).toBe("Amazon.com: USD 3.00 is below Amazon KDP's lowest price of USD 6.90; Amazon KDP will refuse it.");
+    expect(sheetText(sheet, bad)).toMatch(/WRONG: Not valid/);
   });
 });

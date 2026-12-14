@@ -19,7 +19,7 @@ export function languageNotes(platformsSpecs: Parameters<typeof languageRefusals
   const lang = languageInfo(language);
   const out: { text: string; warn: boolean }[] = [];
   const refusals = languageRefusals(platformsSpecs ?? {}, language).filter((r) => !platforms || platforms.includes(r.platform));
-  if (refusals.length) out.push({ text: `${languageRefusalText(refusals, lang.name)} Preflight checks this for every edition.`, warn: true });
+  if (refusals.length) out.push({ text: `${languageRefusalText(refusals, lang.name)} The checks on Export look at this for every format.`, warn: true });
   if (lang.script === 'cjk') {
     out.push({ text: `Fonts for ${lang.name} are too large to ship with the app. Put an OpenType font for ${lang.name} (for example a Noto Serif CJK font) in the book's fonts folder before exporting; the typesetter finds it there.`, warn: true });
   }

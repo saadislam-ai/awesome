@@ -227,7 +227,9 @@ function takeDropCaps(frags: PdfFrag[], body: number, fonts: PdfFont[]): { rest:
   const rest: PdfFrag[] = [];
   for (const f of frags) {
     const t = f.str.trim();
-    const big = f.size >= body * 1.7 && t.length >= 1 && t.replace(/[\u201C\u201D\u2018\u2019"'\u00AB\u00BB]/g, '').length <= 2;
+    // A quotation mark alone is never the capital itself; it is joined to the capital beside it below.
+    const letters = t.replace(/[\u201C\u201D\u2018\u2019"'\u00AB\u00BB\u201E]/g, '');
+    const big = f.size >= body * 1.7 && letters.length >= 1 && letters.length <= 2;
     if (big) {
       const beside = frags.filter((g) => g !== f && g.size <= body * 1.3 && g.str.trim().length > 3 && g.x >= f.x + f.w - 3 && g.x <= f.x + f.w + body * 2.5 && g.y > f.y - f.size * 0.95 && g.y <= f.y + 2);
       if (beside.length >= 1) {
@@ -236,6 +238,15 @@ function takeDropCaps(frags: PdfFrag[], body: number, fonts: PdfFont[]): { rest:
       }
     }
     rest.push(f);
+  }
+  // An opening quotation mark set smaller just before a drop capital belongs to it: "It was...
+  for (const cap of caps) {
+    const at = rest.findIndex((g) => /^[\u201C\u2018"'\u00AB\u201E]$/.test(g.str.trim()) && g.size <= cap.size && g.size >= body * 0.8
+      && g.x + g.w <= cap.x + 1 && g.x + g.w >= cap.x - body * 1.5 && g.y > cap.y - cap.size && g.y < cap.y);
+    if (at < 0) continue;
+    const [q] = rest.splice(at, 1);
+    cap.text = q.str.trim() + cap.text;
+    cap.x = q.x;
   }
   return { rest, caps };
 }

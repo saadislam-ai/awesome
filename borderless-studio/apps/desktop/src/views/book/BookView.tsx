@@ -1,4 +1,4 @@
-/** The Book screen: details, editions, interior design, front and back matter, and backups. */
+/** The Book screen: details, formats (paperback, hardcover, ebook), interior design, front and back matter, and backups. */
 import { BookTitle } from '../../App';
 import { useStore } from '../../state/store';
 import { SaveSign } from '../../ui/SaveSign';
@@ -10,7 +10,7 @@ import { BackupTab } from './BackupTab';
 
 const TABS = [
   { id: 'details', label: 'Details' },
-  { id: 'editions', label: 'Editions' },
+  { id: 'editions', label: 'Formats' },
   { id: 'design', label: 'Interior design' },
   { id: 'matter', label: 'Front and back matter' },
   { id: 'backup', label: 'Backups' },

@@ -82,7 +82,7 @@ export const GETTING_STARTED: HelpEntry[] = [
       'For everything about the book that is not the text: its details (title, author, language), its editions (paperback, hardcover, ebook, each with its page size, paper, ISBN and the platforms it goes to), the interior design with a live view of the real pages, the front and back matter, and backups.',
       'First thing to do: check the title and the author on Details, then on Editions tick the editions you want and the platforms for each.',
     ],
-    go: [{ label: 'Go to Book, Details', view: 'book', tab: 'details' }, { label: 'Go to Book, Editions', view: 'book', tab: 'editions' }],
+    go: [{ label: 'Go to Book, Details', view: 'book', tab: 'details' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }],
   },
   {
     id: 'step-cover',
@@ -220,24 +220,24 @@ export const GLOSSARY: HelpEntry[] = [
     'The 13 digit number that identifies one edition of a book in shops and libraries. Each format (paperback, hardcover, ebook) needs its own ISBN. A new price, a new cover or a corrected reprint keeps its number; a new format or a substantially revised edition needs a new one.',
     'In Australia ISBNs are bought from Thorpe-Bowker, on its MyIdentifiers website. After you use one, register the title details against it there, so the book appears in Books in Print.',
     'Free ISBNs: KDP can assign a free ISBN to a paperback or hardcover, but that number can then only be used at KDP. A Kindle ebook does not need an ISBN. Draft2Digital can assign a free one. IngramSpark needs your own ISBN.',
-  ], { aka: ['Thorpe-Bowker', 'MyIdentifiers', 'free ISBN'], go: [{ label: 'Go to Publish, ISBNs', view: 'publish', tab: 'isbn' }, { label: 'Go to Book, Editions', view: 'book', tab: 'editions' }] }),
+  ], { aka: ['Thorpe-Bowker', 'MyIdentifiers', 'free ISBN'], go: [{ label: 'Go to Publish, ISBNs', view: 'publish', tab: 'isbn' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('trim-size', 'Trim size (page size)', [
     'The size of the printed page after the book is cut, for example 5 x 8, 5.5 x 8.5 or 6 x 9 inches. Each platform offers its own list of sizes, and the size sets how many pages the book has and what it costs to print.',
-  ], { aka: ['page size', 'trim'], go: [{ label: 'Go to Book, Editions', view: 'book', tab: 'editions' }] }),
+  ], { aka: ['page size', 'trim'], go: [{ label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('bleed', 'Bleed', [
     'Extra picture beyond the edge of the page, cut off when the book is trimmed, so that a picture that runs to the edge has no white line. KDP and IngramSpark both use 0.125 in (3 mm) of bleed on the top, bottom and outer edge.',
     'Only switch bleed on for an edition when pictures in the text run to the edge of the page: the file is then slightly larger than the trim size. Covers always have bleed.',
-  ], { go: [{ label: 'Go to Book, Editions', view: 'book', tab: 'editions' }] }),
+  ], { go: [{ label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('spine', 'Spine', [
     'The narrow back of the book between the front and the back cover, which shows on a shelf. The app puts the title, the author, the imprint and the publisher logo on it when the book is thick enough: KDP allows text on the spine of a paperback from 80 pages, IngramSpark from 48 pages.',
   ]),
   w('spine-width', 'Spine width', [
     'How thick the book is, worked out from the page count and the paper. KDP publishes a formula (for example 0.0025 in a page on cream paper), so the app works it out.',
-    "IngramSpark publishes no formula: ask its cover template generator for a template for your exact page count, size and paper, and type the spine width it gives on the Cover screen, in the \"IngramSpark spine width\" panel on the left (the same boxes are under Book, Editions). The app can also read the size from the template PDF.",
+    "IngramSpark publishes no formula: ask its cover template generator for a template for your exact page count, size and paper, and type the spine width it gives on the Cover screen, in the \"IngramSpark spine width\" panel on the left (the same boxes are under Book, Formats). The app can also read the size from the template PDF.",
     'Until the width is typed, the Cover screen draws the spine at an estimate from the page count, so you can already see the design. The cover file is made once the real width is there.',
-  ], { go: [{ label: 'Go to Cover', view: 'cover' }, { label: 'Go to Book, Editions', view: 'book', tab: 'editions' }] }),
+  ], { go: [{ label: 'Go to Cover', view: 'cover' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('safe-area', 'Safe area', [
-    'The part of a page or cover where text and important pictures must stay, so that nothing is cut off or lost in the fold. On the page view of Interior design, "Safe zone" shades the border that is not safe.',
+    'The part of a page or cover where text and important pictures must stay, so that nothing is cut off or lost in the fold. On the page view of Interior design, tick "Show the safe zone": pink shades the border where the printer allows no text or pictures, and blue dashes mark the edge of your text.',
     'Inside the book, KDP asks for at least 0.25 in at the top, the bottom and the outer edge (0.375 in with bleed), and a wider inside margin the more pages there are; IngramSpark asks for 0.5 in on every side. On a cover the safe area is 0.125 in inside the cut edge (0.25 in on an IngramSpark paperback); the Cover screen shows it as green dashes.',
   ], { aka: ['safe zone', 'margins', 'gutter', 'inside margin'] }),
   w('barcode', 'Barcode', [
@@ -273,7 +273,8 @@ export const GLOSSARY: HelpEntry[] = [
     "The first page of a printed book, with only the book's title on it, before the full title page. The app makes it from the book details.",
   ]),
   w('running-head', 'Running head', [
-    "The line at the top of the pages inside a chapter, often the author's name on left hand pages and the book title on right hand pages. Set it under Interior design, Running heads and page numbers.",
+    "The line at the top of the pages inside a chapter, often the author's name on even pages and the book title on odd pages. Set it under Interior design, Running heads and page numbers.",
+    'A running head always stays on one line. A title too long for that is cut at a whole word and ends with "...". To choose the words yourself, type a "Short title for the tops of pages" under Book, Details.',
   ], { aka: ['header', 'running heads'], go: [{ label: 'Go to Interior design', view: 'book', tab: 'design', field: 'design.runningHeads' }] }),
   w('drop-capital', 'Drop capital', [
     'A large first letter at the start of a chapter that sinks 2, 3 or 4 lines into the paragraph, as in many novels. Switch it on under Interior design, Chapter openings.',
@@ -317,6 +318,7 @@ export const GLOSSARY: HelpEntry[] = [
   ], { aka: ['KDP'], go: [{ label: 'Go to Publish, Checklist', view: 'publish', tab: 'checklist' }] }),
   w('wholesale-discount', 'Wholesale discount (IngramSpark)', [
     'The share of the list price IngramSpark gives to the shops that buy your book. The published lowest discounts are 40% for the United States and Canada and 35% for the United Kingdom, the European Union and Australia; the title setup page shows what your account allows. A lower discount keeps the price lower.',
+    'While the box on Publish, Prices is empty, each market uses its published lowest discount. Type a number only if your account uses a different one.',
     'What you earn from a copy is the list price, less the discount, less the printing cost and a small distribution fee.',
   ], { aka: ['discount'], go: [{ label: 'Go to Publish, Prices', view: 'publish', tab: 'prices', field: 'pricing.ingramDiscount' }] }),
   w('returns', 'Returns (IngramSpark)', [
