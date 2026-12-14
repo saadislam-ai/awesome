@@ -10,6 +10,7 @@ import { leftOutLines, leftOutPlatforms } from '../metadata/platforms';
 import type { EbookMarket, PlatformSpec, PrintMarket } from '../specs/schema';
 import { bestKdpPlan, kdpEbookRoyalty, kdpLowestPrice, type KdpPlan } from './ebook';
 import { applyEnding, ceilMoney, convert, roundMoney } from './money';
+import { placeName } from '../util/text';
 import { authorShareOf, totalMargin, type PricingSettings } from './model';
 import { minimumListPrice, printCost, printEarnings, shelfPrice, type PrintTerms } from './print';
 
@@ -200,7 +201,7 @@ function printRows(input: ReachInput, format: BookFormat, platform: PlatformId, 
       const chosen = settings.ingramDiscountPercent;
       const percent = chosen ?? market.discount?.min ?? null;
       if (percent === null) {
-        row.problems.push(`The platform rules give no lowest wholesale discount for ${market.label}. Type the discount your ${spec.displayName} account uses under Publish, Prices.`);
+        row.problems.push(`The platform rules give no lowest wholesale discount for ${placeName(market.label)}. Type the discount your ${spec.displayName} account uses under Publish, Prices.`);
         continue;
       }
       lowestDiscount = chosen === null;
@@ -209,9 +210,9 @@ function printRows(input: ReachInput, format: BookFormat, platform: PlatformId, 
       if (chosen !== null && market.discount && chosen < market.discount.min) {
         const published: PrintTerms = { ...terms, discount: market.discount.min / 100 };
         const alt = applyEnding(minimumListPrice(cost.cost, published, 0, market.decimals), settings.ending, market.decimals);
-        row.notes.push(`Your ${chosen}% discount is below the published minimum of ${market.discount.min}% for ${market.label}. If your account does not allow it, the lowest price becomes ${alt.toFixed(market.decimals)}.`);
+        row.notes.push(`Your ${chosen}% discount is below the published minimum of ${market.discount.min}% for ${placeName(market.label)}. If your account does not allow it, the lowest price becomes ${alt.toFixed(market.decimals)}.`);
       }
-      if (chosen !== null && market.discount && chosen > market.discount.max) row.problems.push(`The discount cannot be above ${market.discount.max}% in ${market.label}.`);
+      if (chosen !== null && market.discount && chosen > market.discount.max) row.problems.push(`The discount cannot be above ${market.discount.max}% in ${placeName(market.label)}.`);
     }
     const margin = marginIn(settings, market.currency, specs);
     row.minimum = minimumListPrice(cost.cost, terms, 0, market.decimals);
@@ -413,7 +414,7 @@ export function buildReachPlan(input: ReachInput): ReachPlan {
   if (printOnIngram && ingram) {
     const lowestMin = Math.min(...ingram.marketplaces.map((m) => m.discount?.min ?? 100));
     if (settings.ingramDiscountPercent !== null && settings.ingramDiscountPercent < lowestMin) {
-      plan.warnings.push(`A wholesale discount of ${settings.ingramDiscountPercent}% is below every minimum IngramSpark publishes (${[...new Set(ingram.marketplaces.map((m) => `${m.discount?.min}% in ${m.label}`))].join(', ')}). Check on the title setup page what your account allows before relying on these prices.`);
+      plan.warnings.push(`A wholesale discount of ${settings.ingramDiscountPercent}% is below every minimum IngramSpark publishes (${[...new Set(ingram.marketplaces.map((m) => `${m.discount?.min}% in ${placeName(m.label)}`))].join(', ')}). Check on the title setup page what your account allows before relying on these prices.`);
     }
   }
   if (!specs.currencies) plan.warnings.push('No currency table was found, so amounts cannot be shown in your own currency.');

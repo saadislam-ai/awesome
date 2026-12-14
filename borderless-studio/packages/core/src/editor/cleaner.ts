@@ -33,6 +33,12 @@ const isOpenPunct = (c: string) => c !== '' && '([{\u2014\u2013-/\u201C\u2018'.i
 const isWordChar = (c: string) => c !== '' && /[\p{L}\p{N}\p{M}]/u.test(c);
 const ELISION = /^(?:tis|twas|twere|twill|n)(?![\p{L}])/iu;
 
+/**
+ * What to do about long dashes the house style flags ("Flag them"), named as the screens name it. Used by the
+ * preflight check and by the remark a build makes.
+ */
+export const DASH_FIX = 'On Write, open the Review tab in the side panel: "Show next" under Typography takes you to each dash so you can rewrite the sentence. To have the app replace them when it builds the book, choose "Replace them" under Book, Details, Long dashes.';
+
 /** Where em dashes, en dashes and typed double hyphens are in the prose. */
 export function findDashes(src: string, includeTyped = true): DashFinding[] {
   const masked = maskMarkdown(src, { hideDeletions: true });

@@ -60,15 +60,19 @@ export function useMessageSlot(): HTMLElement | null {
 /**
  * A dialog. On open the focus goes to its first field (or its first button,
  * or a field marked autoFocus); Tab and Shift+Tab stay inside it; Escape
- * closes it; on close the focus goes back to what opened it.
+ * closes it; on close the focus goes back to what opened it, unless
+ * `returnFocus` puts it somewhere better (the text, after "Insert the
+ * picture") and returns true.
  */
-export function Modal(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; returnFocus?: () => boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // Read before the dialog is shown, so a field marked autoFocus does not count as the opener.
   const [opener] = useState(activeElement);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
+  const returnFocus = useRef(props.returnFocus);
+  returnFocus.current = props.returnFocus;
 
   useEffect(() => {
     const box = ref.current;
@@ -123,6 +127,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
       const i = modalStack.indexOf(box);
       if (i >= 0) modalStack.splice(i, 1);
       notifySlots();
+      if (returnFocus.current?.()) return;
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

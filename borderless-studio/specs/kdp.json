@@ -1182,6 +1182,7 @@
           "minImageDpi": 300,
           "maxFileMB": 650,
           "pdfStandards": [],
+          "minFontSizePt": 7,
           "notes": [
             "Cover width = 2 x trim width + spine width + 0.25 in. Cover height = trim height + 0.25 in.",
             "Keep text at least 0.125 in inside the trim lines (0.25 in from the edge of the cover file) and out of the 0.0625 in zone at each side of the spine.",
@@ -1361,6 +1362,7 @@
           "minImageDpi": 300,
           "maxFileMB": 650,
           "pdfStandards": [],
+          "minFontSizePt": 7,
           "notes": [
             "Case laminate only (no dust jacket). Source values are in millimetres: 15 mm wrap, 10 mm hinge, board 5 mm wider and 6 mm taller than the trimmed pages.",
             "Cover width = 2 x 15 mm wrap + 2 x (trim width + 5 mm) + spine. Cover height = trim height + 6 mm + 2 x 15 mm wrap. The hinges lie inside the front and back cover widths.",

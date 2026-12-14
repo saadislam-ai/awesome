@@ -209,6 +209,21 @@ export const ImprintLogoSchema = z.object({
 });
 export type ImprintLogo = z.infer<typeof ImprintLogoSchema>;
 
+/**
+ * The rights statement and edition line a new book starts with, in English.
+ * A book in another language gets them in its own language where the app
+ * has the words (build/strings.ts), also when it still holds these.
+ */
+export const DEFAULT_RIGHTS_STATEMENT =
+  'All rights reserved. No part of this publication may be reproduced, stored in a retrieval system, or transmitted in any form or by any means, electronic, mechanical, photocopying, recording or otherwise, without the prior written permission of the publisher, except for brief quotations in reviews.';
+export const DEFAULT_EDITION_STATEMENT = 'First edition';
+
+/** A title in a copy restored from a backup: "The Salt Road (restored copy, 14 Dec 2026)" (backup/index.ts). */
+export const isRestoredCopyTitle = (title: string): boolean => /\(restored copy\b/i.test(title);
+
+/** The title without the "(restored copy, ...)" a restored copy carries. */
+export const titleWithoutRestoredCopy = (title: string): string => title.replace(/\s*\(restored copy\b[^)]*\)\s*$/i, '').trim();
+
 export const BookSchema = z.object({
   schema: z.literal(1).default(1),
   id: z.string(),
@@ -237,11 +252,7 @@ export const BookSchema = z.object({
     .object({
       year: z.number().int().default(new Date().getFullYear()),
       holder: z.string().default(''),
-      rightsStatement: z
-        .string()
-        .default(
-          'All rights reserved. No part of this publication may be reproduced, stored in a retrieval system, or transmitted in any form or by any means, electronic, mechanical, photocopying, recording or otherwise, without the prior written permission of the publisher, except for brief quotations in reviews.',
-        ),
+      rightsStatement: z.string().default(DEFAULT_RIGHTS_STATEMENT),
       /** Extra lines for the copyright page: cover designer credit, disclaimers and so on. */
       extraLines: z.array(z.string()).default([]),
       /** Show the National Library of Australia catalogue line. */
@@ -249,7 +260,7 @@ export const BookSchema = z.object({
     })
     .default({}),
   editionNumber: z.number().int().min(1).default(1),
-  editionStatement: z.string().default('First edition'),
+  editionStatement: z.string().default(DEFAULT_EDITION_STATEMENT),
   publicationDate: z.string().default(''),
   style: TextStyleSchema.default({}),
   design: DesignSchema.default({}),

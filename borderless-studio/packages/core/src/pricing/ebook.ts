@@ -11,6 +11,7 @@
  */
 import type { EbookMarket } from '../specs/schema';
 import { roundMoney } from './money';
+import { placeName } from '../util/text';
 
 export type KdpPlan = '35' | '70';
 
@@ -38,15 +39,15 @@ export function kdpMinimumPrice(market: EbookMarket, plan: KdpPlan, fileSizeMB: 
 export function kdpEbookRoyalty(market: EbookMarket, plan: KdpPlan, listPrice: number, fileSizeMB: number, exclusive = false): KdpEbookResult {
   const p = market.plans[plan];
   const empty: KdpEbookResult = { plan, allowed: false, royalty: 0, netPrice: 0, deliveryCost: 0, min: 0, max: 0 };
-  if (!p) return { ...empty, reason: `${market.label} has no ${plan}% plan in the platform rules.` };
+  if (!p) return { ...empty, reason: `There is no ${plan}% plan for ${placeName(market.label)} in the platform rules.` };
   const min = kdpMinimumPrice(market, plan, fileSizeMB) ?? 0;
   const net = market.listPriceIncludesTax && market.taxPercent ? listPrice / (1 + market.taxPercent / 100) : listPrice;
   const delivery = roundMoney(p.deliveryPerMB * fileSizeMB, market.decimals);
   const royalty = roundMoney(p.rate * Math.max(0, net - delivery), market.decimals);
   let reason: string | undefined;
-  if (p.requiresExclusive && !exclusive) reason = `The ${plan}% plan in ${market.label} is only paid to books enrolled in KDP Select.`;
-  else if (listPrice < min - 1e-9) reason = `The lowest price for this plan and file size in ${market.label} is ${min.toFixed(market.decimals)}.`;
-  else if (listPrice > p.max + 1e-9) reason = `The highest price for this plan in ${market.label} is ${p.max.toFixed(market.decimals)}.`;
+  if (p.requiresExclusive && !exclusive) reason = `The ${plan}% plan in ${placeName(market.label)} is only paid to books enrolled in KDP Select.`;
+  else if (listPrice < min - 1e-9) reason = `The lowest price for this plan and file size in ${placeName(market.label)} is ${min.toFixed(market.decimals)}.`;
+  else if (listPrice > p.max + 1e-9) reason = `The highest price for this plan in ${placeName(market.label)} is ${p.max.toFixed(market.decimals)}.`;
   return { plan, allowed: !reason, reason, royalty, netPrice: roundMoney(net, market.decimals), deliveryCost: delivery, min, max: p.max };
 }
 

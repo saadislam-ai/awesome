@@ -6,7 +6,7 @@
  * produced from metadata.
  */
 import {
-  authorsLine, baseLanguage, getFormat, primaryAuthor, resolveImprintLogo,
+  DEFAULT_EDITION_STATEMENT, DEFAULT_RIGHTS_STATEMENT, authorsLine, baseLanguage, getFormat, primaryAuthor, resolveImprintLogo,
   type Binder, type BinderNode, type Book, type BookFormat, type SectionKind,
 } from '../model/book';
 import { applyDesignOverride, type Design } from '../model/design';
@@ -17,7 +17,8 @@ import { blocksText, collectImages, walkInlines } from '../markdown/ir';
 import { parseMarkdown } from '../markdown/parse';
 import { bookTextStyle, countDashes, smartenBlocks, smartenText } from '../markdown/typography';
 import { countWords } from '../util/text';
-import { alsoByTitle, bookDigits, chapterLabel, partLabel, stringsFor, type BookStrings } from './strings';
+import { DASH_FIX } from '../editor/cleaner';
+import { alsoByTitle, bookDigits, chapterLabel, englishWordsNote, partLabel, stringsFor, type BookStrings } from './strings';
 import { languageInfo } from '../i18n/languages';
 import { designForLanguage } from '../i18n/design';
 import { designForTypeface } from '../fonts/typewriter';
@@ -138,7 +139,10 @@ export function copyrightBlocks(book: Book, format: BookFormat, opts: AssembleOp
   const holder = book.copyright.holder || primaryAuthor(book);
   out.push(para(`${s.copyrightWord} \u00A9 ${year} ${holder}`));
   if (s.moralRight) out.push(para(s.moralRight));
-  if (book.copyright.rightsStatement) out.push(para(book.copyright.rightsStatement));
+  // A book that still holds the English sentences the app started it with prints them in its own language, where the app has the words.
+  const rights = s.rights && book.copyright.rightsStatement === DEFAULT_RIGHTS_STATEMENT ? s.rights : book.copyright.rightsStatement;
+  const editionStatement = s.firstEdition && book.editionStatement === DEFAULT_EDITION_STATEMENT ? s.firstEdition : book.editionStatement;
+  if (rights) out.push(para(rights));
   if (opts.notice) out.push(para({ t: 'strong', c: [text(opts.notice)] }));
   if (book.copyright.nlaCatalogueLine && s.nlaLine) out.push(para(s.nlaLine));
   const formats = opts.listAllIsbns ? [format, ...book.formats.filter((f) => f.id !== format.id && f.enabled && f.isbn)] : [format];
@@ -149,7 +153,7 @@ export function copyrightBlocks(book: Book, format: BookFormat, opts: AssembleOp
     isbnLines.push(text(`ISBN ${isbnText(f.isbn)} (${formatName(f, s)})`));
   }
   if (isbnLines.length) out.push({ t: 'p', c: isbnLines });
-  const edition = book.editionStatement || `${s.firstPublished} ${year}`;
+  const edition = editionStatement || `${s.firstPublished} ${year}`;
   out.push(para(/[\p{Nd}]{4}/u.test(edition) ? edition : `${edition} ${year}`));
   for (const line of book.copyright.extraLines) if (line.trim()) out.push(para(line));
   if (format.type !== 'ebook' && s.typesetIn) out.push(para(`${s.typesetIn} ${design.bodyFont}`));
@@ -191,6 +195,8 @@ export function assembleBook(
     ...typeface.notes.map((message) => ({ severity: 'info' as const, code: 'typewriter-design', message })),
     ...local.notes.map((message) => ({ severity: 'info' as const, code: 'language-fonts', message })),
   ];
+  const untranslated = englishWordsNote(book.language);
+  if (untranslated) warnings.push({ severity: 'info', code: 'language-words', message: untranslated });
   const sections: AssembledSection[] = [];
   const isPrint = format.type !== 'ebook';
   const stats: AssembledBook['stats'] = {
@@ -459,12 +465,13 @@ export function assembleBook(
       }.`,
     });
   }
-  if (book.style.dashPolicy.mode !== 'allow') {
+  // With "Replace them" the dashes are replaced in the book as it is built, so only "Flag them" has something to say.
+  if (book.style.dashPolicy.mode === 'flag') {
     const total = stats.emDashes + stats.enDashes + stats.typedDashes;
     if (total > 0) {
       warnings.push({
         severity: 'warn', code: 'dashes',
-        message: `Your dash policy avoids em and en dashes, but the text still contains ${total} (${stats.emDashes} em, ${stats.enDashes} en, ${stats.typedDashes} typed as "--"). Run the Typography cleaner to review them.`,
+        message: `Your house style flags long dashes, and the text still has ${total} (${stats.emDashes} em, ${stats.enDashes} en, ${stats.typedDashes} typed as "--"). They are printed as they are. ${DASH_FIX}`,
       });
     }
   }

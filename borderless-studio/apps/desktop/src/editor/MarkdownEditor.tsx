@@ -15,13 +15,15 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { countWords, maskMarkdown, type Project } from '@borderless/core';
 import {
-  baseTheme, focusClass, markdownSupport, pictureField, pictureHooks, proseDecorations, proseOptions, proseOptionsCompartment, quietMarks,
+  baseTheme, directionCompartment, focusClass, markdownSupport, pictureField, pictureHooks, proseDecorations, proseOptions, proseOptionsCompartment, quietMarks, rightToLeftText,
   suggestingCompartment, suggestingFilter, typewriterCompartment, typewriterScrolling, type PictureHooks, type ProseOptions,
 } from './extensions';
 import { pasteHandler } from './paste';
+import { wrapChange } from './wrap';
 import { dropUnsavedCopy, keepUnsavedCopy, readUnsavedCopy } from './unsaved';
 import { saveBeforeClose } from './closeGuard';
 import { fmtNumber } from '../ui/kit';
+import { useStore } from '../state/store';
 
 export interface EditorStats {
   words: number;
@@ -29,9 +31,20 @@ export interface EditorStats {
   selectionWords: number;
 }
 
+/** Which document a save report is about, and how it came about. */
+export interface SaveInfo {
+  nodeId: string;
+  /** The reason a save failed. */
+  message?: string;
+  /** The document was just opened. `offered`: words kept from an earlier failed save are offered back ("Put them back"). */
+  loaded?: { offered: boolean };
+  /** The owner chose "Leave them out" for the words offered back. */
+  leftOut?: boolean;
+}
+
 export interface EditorHandle {
-  /** Write any unsaved text to disk now. */
-  flush(): Promise<void>;
+  /** Write any unsaved text to disk now. Resolves to true when the text on disk is the text in the editor. */
+  flush(): Promise<boolean>;
   view(): EditorView | null;
   /** Replace the whole document (used by accept/reject and the typography cleaner). One undo step. */
   setText(text: string): void;
@@ -40,6 +53,10 @@ export interface EditorHandle {
   insert(text: string): void;
   reveal(from: number, to: number): void;
   focus(): void;
+  /** True while words kept from an earlier save that failed are offered back ("Put them back"). */
+  offering(): boolean;
+  /** Put the words offered back into the document and save it. Resolves to true when saved. */
+  putBack(): Promise<boolean>;
 }
 
 interface Props {
@@ -48,9 +65,12 @@ interface Props {
   autosaveMs: number;
   typewriter: boolean;
   suggesting: boolean;
+  /** True for a book in a language written from right to left (Arabic, Hebrew, Persian, Urdu). */
+  rightToLeft?: boolean;
   options: ProseOptions;
   onStats(stats: EditorStats): void;
-  onSaveState(state: 'saved' | 'saving' | 'unsaved' | 'error', message?: string): void;
+  /** How saving goes. Reports can come for a document after another one is opened (its last save, as it closes). */
+  onSaveState(state: 'saved' | 'saving' | 'unsaved' | 'error', info: SaveInfo): void;
   onTextChanged?(text: string): void;
   /** Called once the document is loaded and shown. */
   onReady?(): void;
@@ -74,21 +94,9 @@ const lineBreakInParagraph = (view: EditorView) => {
   return true;
 };
 
+/** Italic, bold and the other marks; pressing again ends them (see wrap.ts). */
 const wrapWith = (before: string, after: string) => (view: EditorView) => {
-  const { from, to } = view.state.selection.main;
-  const sel = view.state.sliceDoc(from, to);
-  // Pressing the shortcut again on wrapped text removes the wrapping.
-  const outerFrom = from - before.length;
-  const outerTo = to + after.length;
-  if (outerFrom >= 0 && view.state.sliceDoc(outerFrom, from) === before && view.state.sliceDoc(to, outerTo) === after) {
-    view.dispatch({ changes: [{ from: outerFrom, to: from }, { from: to, to: outerTo }], userEvent: 'input.format' });
-    return true;
-  }
-  view.dispatch({
-    changes: { from, to, insert: before + sel + after },
-    selection: { anchor: from + before.length, head: from + before.length + sel.length },
-    userEvent: 'input.format',
-  });
+  view.dispatch(wrapChange(view.state, before, after));
   return true;
 };
 
@@ -104,7 +112,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
 
   const copyTimer = useRef<number | null>(null);
   /** Text that came back from an earlier session that was not saved, waiting for "Put them back" or "Leave them out". */
-  const [recovered, setRecovered] = useState<{ text: string; words: number } | null>(null);
+  const [recovered, setRecovered] = useState<{ text: string; words: number; fileChanged: boolean } | null>(null);
   const recoveredRef = useRef(false);
 
   /** Keep the copy on this computer now (no waiting), unless an older copy is still being offered back. */
@@ -117,8 +125,17 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     keepUnsavedCopy(propsRef.current.project, nodeId, view.state.doc.toString());
   };
 
+  /** The save being written now, if any. */
+  const writing = useRef<Promise<boolean> | null>(null);
+
   /** Save now. True when the text on disk is the text in the editor. */
   const save = async (): Promise<boolean> => {
+    // A save already under way (leaving the editor starts one) is waited for, so its result is not taken for granted.
+    const running = writing.current;
+    if (running) {
+      const ok = await running;
+      if (!dirty.current) return ok;
+    }
     const view = viewRef.current;
     const nodeId = loadedFor.current;
     if (!view || !nodeId || !dirty.current) return true;
@@ -126,19 +143,27 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     saveTimer.current = null;
     const text = view.state.doc.toString();
     dirty.current = false;
-    propsRef.current.onSaveState('saving');
-    try {
-      await propsRef.current.project.writeDoc(nodeId, text);
-      if (!dirty.current) {
-        propsRef.current.onSaveState('saved');
-        if (!recoveredRef.current) dropUnsavedCopy(propsRef.current.project, nodeId);
+    propsRef.current.onSaveState('saving', { nodeId });
+    const job = (async () => {
+      try {
+        await propsRef.current.project.writeDoc(nodeId, text);
+        if (!dirty.current) {
+          propsRef.current.onSaveState('saved', { nodeId });
+          if (!recoveredRef.current) dropUnsavedCopy(propsRef.current.project, nodeId);
+        }
+        return true;
+      } catch (e) {
+        dirty.current = true;
+        keepCopyNow();
+        propsRef.current.onSaveState('error', { nodeId, message: e instanceof Error ? e.message : String(e) });
+        return false;
       }
-      return true;
-    } catch (e) {
-      dirty.current = true;
-      keepCopyNow();
-      propsRef.current.onSaveState('error', e instanceof Error ? e.message : String(e));
-      return false;
+    })();
+    writing.current = job;
+    try {
+      return await job;
+    } finally {
+      if (writing.current === job) writing.current = null;
     }
   };
 
@@ -153,9 +178,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
   };
 
   useImperativeHandle(ref, () => ({
-    flush: async () => {
-      await save();
-    },
+    flush: () => save(),
     view: () => viewRef.current,
     getText: () => viewRef.current?.state.doc.toString() ?? '',
     setText: (text) => {
@@ -184,6 +207,8 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
       view.focus();
     },
     focus: () => viewRef.current?.focus(),
+    offering: () => recoveredRef.current,
+    putBack: () => putBack(),
   }));
 
   // Create the editor for a document; tear it down (after saving) when another document is chosen.
@@ -194,14 +219,15 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
 
     void (async () => {
       const text = await project.readDoc(nodeId);
-      // Words typed before the app stopped, that never reached the file: offered back when the file is older than them.
+      // Words typed before the app stopped, that never reached the file, are offered back. When the file was
+      // written after them (on another computer, or put back from a backup), they are still offered, never
+      // dropped unseen; the owner is told, and the saved text is kept in History before they go back in.
       const copy = readUnsavedCopy(project, nodeId);
-      let offer: { text: string; words: number } | null = null;
+      let offer: { text: string; words: number; fileChanged: boolean } | null = null;
       if (copy && copy.text !== text) {
         const node = project.node(nodeId);
         const stat = node.file ? await project.host.stat(project.docPath(node)).catch(() => null) : null;
-        if (!stat || stat.mtimeMs < copy.at) offer = { text: copy.text, words: countWords(maskMarkdown(copy.text)) - countWords(maskMarkdown(text)) };
-        else dropUnsavedCopy(project, nodeId);
+        offer = { text: copy.text, words: countWords(maskMarkdown(copy.text)) - countWords(maskMarkdown(text)), fileChanged: Boolean(stat && stat.mtimeMs >= copy.at) };
       } else if (copy) {
         dropUnsavedCopy(project, nodeId);
       }
@@ -233,6 +259,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
           focusClass,
           typewriterCompartment.of(propsRef.current.typewriter ? typewriterScrolling : []),
           suggestingCompartment.of(propsRef.current.suggesting ? suggestingFilter : []),
+          directionCompartment.of(propsRef.current.rightToLeft ? rightToLeftText : []),
           hint ? placeholderText(hint) : [],
           pasteHandler,
           keymap.of([
@@ -277,7 +304,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
           EditorView.updateListener.of((u) => {
             if (u.docChanged) {
               dirty.current = true;
-              propsRef.current.onSaveState('unsaved');
+              propsRef.current.onSaveState('unsaved', { nodeId });
               if (saveTimer.current) window.clearTimeout(saveTimer.current);
               saveTimer.current = window.setTimeout(() => void save(), propsRef.current.autosaveMs);
               // The copy on this computer follows every change (a few times a second at most while typing fast).
@@ -294,9 +321,12 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
       });
       const view = new EditorView({ state, parent });
       viewRef.current = view;
+      // When the keyboard focus was lost on the way here (a new book made, an import finished), it goes into the text.
+      const active = document.activeElement;
+      if (!active || active === document.body) view.focus();
       loadedFor.current = nodeId;
       dirty.current = false;
-      propsRef.current.onSaveState('saved');
+      propsRef.current.onSaveState('saved', { nodeId, loaded: { offered: Boolean(offer) } });
       reportStats(state);
       propsRef.current.onReady?.();
     });
@@ -325,11 +355,13 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
         const text = view.state.doc.toString();
         dirty.current = false;
         const offered = recoveredRef.current;
+        // A failure is reported for this document by its id, so the screen keeps saying so after another one is open.
         void project.writeDoc(id, text).then(
           () => {
             if (!offered) dropUnsavedCopy(project, id);
+            propsRef.current.onSaveState('saved', { nodeId: id });
           },
-          (e) => propsRef.current.onSaveState('error', String(e)),
+          (e) => propsRef.current.onSaveState('error', { nodeId: id, message: e instanceof Error ? e.message : String(e) }),
         );
       }
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -352,17 +384,28 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
   useEffect(() => {
     viewRef.current?.dispatch({ effects: suggestingCompartment.reconfigure(props.suggesting ? suggestingFilter : []) });
   }, [props.suggesting]);
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: directionCompartment.reconfigure(props.rightToLeft ? rightToLeftText : []) });
+  }, [props.rightToLeft]);
 
-  const putBack = () => {
+  const putBack = async (): Promise<boolean> => {
     const view = viewRef.current;
     const nodeId = loadedFor.current;
-    if (!view || !nodeId || !recovered) return;
+    if (!view || !nodeId || !recovered) return save();
+    // The saved text is kept as a version first, so putting the words back can always be undone from History.
+    try {
+      await props.project.snapshotDoc(nodeId, 'before putting back unsaved words');
+    } catch (e) {
+      useStore.getState().toastError('The words were not put back, because a version of the saved text could not be kept first. Try again.', e);
+      return false;
+    }
+    if (!viewRef.current || loadedFor.current !== nodeId) return false;
     recoveredRef.current = false;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: recovered.text }, userEvent: 'input.restore' });
     setRecovered(null);
     keepCopyNow();
-    void save();
     view.focus();
+    return save();
   };
   const leaveOut = () => {
     const nodeId = loadedFor.current;
@@ -370,6 +413,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     if (nodeId) dropUnsavedCopy(props.project, nodeId);
     setRecovered(null);
     keepCopyNow();
+    if (nodeId) props.onSaveState('saved', { nodeId, leftOut: true });
     viewRef.current?.focus();
   };
 
@@ -378,11 +422,12 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
       {recovered && (
         <div className="notice warn recovered-note" role="alert">
           <div className="grow">
-            Some words you typed just before the app closed were not saved
+            Some words you typed in this document earlier were not saved
             {recovered.words > 0 ? ` (${fmtNumber(recovered.words)} more word${recovered.words === 1 ? '' : 's'} than the saved text)` : ''}.
-            Put them back into this document?
+            {recovered.fileChanged ? ' The saved text was changed after that, perhaps on another computer or from a backup. ' : ' '}
+            Put them back into this document? The saved text is kept in the History tab first.
           </div>
-          <button className="btn small primary" onClick={putBack}>Put them back</button>
+          <button className="btn small primary" onClick={() => void putBack()}>Put them back</button>
           <button className="btn small" onClick={leaveOut}>Leave them out</button>
         </div>
       )}

@@ -1,7 +1,7 @@
 /** Writing: one line is one paragraph, and text pasted from Word or a web page. */
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown } from '../src/markdown/parse';
-import { blocksText } from '../src/markdown/ir';
+import { blocksText, type Inline } from '../src/markdown/ir';
 import { pastedHtmlToManuscript, pastedTextToManuscript, type PasteNode } from '../src/markdown/paste';
 import { pictureLine, pictureSharpness, readPictureLine } from '../src/project/pictures';
 import { assembleBook } from '../src/build/assemble';
@@ -24,13 +24,46 @@ describe('paragraphs as people type them', () => {
     expect(blocksText(typed)).toBe(blocksText(spaced));
   });
 
-  it('keeps italics and bold that run across a line end on both lines', () => {
-    const { blocks } = parseMarkdown('Two *line\nthree* end and **bold\nstill**.');
+  it('pairs italic and bold marks only on their own line, and names each line with a mark left open', () => {
+    // Changed on purpose: marks used to pair across a line end, so one star left open on a line ("*very slowly *and")
+    // turned the following paragraphs into italics. Every line is a paragraph, and a paragraph's marks are its own.
+    const { blocks, warnings } = parseMarkdown('Two *line\nthree* end and **bold\nstill**.');
     expect(blocks).toEqual([
-      { t: 'p', c: [{ t: 'text', v: 'Two ' }, { t: 'em', c: [{ t: 'text', v: 'line' }] }], line: 1 },
-      { t: 'p', c: [{ t: 'em', c: [{ t: 'text', v: 'three' }] }, { t: 'text', v: ' end and ' }, { t: 'strong', c: [{ t: 'text', v: 'bold' }] }], line: 2 },
-      { t: 'p', c: [{ t: 'strong', c: [{ t: 'text', v: 'still' }] }, { t: 'text', v: '.' }], line: 3 },
+      { t: 'p', c: [{ t: 'text', v: 'Two *line' }], line: 1 },
+      { t: 'p', c: [{ t: 'text', v: 'three* end and **bold' }], line: 2 },
+      { t: 'p', c: [{ t: 'text', v: 'still**.' }], line: 3 },
     ]);
+    expect(warnings.map((w) => w.line)).toEqual([1, 2]);
+    expect(warnings[0].message).toMatch(/^An italic or bold mark \(\* or _\) on this line has no partner on the same line/);
+  });
+
+  it('never lets a star left open run on into the next paragraphs', () => {
+    const src = [
+      'Again: the keeper said *very slowly *and went up.',
+      'Next: **Stop.** He stopped.****',
+      'Five: *word* after.',
+      'Last line[^1] with *italics*.',
+      '',
+      '[^1]: A note.',
+    ].join('\n');
+    const { blocks, warnings } = parseMarkdown(src);
+    const show = (c: Inline[]): string => c.map((n) => n.t === 'text' ? n.v : n.t === 'em' ? `<i>${show(n.c)}</i>` : n.t === 'strong' ? `<b>${show(n.c)}</b>` : n.t === 'fn' ? '[note]' : '').join('');
+    expect(blocks.map((b) => (b.t === 'p' ? show(b.c) : b.t))).toEqual([
+      'Again: the keeper said *very slowly *and went up.',
+      'Next: <b>Stop.</b> He stopped.****',
+      'Five: <i>word</i> after.',
+      'Last line[note] with <i>italics</i>.',
+    ]);
+    expect(blocks.map((b) => (b.t === 'p' ? b.line : 0))).toEqual([1, 2, 3, 4]);
+    expect(warnings.map((w) => w.line)).toEqual([1]);
+  });
+
+  it('keeps italics across a line break inside a paragraph, and a line that looks like a list as text', () => {
+    expect(parseMarkdown('*Dear Sir,\\\nYours faithfully*').blocks).toEqual([
+      { t: 'p', c: [{ t: 'em', c: [{ t: 'text', v: 'Dear Sir,' }, { t: 'br' }, { t: 'text', v: 'Yours faithfully' }] }], line: 1 },
+    ]);
+    const { blocks } = parseMarkdown('He wrote *so\n1986. The year* began.');
+    expect(blocksText(blocks)).toBe('He wrote *so\n1986. The year* began.');
   });
 
   it('reads a page break or a picture on the line straight after a paragraph', () => {

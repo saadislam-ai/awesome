@@ -506,7 +506,10 @@ export function parseTypstLog(stderr: string): BuildWarning[] {
     } else if (/did not converge/.test(text)) {
       message = 'The page layout needed more attempts than usual to settle. Check the contents page and index page numbers in the preview.';
     } else if (/file not found/.test(text)) {
-      message = `A picture or file used in the book could not be found (${text}).`;
+      // "file not found (searched at /.../.borderless/build/paperback-kdp/images/map.png)": named as the book names it.
+      const searched = /searched at ([^)]+)\)/.exec(text)?.[1]?.trim();
+      const name = searched ? searched.replace(/\\/g, '/').replace(/^.*\/\.borderless\/build\/[^/]+\//, '') : '';
+      message = name ? `Typesetting stopped because a file the book uses is missing: ${name}.` : `A picture or file used in the book could not be found (${text}).`;
     }
     out.push({ severity: m[1] === 'error' ? 'fail' : 'warn', code: 'typst', message });
   }

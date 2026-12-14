@@ -3,8 +3,18 @@ import { z } from 'zod';
 
 export const PRICE_ENDINGS = ['exact', '.99', '.95', '.49-.99', '.00'] as const;
 
+/** Version of pricing.json written by this app. */
+export const PRICING_FILE_VERSION = 2;
+/** The IngramSpark discount older versions saved without asking (see pricingFromFile). */
+const OLD_DEFAULT_INGRAM_DISCOUNT = 30;
+
 export const PricingSettingsObject = z.object({
-  schema: z.literal(1).default(1),
+  /**
+   * 2: written since the IngramSpark discount became "the lowest of each
+   * market" by default. A file without it (or with 1) may hold the 30 % that
+   * older versions saved on their own; see pricingFromFile.
+   */
+  schema: z.union([z.literal(1), z.literal(2)]).default(PRICING_FILE_VERSION),
   /**
    * What the publisher keeps from every copy, on top of the lowest price.
    * 0 means the publisher earns nothing.
@@ -58,6 +68,25 @@ function migrate(raw: unknown): unknown {
 
 export const PricingSettingsSchema = z.preprocess(migrate, PricingSettingsObject);
 export type PricingSettings = z.infer<typeof PricingSettingsObject>;
+
+/**
+ * The pricing settings read from a book's pricing.json. Older versions of the
+ * app saved a 30 % IngramSpark discount in every book whose prices were
+ * touched, as their default and not as the publisher's choice. 30 % is below
+ * the minimum IngramSpark publishes in every market, so in a file from those
+ * versions it is taken as "not chosen": each market then uses its lowest
+ * allowed discount, as in a new book. A discount saved by this version is
+ * kept as it is.
+ */
+export function pricingFromFile(raw: unknown): PricingSettings {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const r = raw as Record<string, unknown>;
+    if (r.schema !== PRICING_FILE_VERSION) {
+      return PricingSettingsSchema.parse({ ...r, ingramDiscountPercent: r.ingramDiscountPercent === OLD_DEFAULT_INGRAM_DISCOUNT ? null : r.ingramDiscountPercent, schema: PRICING_FILE_VERSION });
+    }
+  }
+  return PricingSettingsSchema.parse(raw ?? {});
+}
 
 /** Everything added to the lowest price per copy: the publisher's and the author's margins together. */
 export const totalMargin = (s: Pick<PricingSettings, 'publisherMargin' | 'authorMargin'>): number => s.publisherMargin + s.authorMargin;

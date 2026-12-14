@@ -31,6 +31,12 @@ export interface FontInfo {
   capHeightEm: number;
   /** Height of the small letters (x, v, w, z, measured from the outlines) as a fraction of the font size. */
   xHeightEm?: number;
+  /**
+   * Has raised figures of its own (the OpenType "sups" feature) for every digit
+   * the face prints, including its script's own digits. Without them, note
+   * numbers are ordinary figures set smaller and raised (book.typ).
+   */
+  raisedFigures?: boolean;
   hasItalic: boolean;
   hasBold: boolean;
   license: string;
@@ -42,25 +48,25 @@ export interface FontInfo {
 
 export const FONT_CATALOG: FontInfo[] = [
   {
-    family: 'EB Garamond', dir: 'EBGaramond', kind: 'serif', scripts: ['latin', 'cyrillic', 'greek'], smcp: true, onum: true, capHeightEm: 0.65, xHeightEm: 0.405,
+    family: 'EB Garamond', dir: 'EBGaramond', kind: 'serif', scripts: ['latin', 'cyrillic', 'greek'], smcp: true, onum: true, raisedFigures: true, capHeightEm: 0.65, xHeightEm: 0.405,
     hasItalic: true, hasBold: true, license: 'SIL OFL 1.1', source: 'https://github.com/octaviopardo/EBGaramond12',
     description: 'A faithful revival of Claude Garamont\'s type. Elegant and economical; the Borderless house face.',
     files: { regular: 'EBGaramond-Regular.otf', italic: 'EBGaramond-Italic.otf', bold: 'EBGaramond-Bold.otf', boldItalic: 'EBGaramond-BoldItalic.otf' },
   },
   {
-    family: 'Crimson Pro', dir: 'CrimsonPro', kind: 'serif', scripts: ['latin'], smcp: false, onum: true, capHeightEm: 0.573, xHeightEm: 0.42,
+    family: 'Crimson Pro', dir: 'CrimsonPro', kind: 'serif', scripts: ['latin'], smcp: false, onum: true, raisedFigures: true, capHeightEm: 0.573, xHeightEm: 0.42,
     hasItalic: true, hasBold: true, license: 'SIL OFL 1.1', source: 'https://github.com/Fonthausen/CrimsonPro',
     description: 'A contemporary old style serif with a slightly larger body than Garamond. Clear at small sizes.',
     files: { regular: 'CrimsonPro-Regular.ttf', italic: 'CrimsonPro-Italic.ttf', bold: 'CrimsonPro-Bold.ttf', boldItalic: 'CrimsonPro-BoldItalic.ttf' },
   },
   {
-    family: 'Libre Baskerville', dir: 'LibreBaskerville', kind: 'serif', scripts: ['latin'], smcp: false, onum: false, capHeightEm: 0.77, xHeightEm: 0.53,
+    family: 'Libre Baskerville', dir: 'LibreBaskerville', kind: 'serif', scripts: ['latin'], smcp: false, onum: false, raisedFigures: true, capHeightEm: 0.77, xHeightEm: 0.53,
     hasItalic: true, hasBold: true, license: 'SIL OFL 1.1', source: 'https://github.com/impallari/Libre-Baskerville',
     description: 'A wide, sturdy Baskerville. Set it a point smaller than Garamond.',
     files: { regular: 'LibreBaskerville-Regular.ttf', italic: 'LibreBaskerville-Italic.ttf', bold: 'LibreBaskerville-Bold.ttf', boldItalic: 'LibreBaskerville-BoldItalic.ttf' },
   },
   {
-    family: 'Source Sans 3', dir: 'SourceSans3', kind: 'sans', scripts: ['latin', 'cyrillic', 'greek'], smcp: true, onum: true, capHeightEm: 0.66, xHeightEm: 0.486,
+    family: 'Source Sans 3', dir: 'SourceSans3', kind: 'sans', scripts: ['latin', 'cyrillic', 'greek'], smcp: true, onum: true, raisedFigures: true, capHeightEm: 0.66, xHeightEm: 0.486,
     hasItalic: true, hasBold: true, license: 'SIL OFL 1.1', source: 'https://github.com/adobe-fonts/source-sans',
     description: 'A calm humanist sans serif for headings, call-outs, tables and children\'s books.',
     files: { regular: 'SourceSans3-Regular.otf', italic: 'SourceSans3-It.otf', bold: 'SourceSans3-Bold.otf', boldItalic: 'SourceSans3-BoldIt.otf' },
@@ -78,7 +84,7 @@ export const FONT_CATALOG: FontInfo[] = [
     files: { regular: 'NotoSansBengali-Regular.ttf', bold: 'NotoSansBengali-Bold.ttf' },
   },
   {
-    family: 'Tiro Bangla', dir: 'TiroBangla', kind: 'serif', scripts: ['bengali', 'latin'], smcp: true, onum: false, capHeightEm: 0.699, xHeightEm: 0.477,
+    family: 'Tiro Bangla', dir: 'TiroBangla', kind: 'serif', scripts: ['bengali', 'latin'], smcp: true, onum: false, raisedFigures: true, capHeightEm: 0.699, xHeightEm: 0.477,
     hasItalic: true, hasBold: false, license: 'SIL OFL 1.1', source: 'https://github.com/TiroTypeworks/Indigo',
     description: 'A literary Bangla face by Tiro Typeworks with a true italic. No bold weight.',
     files: { regular: 'TiroBangla-Regular.ttf', italic: 'TiroBangla-Italic.ttf' },
@@ -191,13 +197,15 @@ export interface FontStyleFacts {
   bold: boolean;
   /** A typewriter face: emphasis it lacks is underlined, and note numbers are raised ordinary figures. */
   typewriter: boolean;
+  /** Has raised figures of its own for note numbers (see FontInfo.raisedFigures). */
+  raisedFigures: boolean;
 }
 
 export function fontStyles(families: string[]): Record<string, FontStyleFacts> {
   const out: Record<string, FontStyleFacts> = {};
   for (const fam of families) {
     const info = fontInfo(fam);
-    if (info) out[info.family.toLowerCase()] = { italic: info.hasItalic, bold: info.hasBold, typewriter: info.kind === 'typewriter' };
+    if (info) out[info.family.toLowerCase()] = { italic: info.hasItalic, bold: info.hasBold, typewriter: info.kind === 'typewriter', raisedFigures: Boolean(info.raisedFigures) };
   }
   return out;
 }

@@ -8,6 +8,8 @@
  * typed on the Cover screen is never replaced, and a box emptied on purpose
  * stays empty.
  */
+import { inlineText } from '../markdown/ir';
+import { parseMarkdown } from '../markdown/parse';
 import { ListingSchema } from '../metadata/listing';
 import { walkBinder, type Binder } from '../model/book';
 import { LAYOUT } from '../project/layout';
@@ -23,12 +25,14 @@ export interface BackCoverSources {
   listingBio: string;
 }
 
-/** The first paragraph of a page of the manuscript: headings, pictures and notes are left out. */
+/**
+ * The first paragraph of a page of the manuscript, as the book prints it: each line is a paragraph, and a line
+ * break inside a paragraph becomes a space. Headings, pictures, notes and comments are left out.
+ */
 export function firstParagraph(markdown: string): string {
-  const blocks = markdown.replace(/\r\n?/g, '\n').split(/\n\s*\n/);
-  for (const block of blocks) {
-    const lines = block.split('\n').map((l) => l.trim()).filter((l) => l && !/^#{1,6}\s/.test(l) && !/^!\[/.test(l) && !/^\[\^[^\]]+\]:/.test(l) && !/^<!--/.test(l));
-    const text = lines.join(' ').trim();
+  for (const block of parseMarkdown(markdown).blocks) {
+    if (block.t !== 'p') continue;
+    const text = inlineText(block.c).replace(/\s+/g, ' ').trim();
     if (text) return text;
   }
   return '';

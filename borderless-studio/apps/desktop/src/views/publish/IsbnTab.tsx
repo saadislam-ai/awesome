@@ -81,8 +81,8 @@ export function IsbnTab() {
               const v = f.isbn ? validateIsbn(f.isbn) : null;
               const rec = reg.records.find((r) => r.isbn === f.isbn);
               return (
-                <tr key={f.id} style={{ opacity: f.enabled ? 1 : 0.6 }}>
-                  <td><b>{f.label || f.id}</b> <span className="faint">{f.type}</span></td>
+                <tr key={f.id}>
+                  <td><b>{f.label || f.id}</b> <span className="faint">{f.type}{f.enabled ? '' : ', not published'}</span></td>
                   <td className="selectable">
                     {f.isbn ? displayIsbn(reg, f.isbn) : <span className="faint">none</span>}{' '}
                     {v && (v.valid ? <CheckCircle2 size={13} color="var(--ok)" style={{ verticalAlign: -2 }} /> : <CircleAlert size={13} color="var(--fail)" style={{ verticalAlign: -2 }} />)}

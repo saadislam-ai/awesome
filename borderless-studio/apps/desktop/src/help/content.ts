@@ -58,7 +58,7 @@ export const GETTING_STARTED: HelpEntry[] = [
     title: 'The five steps of a book',
     text: [
       'Open a book in the Library, then work down the buttons on the left: Write, Book, Cover, Export, Publish. Each step is explained below.',
-      'You can go back to any step at any time. Everything you change is saved as you go: under the text on Write, and at the top right of Book and Publish, a small sign says "Saving..." and then "Saved". If it ever says "Not saved" in red, press it to see why and what to do.',
+      'You can go back to any step at any time. Everything you change is saved as you go: under the text on Write, and at the top right of Book, Cover and Publish, a small sign says "Saving..." and then "Saved". If it ever says "Not saved" in red, press it: on Write that tries again (a message says why it failed), and on Book, Cover and Publish it shows why and what to do, with "Try again".',
     ],
     go: [{ label: 'Open the Library', view: 'library' }],
   },
@@ -128,6 +128,18 @@ export const GETTING_STARTED: HelpEntry[] = [
       'A PDF works too, but a Word file is the more exact choice: a PDF only records where each letter sits on a page, so the app rebuilds the book from the look of the pages. Pictures are not brought in from a PDF, and a scan that is only pictures of pages has no text to import.',
     ],
     go: [{ label: 'Open the Library', view: 'library' }],
+  },
+  {
+    id: 'hardcover',
+    part: 'start',
+    title: 'Making a hardcover',
+    aka: ['hardback', 'hard cover', 'binding', 'case laminate', 'dust jacket'],
+    text: [
+      'On Book, Formats, find the Hardcover card and tick "Publish this format". Choose its platforms, page size and paper there, and give it its own ISBN: a hardcover needs a different ISBN from the paperback.',
+      'Under Binding, choose "Printed case (case laminate)", where the cover is printed straight onto the boards, or "Case with dust jacket", a loose paper cover with flaps. KDP prints only the printed case; IngramSpark prints both.',
+      'KDP prints hardcovers of 75 to 550 pages, so a short book may be too thin for a KDP hardcover. Then design its cover on the Cover screen (choose Hardcover at the top) and build its files on Export.',
+    ],
+    go: [{ label: 'Go to the Hardcover card', view: 'book', tab: 'editions', field: 'edition.hardcover.enabled' }, { label: 'Go to Cover', view: 'cover' }],
   },
   {
     id: 'files',
@@ -238,7 +250,7 @@ export const GLOSSARY: HelpEntry[] = [
   ], { go: [{ label: 'Go to Cover', view: 'cover' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('safe-area', 'Safe area', [
     'The part of a page or cover where text and important pictures must stay, so that nothing is cut off or lost in the fold. On the page view of Interior design, tick "Show the safe zone": pink shades the border where the printer allows no text or pictures, and blue dashes mark the edge of your text.',
-    'Inside the book, KDP asks for at least 0.25 in at the top, the bottom and the outer edge (0.375 in with bleed), and a wider inside margin the more pages there are; IngramSpark asks for 0.5 in on every side. On a cover the safe area is 0.125 in inside the cut edge (0.25 in on an IngramSpark paperback); the Cover screen shows it as green dashes.',
+    'Inside the book, KDP asks for at least 0.25 in at the top, the bottom and the outer edge (0.375 in with bleed), and a wider inside margin the more pages there are; IngramSpark asks for 0.5 in on every side. On a cover the safe area is 0.125 in inside the cut edge (0.25 in on an IngramSpark or Draft2Digital paperback); the Cover screen shows it as green dashes.',
   ], { aka: ['safe zone', 'margins', 'gutter', 'inside margin'] }),
   w('barcode', 'Barcode', [
     'The bars on the back cover that shops scan, made from the ISBN (an EAN-13 barcode). KDP prints its own barcode in a 2 x 1.2 in box at the lower right of the back cover when the file has none. IngramSpark requires one.',
@@ -336,7 +348,7 @@ export const GLOSSARY: HelpEntry[] = [
     'Settings, Platform rules opens each file. After you compare it with its sources and correct what changed, press "I checked the sources today" and "Save as my copy". The file that came with the app is never changed.',
   ], { aka: ['spec files', 'rules'], go: [{ label: 'Open Settings, Platform rules', view: 'settings', field: 'settings.platformRules' }] }),
   w('check-results', 'Check results', [
-    "The Export screen checks every finished file against the platform's rules. \"Ready to upload\" means every check passed; \"Ready to upload, with 2 things to look at\" (or another number) means it can be uploaded but something deserves a look; \"Not ready\" counts the problems that must be fixed first.",
+    "The Export screen checks every finished file against the platform's rules. \"Ready to upload: all 7 checks passed\" (or another number) means every check passed. \"Ready to upload. 2 optional things to look at\" (on a single file: \"You can upload this file. 2 optional things to look at\") means it can be uploaded but something deserves a look. \"Not ready\" counts the problems that must be fixed first.",
     'Each problem says what to do. "Show in manuscript" opens the place in the text.',
   ], { aka: ['preflight', 'checks', 'not ready'], go: [{ label: 'Go to Export', view: 'export' }] }),
 ];

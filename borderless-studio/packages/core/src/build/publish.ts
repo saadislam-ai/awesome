@@ -10,7 +10,7 @@ import { displayIsbn } from '../isbn';
 import { buildOnix, type OnixEdition } from '../metadata/onix';
 import { ListingSchema, type Listing } from '../metadata/listing';
 import { listingSheet, sheetText, type ListingSheet } from '../metadata/sheet';
-import { PricingSettingsSchema, type PricingSettings } from '../pricing/model';
+import { PRICING_FILE_VERSION, PricingSettingsSchema, pricingFromFile, type PricingSettings } from '../pricing/model';
 import { buildReachPlan, type ReachPlan } from '../pricing/reach';
 import { LAYOUT } from '../project/layout';
 import type { Project } from '../project/store';
@@ -30,11 +30,11 @@ import { retireOlderExports } from './results';
 /** Pricing choices of the book; `defaults` fills in a first time file (for example the publisher's usual IngramSpark discount). */
 export async function loadPricing(project: Project, defaults: Partial<PricingSettings> = {}): Promise<PricingSettings> {
   const raw = await project.readData<Record<string, unknown> | null>(LAYOUT.pricing, null);
-  return PricingSettingsSchema.parse(raw ?? defaults);
+  return raw ? pricingFromFile(raw) : PricingSettingsSchema.parse(defaults);
 }
 
 export async function savePricing(project: Project, settings: PricingSettings): Promise<void> {
-  await project.writeData(LAYOUT.pricing, PricingSettingsSchema.parse(settings));
+  await project.writeData(LAYOUT.pricing, PricingSettingsSchema.parse({ ...settings, schema: PRICING_FILE_VERSION }));
 }
 
 export async function loadListing(project: Project): Promise<Listing> {

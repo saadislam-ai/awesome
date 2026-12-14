@@ -91,6 +91,7 @@ export function placeOf(c: Check, where: ReportWhere, opts: { supplied?: boolean
     case 'trim-box':
       return supplied ? formats(f, 'interior') : where.kind === 'interior' ? formats(f, 'trim') : null;
     case 'build-trim-unavailable':
+    case 'inside-page-count':
       return formats(f, 'trim');
     case 'bleed':
       return /Pictures run to the page edge/.test(c.fix ?? '') ? formats(f, 'bleed') : null;
@@ -110,7 +111,9 @@ export function placeOf(c: Check, where: ReportWhere, opts: { supplied?: boolean
     case 'picture-dpi':
       return where.kind === 'cover' && !supplied ? cover('frontPicture') : null;
     case 'epubcheck':
-      return { label: 'Open Settings, Tools', go: { view: 'settings', field: 'settings.tools' } };
+      // Settings, Tools helps only when the checker could not run because Java was not found. The problems it finds
+      // are listed on the ebook's card on Export, each with its place in the manuscript.
+      return /\bJava\b/.test(c.detail) ? { label: 'Open Settings, Tools', go: { view: 'settings', field: 'settings.tools' } } : null;
     case 'build-own-page-order':
       return { label: 'Put the pages in reverse order', action: 'reverse-own' };
     case 'build-own-missing':

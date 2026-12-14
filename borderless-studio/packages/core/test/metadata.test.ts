@@ -122,12 +122,25 @@ describe('listing sheets', () => {
     expect(is.fields.find((f) => f.label === 'Page count')!.value).toBe('206');
   });
 
+  it('leaves the KDP paperback publication date empty for a planned date, and gives it to IngramSpark', () => {
+    const planned = BookSchema.parse({ ...book, publicationDate: '2099-03-01' });
+    const k = listingSheet({ book: planned, format: planned.formats[0], listing, spec: kdp, pages: 204 });
+    expect(k.fields.find((f) => f.label === 'Publication date')!.value).toBe('');
+    expect(k.fields.find((f) => f.label === 'Publication date')!.note).toMatch(/Leave empty/);
+    const is = listingSheet({ book: planned, format: planned.formats[0], listing, spec: ingram, pages: 206, ingramDiscountPercent: 30 });
+    expect(is.fields.find((f) => f.label === 'Publication date')!.value).toBe('2099-03-01');
+    expect(is.fields.find((f) => f.label === 'On sale date')!.value).toBe('2099-03-01');
+    const before = BookSchema.parse({ ...book, publicationDate: '2001-05-01' });
+    expect(listingSheet({ book: before, format: before.formats[0], listing, spec: kdp, pages: 204 }).fields.find((f) => f.label === 'Publication date')!.value).toBe('2001-05-01');
+  });
+
   it('names the lowest discount of each market when no IngramSpark discount is typed in', () => {
     const is = listingSheet({ book, format: book.formats[0], listing, spec: ingram, pages: 206, ingramDiscountPercent: null });
     const line = is.fields.find((f) => f.label === 'Wholesale discount')!.value;
     expect(line).toMatch(/^The lowest allowed in each market: /);
     expect(line).toContain('35% in Australia');
-    expect(line).toContain('40% in United States');
+    // "the" before the United States (changed on purpose: the sentence read "in United States").
+    expect(line).toContain('40% in the United States');
   });
 });
 

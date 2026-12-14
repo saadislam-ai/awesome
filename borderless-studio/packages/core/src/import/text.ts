@@ -96,6 +96,28 @@ export function plainTextParagraphs(text: string): string[] {
 }
 
 /**
+ * Plain text pasted into the editor (copied from a PDF reader, a plain-text
+ * e-mail or a text file), read the way Import reads a text file
+ * (plainTextParagraphs): the lines of a paragraph broken at a fixed width are
+ * joined again, a short line ends its paragraph even with no blank line after
+ * it, and a short line inside a block of lines (an address, verse) stays a
+ * line break inside its paragraph (a backslash at the end of the line). Each
+ * paragraph is one line; blank lines between paragraphs stay where the text
+ * had them. Windows line ends become plain ones.
+ */
+export function plainTextAsManuscript(source: string): string {
+  const text = source.replace(/\r\n?/g, '\n');
+  if (!text.includes('\n')) return text;
+  const lead = /^\n*/.exec(text)![0];
+  const trail = /\n*$/.exec(text)![0];
+  const body = text.slice(lead.length, text.length - trail.length);
+  if (!body.trim()) return text;
+  const spaced = /\n[ \t]*\n/.test(body);
+  const paragraphs = plainTextParagraphs(body).filter((p) => p.trim()).map((p) => p.replace(/\n/g, '\\\n'));
+  return lead + paragraphs.join(spaced ? '\n\n' : '\n') + trail;
+}
+
+/**
  * Plain text. Paragraphs are separated by blank lines, or by single line
  * breaks when the file has no blank lines; a file wrapped at a fixed width
  * has the lines of each paragraph joined again. Lines such as "Chapter 3"

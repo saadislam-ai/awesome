@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import {
-  BookSchema, encodePng, formatPreflight, inspectPdf, interiorRules, languageProblem, manuscriptChecks, parsePlatformSpec, preflightEpub,
+  BOOK_CHECK_IDS, BookSchema, bookChecks, coverGeometry, encodePng, formatPreflight, inspectPdf, interiorRules, languageProblem, manuscriptChecks, parsePlatformSpec, preflightCover, preflightEpub, restoredCopyTitle,
   preflightInterior, type Book, type Check, type EpubCheckResult, type PreflightReport, type RasterImage,
 } from '../src/index';
 
@@ -97,8 +97,70 @@ describe('interior preflight on a faulty file', () => {
     });
     expect(find(report, 'font-size').status).toBe('warn');
     expect(find(report, 'font-size').pages).toEqual([7]);
+    // One page is "page 7", not "pages 7".
+    expect(find(report, 'font-size').detail).toBe('Type as small as 5 pt appears on page 7; Amazon KDP asks for at least 7 pt.');
     expect(find(report, 'page-count').status).toBe('fail');
     expect(find(report, 'page-count').detail).toMatch(/30 pages/);
+  });
+});
+
+describe('page lists and counts in words', () => {
+  it('never reads as a range after eight pages, and says "the font" for one font', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let i = 0; i < 30; i++) {
+      const page = doc.addPage([5.5 * 72, 8.5 * 72]);
+      page.drawText('Body text of the page.', { x: 60, y: 300, size: i >= 4 && i < 16 ? 5 : 11, font });
+    }
+    const bytes = await doc.save({ useObjectStreams: false });
+    const b = book();
+    const report = preflightInterior({
+      report: await inspectPdf(bytes), spec: kdp, rules: interiorRules(kdp, 'paperback'), book: b, format: b.formats[0],
+      trim: { widthIn: 5.5, heightIn: 8.5 }, fileSizeBytes: bytes.length,
+    });
+    expect(find(report, 'font-size').detail).toBe('Type as small as 5 pt appears on pages 5, 6, 7, 8, 9, 10, 11, 12 and 4 other pages; Amazon KDP asks for at least 7 pt.');
+    // An empty file has no fonts at all; it is not "All 0 fonts".
+    const empty = await PDFDocument.create();
+    for (let i = 0; i < 30; i++) empty.addPage([5.5 * 72, 8.5 * 72]);
+    const blank = await empty.save();
+    const none = preflightInterior({
+      report: await inspectPdf(blank), spec: kdp, rules: interiorRules(kdp, 'paperback'), book: b, format: b.formats[0],
+      trim: { widthIn: 5.5, heightIn: 8.5 }, fileSizeBytes: blank.length,
+    });
+    expect(find(none, 'fonts-embedded').detail).toBe('The file uses no fonts.');
+  });
+});
+
+describe('cover colour', () => {
+  it('names the colours of an RGB cover in words, with what to do', async () => {
+    const b = book();
+    const format = b.formats[0];
+    const geometry = coverGeometry(ingram, format, 200, { templateSpineIn: 0.5 }).geometry!;
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([geometry.widthIn * 72, geometry.heightIn * 72]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText('A Test Book', { x: 500, y: 300, size: 30, font, color: rgb(0.8, 0.1, 0.1) });
+    const bytes = await doc.save();
+    const input = { report: await inspectPdf(bytes), spec: ingram, book: b, format, geometry, fileSizeBytes: bytes.length };
+    const built = find(preflightCover(input), 'cover-colour');
+    expect(built.status).toBe('fail');
+    expect(built.detail).toBe('IngramSpark needs every colour of the cover in printing inks (CMYK). The cover has text or lines in screen colours (RGB).');
+    expect(built.fix).toMatch(/^Build the cover again on the Cover screen/);
+    const own = find(preflightCover({ ...input, supplied: { name: 'cover.pdf' } }), 'cover-colour');
+    expect(own.detail).not.toMatch(/\b(rgb|icc-rgb|cal-gray|indexed)\b/);
+    expect(own.fix).toMatch(/^Ask your designer to export the cover as PDF\/X-1a:2001/);
+  });
+
+  it('names a hardcover case cover once, not "Hardcover hardcover case"', async () => {
+    const b = book({ formats: [{ id: 'hardcover', type: 'hardcover', label: 'Hardcover', trim: '6x9', isbn: '9781234567897', platforms: ['kdp'] }] });
+    const format = b.formats[0];
+    const geometry = coverGeometry(kdp, format, 200).geometry!;
+    const doc = await PDFDocument.create();
+    doc.addPage([geometry.widthIn * 72, geometry.heightIn * 72]);
+    const bytes = await doc.save();
+    const r = preflightCover({ report: await inspectPdf(bytes), spec: kdp, book: b, format, geometry, fileSizeBytes: bytes.length });
+    expect(geometry.kind).toBe('case-laminate');
+    expect(r.target).toBe('Hardcover case cover for Amazon KDP');
   });
 });
 
@@ -133,6 +195,30 @@ describe('book level checks', () => {
     const bad = book({ formats: [{ id: 'ebook', type: 'ebook', label: 'Ebook', isbn: '9781234567890' }] });
     expect(find(preflightEpub({ spec: kdp, book: bad, format: bad.formats[0], check, fileSizeBytes: 1000 }), 'isbn').status).toBe('fail');
   });
+
+  it('fails a book whose title still says it is a copy restored from a backup', () => {
+    const copy = book({ title: restoredCopyTitle('Harbour Lights', new Date(2026, 11, 14)) });
+    const title = bookChecks(kdp, copy, copy.formats[0], null).find((c) => c.id === 'title');
+    expect(title?.status).toBe('fail');
+    expect(title?.detail).toContain('"Harbour Lights (restored copy, 14 Dec 2026)"');
+    expect(title?.fix).toBe('Change the title to "Harbour Lights" (or the title you want) under Book, Details, and build the files again.');
+    // The same book with its own title passes, with no title check at all.
+    expect(bookChecks(kdp, book(), book().formats[0], null).some((c) => c.id === 'title')).toBe(false);
+  });
+
+  it('lists every check it makes among the book checks a screen runs again (never a remark made while building)', () => {
+    // A book with every book problem at once: no title, no author, a reused ISBN, a language and a direction to check.
+    const all = book({ title: '', contributors: [], language: 'ar', formats: [
+      { id: 'paperback', type: 'paperback', label: 'Paperback', trim: '5.5x8.5', isbn: '9781234567897', ink: 'standard-color', platforms: ['kdp'] },
+      { id: 'hardcover', type: 'hardcover', label: 'Hardcover', trim: '6x9', isbn: '9781234567897', platforms: ['kdp'] },
+    ] });
+    const ids = new Set<string>();
+    for (const s of [kdp, ingram, d2d]) for (const f of all.formats) for (const c of bookChecks(s, all, f, null)) ids.add(c.id);
+    for (const s of [kdp, ingram, d2d]) for (const f of book().formats) for (const c of bookChecks(s, book({ language: 'he' }), f, null)) ids.add(c.id);
+    expect([...ids].filter((id) => !BOOK_CHECK_IDS.has(id))).toEqual([]);
+    expect(ids.has('title') && ids.has('author') && ids.has('isbn-reuse') && ids.has('language')).toBe(true);
+    expect([...BOOK_CHECK_IDS].some((id) => id.startsWith('build-'))).toBe(false);
+  });
 });
 
 describe('ebook preflight', () => {
@@ -155,6 +241,17 @@ describe('ebook preflight', () => {
     expect(find(preflightEpub({ spec: kdp, book: b, format: ebook, check: ok, fileSizeBytes: 1, cover: cover(400, 640) }), 'cover').status).toBe('fail');
     expect(find(preflightEpub({ spec: kdp, book: b, format: ebook, check: ok, fileSizeBytes: 1, cover: cover(1600, 2560, 'jpeg', 'cmyk') }), 'cover').detail).toMatch(/CMYK/);
     expect(find(preflightEpub({ spec: kdp, book: b, format: ebook, check: ok, fileSizeBytes: 700 * 1024 * 1024 }), 'file-size').status).toBe('fail');
+  });
+
+  it('fails an ebook whose chapters are empty, and says the ebook is not made from your own PDF', () => {
+    const empty = preflightEpub({ spec: kdp, book: b, format: ebook, check: ok, fileSizeBytes: 1, cover: cover(1600, 2560), bodyWords: 0, printFromOwnPdf: true });
+    expect(empty.ready).toBe(false);
+    expect(find(empty, 'ebook-text').status).toBe('fail');
+    expect(find(empty, 'ebook-text').detail).toMatch(/no text after its opening pages.*not from your own PDF/);
+    expect(find(empty, 'ebook-text').fix).toMatch(/Add chapters from a file/);
+    const full = preflightEpub({ spec: kdp, book: b, format: ebook, check: ok, fileSizeBytes: 1, cover: cover(1600, 2560), bodyWords: 52340 });
+    expect(find(full, 'ebook-text').status).toBe('pass');
+    expect(find(full, 'ebook-text').detail).toBe('The chapters hold 52,340 words.');
   });
 
   it('knows that Draft2Digital wants a different cover shape than KDP', () => {
@@ -186,6 +283,10 @@ describe('manuscript checks', () => {
     expect(by('placeholders').nodeId).toBe('b');
     expect(by('dashes').status).toBe('warn');
     expect(by('dashes').detail).toMatch(/2 long dashes/);
+    // What to do names the controls as the screens name them.
+    expect(by('dashes').fix).toMatch(/^On Write, open the Review tab in the side panel: "Show next" under Typography/);
+    expect(by('tracked-changes').fix).toBe('On Write, open the Review tab in the side panel and accept or reject each change, or use "Accept all" or "Reject all" there.');
+    expect(checks.map((c) => c.fix ?? '').join(' ')).not.toMatch(/Find dashes|Review panel/);
   });
 
   it('is silent about dashes when the style rules allow them', () => {

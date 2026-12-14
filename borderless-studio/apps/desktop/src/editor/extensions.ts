@@ -9,6 +9,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { tags as t } from '@lezer/highlight';
 import { parseCritic, readPictureLine, type PictureSpec } from '@borderless/core';
+import { lineParagraphs } from './paragraphs';
 
 /* ------------------------------------------------------------------ */
 /* Markdown look                                                       */
@@ -27,7 +28,7 @@ const markdownStyle = HighlightStyle.define([
   { tag: [t.processingInstruction, t.meta, t.contentSeparator], class: 'cm-md-mark' },
 ]);
 
-export const markdownSupport: Extension = [markdown({ base: markdownLanguage, addKeymap: true }), syntaxHighlighting(markdownStyle)];
+export const markdownSupport: Extension = [markdown({ base: markdownLanguage, addKeymap: true, extensions: [lineParagraphs] }), syntaxHighlighting(markdownStyle)];
 
 /* ------------------------------------------------------------------ */
 /* Settings that can change while the editor is open                   */
@@ -510,3 +511,42 @@ export const pictureField = StateField.define<DecorationSet>({
   update: (deco, tr) => (tr.docChanged ? buildPictures(tr.state) : deco),
   provide: (f) => EditorView.decorations.from(f),
 });
+
+/* ------------------------------------------------------------------ */
+/* Books read from right to left                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Every line finds its own direction from its first letters, so a line of
+ * English in an Arabic book still reads left to right. A line without letters
+ * (an empty line, a scene break) keeps the book's direction, so the cursor
+ * starts on the right.
+ */
+const autoDirectionLine = Decoration.line({ attributes: { dir: 'auto' } });
+const lineDirections = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
+    }
+    build(view: EditorView): DecorationSet {
+      const marks: Range<Decoration>[] = [];
+      for (const { from, to } of view.visibleRanges) {
+        for (let pos = from; pos <= to; ) {
+          const line = view.state.doc.lineAt(pos);
+          if (/\p{L}/u.test(line.text)) marks.push(autoDirectionLine.range(line.from));
+          pos = line.to + 1;
+        }
+      }
+      return Decoration.set(marks, true);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+/** The text of a book in Arabic, Hebrew, Persian or Urdu: written and shown from right to left. */
+export const rightToLeftText: Extension = [EditorView.contentAttributes.of({ dir: 'rtl' }), EditorView.perLineTextDirection.of(true), lineDirections];
+export const directionCompartment = new Compartment();

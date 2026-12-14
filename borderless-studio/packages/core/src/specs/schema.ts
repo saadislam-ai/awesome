@@ -150,6 +150,8 @@ export const CoverSpecSchema = z.object({
   minImageDpi: z.number().default(300),
   maxFileMB: z.number().nullable().default(null),
   pdfStandards: z.array(z.string()).default([]),
+  /** Smallest type size the platform prints reliably on a cover, in points (null: the platform states none). */
+  minFontSizePt: z.number().nullable().default(null),
   notes: z.array(z.string()).default([]),
   ...meta,
 });

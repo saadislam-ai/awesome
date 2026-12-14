@@ -13,6 +13,7 @@ import { useStore } from '../../state/store';
 import { Field, fmtNumber } from '../../ui/kit';
 import { saveBookNow } from '../../ui/useBook';
 import { markPending, trackSave } from '../../state/saving';
+import { saveBeforeClose } from '../../editor/closeGuard';
 import { HelpLink } from '../../help/HelpLink';
 import { autoPageEstimates, withAutoEstimates, type AutoPages } from './pageEstimates';
 
@@ -44,6 +45,22 @@ export function PricingTab() {
   const [auto, setAuto] = useState<AutoPages | null>(null);
   const [editEstimates, setEditEstimates] = useState(false);
   const timer = useRef<number | null>(null);
+  // The price change waiting in its short pause: written at once when the tab is left or the window is closed.
+  const waiting = useRef<(() => Promise<boolean>) | null>(null);
+  useEffect(() => {
+    const now = (): Promise<boolean> => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      const save = waiting.current;
+      waiting.current = null;
+      return save ? save() : Promise.resolve(true);
+    };
+    const unguard = saveBeforeClose(now);
+    return () => {
+      unguard();
+      void now();
+    };
+  }, []);
   const autoRef = useRef<AutoPages | null>(null);
 
   const compute = useCallback(async (s: PricingSettings) => {
@@ -77,8 +94,13 @@ export function PricingTab() {
     // Shown by the saved sign in the top bar.
     markPending('pricing');
     if (timer.current !== null) window.clearTimeout(timer.current);
-    const save = () => void trackSave('pricing', savePricing(project, next), { what: 'The price settings could not be saved.', retry: save });
-    timer.current = window.setTimeout(save, 500);
+    const save = (): Promise<boolean> => trackSave('pricing', savePricing(project, next), { what: 'The price settings could not be saved.', retry: () => void save() });
+    waiting.current = save;
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      waiting.current = null;
+      void save();
+    }, 500);
   };
 
   if (!settings) return <div className="dim">Opening the prices...</div>;
@@ -249,6 +271,7 @@ export function PricingTab() {
                           className={`input price${r.problems.length ? ' invalid' : ''}`} type="number" min={0} step={r.decimals ? 0.01 : 1}
                           value={r.overridden ? settings.overrides[r.key] : ''} placeholder={r.price === null ? '' : r.price.toFixed(r.decimals)}
                           title="Type a price to fix it; clear the field to follow the lowest price again"
+                          aria-label={`Your price in ${r.marketLabel} (${r.currency})${r.price === null ? '' : `, ${r.overridden ? 'now' : 'suggested'} ${r.price.toFixed(r.decimals)}`}`}
                           onChange={(e) => change((s) => { if (e.target.value === '') delete s.overrides[r.key]; else s.overrides[r.key] = Math.max(0, Number(e.target.value)); })}
                         />
                         {r.overridden && <button aria-label="Back to the suggested price" className="btn ghost icon small" title="Back to the suggested price" onClick={() => change((s) => { delete s.overrides[r.key]; })}><RotateCcw size={12} /></button>}

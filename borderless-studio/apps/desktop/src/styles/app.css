@@ -16,6 +16,8 @@ html[data-theme="light"] {
   --sunken: #ebe8e2;
   --border: #dcd7ce;
   --border-strong: #c4bdb0;
+  /* The edge of a field: at least 3:1 against the field and the panels around it. */
+  --field-border: #8a8374;
   --text: #24231f;
   --text-dim: #58534a;
   --text-faint: #6b6559;
@@ -41,6 +43,7 @@ html[data-theme="sepia"] {
   --sunken: #e6dcc6;
   --border: #d6c9ae;
   --border-strong: #bfae8c;
+  --field-border: #8c7b5c;
   --text: #3b3020;
   --text-dim: #584b37;
   --text-faint: #6a5d48;
@@ -66,6 +69,7 @@ html[data-theme="dark"] {
   --sunken: #121416;
   --border: #30353b;
   --border-strong: #454c54;
+  --field-border: #6e7780;
   --text: #dfe2e6;
   --text-dim: #aab1b9;
   --text-faint: #969da4;
@@ -173,9 +177,10 @@ a { color: var(--accent); }
 .field .hint { font-size: 11.5px; color: var(--text-faint); }
 .field .seg { align-self: flex-start; }
 .input, .select, .textarea {
-  height: 30px; padding: 0 9px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--raised);
+  height: 30px; padding: 0 9px; border-radius: var(--radius); border: 1px solid var(--field-border); background: var(--raised);
   outline: none; width: 100%;
 }
+.input::placeholder, .textarea::placeholder { color: var(--text-faint); opacity: 1; }
 .textarea { height: auto; padding: 7px 9px; resize: vertical; line-height: 1.5; }
 .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .input.invalid { border-color: var(--fail); }
@@ -192,6 +197,8 @@ a { color: var(--accent); }
 .badge.accent { background: var(--accent-soft); color: var(--accent); }
 .card { background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
 .card + .card { margin-top: 12px; }
+/* A format that is not published: marked by its edge and a badge, with its text at full colour. */
+.card.off { border: 1px dashed var(--field-border); background: var(--panel); }
 .card h2 { margin-bottom: 8px; }
 .section-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; margin: 18px 0 8px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
@@ -286,6 +293,7 @@ table.table tr:last-child td { border-bottom: 0; }
 .statusbar { display: flex; align-items: center; gap: 14px; padding: 4px 12px; border-top: 1px solid var(--border); background: var(--panel); font-size: 11.5px; color: var(--text-dim); min-height: 26px; }
 .statusbar .saved { color: var(--ok); }
 .statusbar .saving { color: var(--warn); }
+.statusbar button.save-sign.fail { height: 20px; min-width: 0; font-size: 11.5px; padding: 0 7px; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
 .progress { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; width: 90px; }
 .progress > div { height: 100%; background: var(--accent); }
 
@@ -357,6 +365,7 @@ html[data-theme="dark"] .cm-critic-highlight { background: #86691566; }
 .tabs button { border: 0; background: transparent; height: 26px; padding: 0 12px; border-radius: 7px; cursor: pointer; color: var(--text-dim); }
 .tabs button.on { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 .design { flex: 1; min-height: 0; display: flex; }
+.design-panel { flex: 1; min-height: 0; display: flex; }
 .design-controls { width: 430px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); padding: 10px 12px 40px; background: var(--bg); }
 .design-preview { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sunken); }
 .group { border: 1px solid var(--border); border-radius: 10px; background: var(--raised); margin-bottom: 10px; }
@@ -595,7 +604,8 @@ button.save-sign.fail {
 .topbar .tabs button, .topbar .seg button, .topbar .btn, .topbar label, .topbar .badge { white-space: nowrap; }
 .topbar > .book-title { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
 .book-title svg { flex: none; }
-.book-title .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The subtitle gives way first; the title is cut only when it cannot fit whole beside the book icon. */
+.book-title .title { flex: 0 0 auto; max-width: calc(100% - 24px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-title .sub { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The start screen when the library folder is not found */
@@ -843,3 +853,29 @@ button.save-sign.fail {
 .book-cover.has-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* The ::image line of a picture, hidden while the cursor is elsewhere: only a thin line is left above the picture. */
 .cm-line.cm-picture-quiet { font-size: 0.4em; line-height: 1; }
+
+/* ------------------------------------------------------------ zoomed in, or a small window: every control stays in reach (WCAG 1.4.4 and 1.4.10) */
+/* The rail scrolls when the window is too low for all its buttons. */
+.rail { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.rail::-webkit-scrollbar { width: 5px; }
+@media (max-width: 900px) {
+  /* Top bars, the editor's buttons and the rows of tabs take a second row instead of running off the window. */
+  .topbar { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 6px; padding-top: 5px; padding-bottom: 5px; }
+  .topbar > .book-title { max-width: 45%; }
+  .editor-toolbar { flex-wrap: wrap; row-gap: 4px; }
+  .editor-toolbar .doc-title { max-width: 100%; }
+  .tabs { flex-wrap: wrap; }
+  /* Write: the binder narrows and the inspector opens over the text, so the text keeps its width. */
+  .writer { position: relative; }
+  .binder { width: 190px; }
+  .writer > .inspector { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; max-width: calc(100% - 40px); box-shadow: var(--shadow); }
+}
+@media (max-height: 480px) {
+  /* A very low window: the screen below the top bar scrolls as a whole when its parts cannot. */
+  .main { overflow-y: auto; }
+  .main > .content { min-height: 300px; }
+}
+
+/* The legend of the cover guides: the words in the text colour, each after a short line in the colour of its guide. */
+.legend { white-space: nowrap; }
+.legend > i { display: inline-block; width: 16px; height: 0; vertical-align: middle; margin: 0 4px 0 0; }

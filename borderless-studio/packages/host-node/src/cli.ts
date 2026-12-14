@@ -151,9 +151,13 @@ async function cmdBuild(host: NodeHost, dir: string): Promise<number> {
       const t0 = Date.now();
       const res = await exportInterior(ctx, { formatId: f.id, platform, criticView });
       const m = res.margins.margins;
-      console.log(`\n${f.id} for ${platform}: interior ${res.ok ? 'OK' : 'FAILED'} (${res.pageCount} pages, ${res.passes} pass${res.passes === 1 ? '' : 'es'}, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+      // A PDF of your own is copied, not typeset: there are no passes, and its margins are measured by the preflight.
+      const how = res.own ? 'your own PDF' : `${res.passes} pass${res.passes === 1 ? '' : 'es'}`;
+      console.log(`\n${f.id} for ${platform}: interior ${res.ok ? 'OK' : 'FAILED'} (${res.pageCount} pages, ${how}, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
       if (res.pdfPath) console.log(`    ${res.pdfPath}`);
-      if (res.pageCount) {
+      if (res.own) {
+        console.log(`    your own PDF${res.own.name ? ` "${res.own.name}"` : ''}, trim ${res.page.trimWidthIn} x ${res.page.trimHeightIn} in; its margins are measured in the preflight below`);
+      } else if (res.pageCount) {
         console.log(`    trim ${res.page.trimWidthIn} x ${res.page.trimHeightIn} in, margins inside ${m.inside} outside ${m.outside} top ${m.top} bottom ${m.bottom} in${res.blankPagesAdded ? `, ${res.blankPagesAdded} blank page(s) added` : ''}`);
       }
       printWarnings(res.warnings.filter((w) => w.severity === 'info'));

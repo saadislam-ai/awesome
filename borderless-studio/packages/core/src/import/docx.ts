@@ -219,6 +219,34 @@ function stripEnding(text: string): { text: string; removedEnd: boolean } {
 }
 
 /**
+ * What a title page holds besides the title, the author and the word count. A short line that reads like a
+ * dedication ("For my mother.") becomes the Dedication; anything else (an address, an agent) is named in the
+ * notes, so that no text the author typed is left out without a word.
+ */
+function titlePageRest(lines: string[], out: ImportedBook, knownAuthor: string, items: ImportedItem[]): void {
+  const title = out.title.toLowerCase();
+  const authors = [out.author, knownAuthor].map((a) => a.trim().toLowerCase()).filter(Boolean);
+  const rest = lines.filter((para) => {
+    const l = plainLines([para]).join(' ').trim();
+    const low = l.toLowerCase();
+    if (!l || /^by\s+\S/i.test(l) || authors.includes(low) || /\b[\d,.]+\s+words\b/i.test(l)) return false;
+    // The title, in capitals or not, or one of its lines (a title in two lines, or with a subtitle).
+    const asTitle = fromCapitals(l).toLowerCase();
+    return !(title && (asTitle === title || (asTitle.length >= 4 && title.includes(asTitle))));
+  });
+  const start = rest.findIndex((para) => /^(for|to|in memory of|in loving memory of|dedicated to)\b/i.test(plainLines([para]).join(' ')));
+  if (start >= 0 && countWords(plainLines(rest.slice(start))) <= 40 && !items.some((i) => i.title === 'Dedication')) {
+    const dedication = rest.splice(start);
+    items.push({ title: 'Dedication', kind: 'front', text: tidyMarkdown(dedication.join('\n\n')) });
+    out.notes.push(`"${plainLines(dedication).join(' ')}" on the title page of the file was taken as the dedication. If it is not one, delete it from the Dedication page.`);
+  }
+  if (rest.length) {
+    const said = plainLines(rest).join(' / ');
+    out.notes.push(`The title page of the file was left out, because the app makes its own from the book details. It also held "${said.length > 160 ? `${said.slice(0, 157)}...` : said}": type it into the book if it belongs there.`);
+  }
+}
+
+/**
  * The pages before the first chapter heading, one entry for each page.
  * A manuscript usually opens with a title page (left out, because the app
  * makes its own, but the author's name and the title are read from it), and
@@ -253,6 +281,7 @@ function openingItems(pages: string[][], out: ImportedBook, hasChapters: boolean
           const capitals = plain.slice(0, by).filter((l) => /[A-Z]/.test(l) && l === l.toUpperCase() && !/\d{3}/.test(l));
           out.title = fromCapitals(capitals[capitals.length - 1] ?? plain[by - 1]);
         }
+        titlePageRest(lines, out, known.author, items);
         return;
       }
     }
@@ -322,7 +351,7 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
   }
   const part = (name: string): XmlNode | null => (zip[name] ? parseXml(strFromU8(zip[name])) : null);
   const doc = part('word/document.xml');
-  if (!doc) throw new Error('This file is not a Word document: it has no word/document.xml inside.');
+  if (!doc) throw new Error('This file looks damaged, or it is not a real Word document (.docx): the text of the document is missing from it. Open it in Word or LibreOffice, save it again as .docx, then bring it in again.');
   const ctx: Ctx = { footnotes: new Map(), comments: new Map(), images: new Map(), links: new Map(), usedNotes: [], headingLevel: new Map(), titleStyles: new Map(), listKind: new Map(), nextNote: 1 };
 
   // Styles: which style ids are headings (by name, so localised and custom templates work).
@@ -476,7 +505,14 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
     const plain = unescapeMarkdown(p.text.replace(/(?<!\\)[*_]/g, '')).trim();
     // A "Title" paragraph that is not the title of the book is read as a heading, as before.
     const heading = p.role === 'title' && !usesHeadings && !titleIsChapterStyle ? 0 : p.heading;
-    const isChapter = usesHeadings ? heading === 1 : heading === 1 || (plain.length < 90 && CHAPTER_LINE.test(plain));
+    const chapterLine = plain.length < 90 && !plain.includes('\n') && CHAPTER_LINE.test(plain);
+    // In a file that uses Heading 1 for its chapters, a chapter title typed as an ordinary line ("Chapter 2: The
+    // Keeper") still starts a chapter when it is set like a heading: on its own, centred or all in bold.
+    const typedChapter = usesHeadings && heading === 0 && chapterLine && !p.list && !p.quote && (p.centered || /^\*\*[^*]+\*\*$/.test(p.text.trim()));
+    const isChapter = usesHeadings ? heading === 1 || typedChapter : heading === 1 || chapterLine;
+    if (typedChapter) {
+      out.notes.push(`A new chapter starts at "${plain}": the line is not in the Heading 1 style like the other chapter titles, but it is set like one. If it is not a chapter title, put it back into the chapter before it after the import.`);
+    }
     if (isChapter && plain) {
       flush();
       seenHeading = true;

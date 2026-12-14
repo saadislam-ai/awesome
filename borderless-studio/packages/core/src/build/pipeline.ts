@@ -702,6 +702,8 @@ export async function preflightEpubFile(ctx: BuildContext, res: EpubExport, plat
     cover: cover ? { info: imageInfo(cover.data), sizeBytes: cover.data.length } : null,
     coverSource: made ? await ebookCoverSource(ctx, platform) : null,
     buildWarnings: res.warnings, isbnRegister: ctx.isbnRegister, otherPlatforms: otherPlatforms(ctx, platform),
+    bodyWords: res.assembled.stats.words,
+    printFromOwnPdf: ctx.project.book.formats.some((f) => f.enabled && f.type !== 'ebook' && Boolean(ownInteriorInUse(f))),
   });
   const extra = manuscriptChecks(await manuscriptDocs(ctx), ctx.project.book);
   const full = summarise(report.target, report.kind, platform, res.assembled.format.id, [...report.checks, ...extra]);

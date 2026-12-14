@@ -100,7 +100,7 @@ export function ChecklistTab() {
           <div key={s.id} className="check-item app-step">
             <input type="checkbox" checked={s.done} disabled aria-label={`${s.title} (checked by the app)`} />
             <div className="grow">
-              <div style={{ textDecoration: s.done ? 'line-through' : undefined, opacity: s.done ? 0.6 : 1 }}><b>{s.title}</b></div>
+              <div style={{ textDecoration: s.done ? 'line-through' : undefined }}><b>{s.title}</b></div>
               <div className="small app-checked selectable">{s.done ? <CheckCircle2 size={12} aria-hidden="true" /> : <CircleAlert size={12} aria-hidden="true" className="app-left" />} {s.done ? 'Done: checked by the app.' : `Checked by the app. ${s.detail}`}</div>
             </div>
             {!s.done && <PlaceButton place={s.place} />}
@@ -114,7 +114,7 @@ export function ChecklistTab() {
             <div key={item.id} className="check-item">
               <input type="checkbox" checked={isDone(item.id)} disabled={byApp(item.id)} onChange={(e) => toggle(item.id, e.target.checked)} aria-label={byApp(item.id) ? `${item.title} (checked by the app)` : item.title} />
               <div className="grow">
-                <div style={{ textDecoration: isDone(item.id) ? 'line-through' : undefined, opacity: isDone(item.id) ? 0.6 : 1 }}><b>{item.title}</b></div>
+                <div style={{ textDecoration: isDone(item.id) ? 'line-through' : undefined }}><b>{item.title}</b></div>
                 <div className="small dim selectable">{item.detail}</div>
                 {STEP_HELP[item.id] && <HelpLink topic={STEP_HELP[item.id]} />}
                 {item._meta && !item._meta.verified && <div className="small" style={{ color: 'var(--warn)' }}><Info size={11} style={{ verticalAlign: -1 }} /> Not confirmed on an official page{item._meta.note ? `: ${item._meta.note}` : '.'}</div>}

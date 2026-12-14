@@ -3,7 +3,9 @@ import { applyAllChanges, applyChange, countCritic, critic, extractHighlights, p
 import { parseMarkdown } from '../src/markdown/parse';
 import { maskMarkdown } from '../src/markdown/mask';
 import { blocksText, inlineText } from '../src/markdown/ir';
-import { CH, countDashes, fixEllipses, nonBreakingSpaces, smartQuotes } from '../src/markdown/typography';
+import { CH, countDashes, fixEllipses, nonBreakingSpaces, replaceDashes, smartQuotes } from '../src/markdown/typography';
+import { assembleBook } from '../src/build/assemble';
+import { BinderSchema, BookSchema, DashPolicySchema } from '../src/model/book';
 import { countWords } from '../src/util/text';
 
 describe('CriticMarkup (tracked changes)', () => {
@@ -152,5 +154,79 @@ describe('typography', () => {
 
   it('counts em and en dashes and typed double hyphens', () => {
     expect(countDashes(`a ${CH.emDash} b ${CH.enDash} c -- d --- e`)).toEqual({ em: 1, en: 1, typed: 2 });
+  });
+});
+
+describe('a backslash at the end of a paragraph', () => {
+  // The editor ends a line with a backslash to break the line inside a paragraph (Shift+Enter).
+  const paras = (src: string) => parseMarkdown(src).blocks.map((b) => (b.t === 'p' ? inlineText(b.c) : b.t));
+
+  it('is not printed when the paragraph ends there', () => {
+    expect(paras('Hello\\\n\nWorld')).toEqual(['Hello', 'World']);
+    expect(paras('Dear Sir,\\')).toEqual(['Dear Sir,']);
+    expect(paras('Dear Sir,\\\n')).toEqual(['Dear Sir,']);
+    expect(paras('Line one\\\nLine two\\\n\nNext')).toEqual(['Line one Line two', 'Next']);
+    expect(paras('*Dear Sir,*\\')).toEqual(['Dear Sir,']);
+  });
+
+  it('is not printed before a picture or a page break', () => {
+    expect(paras('A line\\\n::image[Cap]{src="a.png"}')).toEqual(['A line', 'figure']);
+    expect(paras('Text\\\n::pagebreak')).toEqual(['Text', 'pagebreak']);
+  });
+
+  it('is not printed in a quotation, a list or a poem', () => {
+    const doc = parseMarkdown('> Quote line\\\n\n- item\\\n- two\n\n:::verse\nA line\\\nB line\\\n:::');
+    const quote = doc.blocks[0];
+    const list = doc.blocks[1];
+    const poem = doc.blocks[2];
+    expect(quote.t === 'quote' && quote.c[0].t === 'p' && inlineText(quote.c[0].c)).toBe('Quote line');
+    expect(list.t === 'list' && list.items[0][0].t === 'p' && inlineText(list.items[0][0].c)).toBe('item');
+    expect(poem.t === 'verse' && poem.stanzas[0].map((l) => inlineText(l))).toEqual(['A line', 'B line']);
+  });
+
+  it('keeps a backslash the author typed twice, and backslashes inside a line', () => {
+    expect(paras('Path C:\\\\')).toEqual(['Path C:\\']);
+    expect(paras('A \\\\ B')).toEqual(['A \\ B']);
+    expect(paras('Odd \\\\\\')).toEqual(['Odd \\']);
+  });
+});
+
+describe('long dashes under "Replace them"', () => {
+  const policy = (over: Record<string, unknown> = {}) => DashPolicySchema.parse({ mode: 'replace', ...over });
+
+  it('replaces each dash as the policy asks, as "Fix all" does', () => {
+    const src = `She waited ${CH.emDash} and then she left. word${CH.emDash}word. Pages 4${CH.enDash}5. Typed -- here.`;
+    expect(replaceDashes(src, policy({ emDashReplacement: 'comma' }))).toBe('She waited, and then she left. word, word. Pages 4-5. Typed, here.');
+    expect(replaceDashes(src, policy({ emDashReplacement: 'spaced-hyphen', enDashRangeReplacement: 'to' }))).toBe('She waited - and then she left. word - word. Pages 4 to 5. Typed - here.');
+    expect(replaceDashes(src, policy({ emDashReplacement: 'comma', includeTypedHyphens: false }))).toContain('Typed -- here.');
+    // A dash that opens a line of dialogue gets no space in front of it.
+    expect(replaceDashes(`${CH.emDash}Hello.`, policy({ emDashReplacement: 'spaced-hyphen' }))).toBe('- Hello.');
+  });
+
+  it('leaves dashes alone under "Flag them" and "Allow them"', () => {
+    const src = `She waited ${CH.emDash} and left.`;
+    expect(replaceDashes(src, policy({ mode: 'flag' }))).toBe(src);
+    expect(replaceDashes(src, policy({ mode: 'allow' }))).toBe(src);
+  });
+
+  it('replaces them in the book that is built, and the build has nothing to flag', () => {
+    const binder = BinderSchema.parse({ schema: 1, roots: [
+      { id: 'front', type: 'group', role: 'front', title: 'Front matter', children: [] },
+      { id: 'body', type: 'group', role: 'body', title: 'Manuscript', children: [{ id: 'c1', type: 'doc', kind: 'chapter', title: 'One', file: 'c1.md' }] },
+      { id: 'back', type: 'group', role: 'back', title: 'Back matter', children: [] },
+    ] });
+    const build = (mode: string) => {
+      const book = BookSchema.parse({ id: 'bk', title: 'T', contributors: [{ name: 'A', role: 'author' }], language: 'en-AU', style: { dashPolicy: { mode, emDashReplacement: 'comma' } }, formats: [{ id: 'ebook', type: 'ebook', label: 'Ebook', platforms: ['kdp'] }] });
+      const a = assembleBook(book, binder, new Map([['c1', `She waited ${CH.emDash} and then she left.`]]), { formatId: 'ebook' });
+      return { text: a.sections.map((s) => ('blocks' in s && Array.isArray(s.blocks) ? blocksText(s.blocks) : '')).join('\n'), remarks: a.warnings.filter((w) => w.code === 'dashes').map((w) => w.message) };
+    };
+    const replaced = build('replace');
+    expect(replaced.text).toContain('She waited, and then she left.');
+    expect(replaced.remarks).toEqual([]);
+    // "Flag them" prints the dash and says where to find each one, with the names the screens use.
+    const flagged = build('flag');
+    expect(flagged.text).toContain(`She waited ${CH.emDash} and then she left.`);
+    expect(flagged.remarks[0]).toMatch(/open the Review tab in the side panel: "Show next" under Typography/);
+    expect(flagged.remarks[0]).not.toMatch(/Typography cleaner|Find dashes|Review panel/);
   });
 });

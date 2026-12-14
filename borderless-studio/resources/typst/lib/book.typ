@@ -102,6 +102,13 @@
   let typewriter-body = body-facts.at("typewriter", default: false)
   set super(typographic: false, size: 0.75em, baseline: -0.4em) if typewriter-body
   set sub(typographic: false, size: 0.75em, baseline: 0.15em) if typewriter-body
+  // Faces without raised figures of their own (Amiri, the Noto faces for Arabic, Bangla, Devanagari
+  // and Hebrew) would get note numbers made at 0.6 of the type size, under 7 pt. Their note numbers
+  // are ordinary figures set smaller and raised instead, never smaller than 7 pt (see the show rules
+  // for footnote and footnote.entry below).
+  let plain-figures = typewriter-body or not body-facts.at("raisedFigures", default: false)
+  // Note numbers in the digits of the book, like its page and chapter numbers.
+  set footnote(numbering: n => native-digits(cfg, n))
   // Footnotes are 0.85 x 0.82 of the body size, but never below 7.1 pt: a
   // small body (10 pt, or a typewriter face set small because it is wide)
   // would otherwise print notes under the 7 pt the printers ask for.
@@ -119,9 +126,15 @@
     gap: 0.45em,
     indent: 0pt,
   )
+  // The note number in the text: at least 7 pt, whatever the size of the text around it.
+  show footnote: it => context {
+    set super(typographic: false, size: calc.max(7pt, (if typewriter-body { 0.75em } else { 0.65em }).to-absolute()), baseline: -0.42em) if plain-figures
+    it
+  }
   show footnote.entry: it => {
     set text(size: note-scale * 1em, top-edge: 0.8em, bottom-edge: -0.2em)
-    set super(size: 1em, baseline: -0.3em) if typewriter-body
+    // In the note itself the number is as large as the note text (7.1 pt or more), raised a little.
+    set super(typographic: false, size: 1em, baseline: -0.3em) if plain-figures
     set par(leading: 0.38em, spacing: 0.38em, first-line-indent: 0pt, hanging-indent: 0pt)
     it
   }

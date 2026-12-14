@@ -24,6 +24,8 @@ export function PictureDialog(props: {
   /** Choose another file for this picture: resolves to its path in the book, or null. */
   onChooseFile(): Promise<string | null>;
   onClose(): void;
+  /** Where the focus goes once the form has closed; true when it was placed (see Modal). */
+  returnFocus?(): boolean;
 }) {
   const project = useStore((s) => s.project)!;
   const host = useStore((s) => s.host);
@@ -59,6 +61,7 @@ export function PictureDialog(props: {
     <Modal
       title={props.form.editing ? 'Picture' : 'Insert a picture'}
       onClose={props.onClose}
+      returnFocus={props.returnFocus}
       footer={
         <>
           {props.form.editing && (

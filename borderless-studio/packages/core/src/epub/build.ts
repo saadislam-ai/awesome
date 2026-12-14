@@ -15,6 +15,7 @@
 import { isRightToLeft } from '../i18n/languages';
 import { zipSync, type Zippable } from 'fflate';
 import type { AssembledBook, AssembledSection } from '../build/assemble';
+import { bookDigits } from '../build/strings';
 import { seriesLine } from '../build/assemble';
 import { primaryAuthor } from '../model/book';
 import type { SectionKind } from '../model/book';
@@ -192,6 +193,8 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
     const ctx: XhtmlContext = {
       idPrefix, imageHref: usedImage, notes: [], indexAnchors: [], headings: [], missingAlt: [], hasImages: false,
       spaced: design.paragraphStyle === 'spaced',
+      // Note numbers in the digits the book prints its chapter numbers in, as in the printed book.
+      digits: (n: number) => bookDigits(n, book.language, book.style.digits),
     };
     const t: { type?: string; role?: string } = EPUB_TYPE[sec.kind] ?? {};
     const lines: string[] = [];

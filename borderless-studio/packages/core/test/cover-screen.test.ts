@@ -192,8 +192,19 @@ describe('back cover texts taken from the book', () => {
   });
 
   it('takes the first paragraph of the About the Author page', () => {
-    expect(firstParagraph('# About the author\n\n![Photo](images/me.jpg)\n\nThe author lives\nby a river.\n\nA second paragraph.')).toBe('The author lives by a river.');
+    // Each line of the manuscript is a paragraph of the book, so "by a river." is a paragraph of its own.
+    expect(firstParagraph('# About the author\n\n![Photo](images/me.jpg)\n\nThe author lives\nby a river.\n\nA second paragraph.')).toBe('The author lives');
+    expect(firstParagraph('The author lives\\\nby a river.\nA second paragraph.')).toBe('The author lives by a river.');
     expect(firstParagraph('')).toBe('');
+  });
+
+  it('takes one paragraph from a page typed with one line per paragraph, not the whole page', () => {
+    const page = '# About the Author\nJane Doe grew up by the sea.\nShe has written three novels.\nShe lives with two cats and a very old dog.\n';
+    expect(firstParagraph(page)).toBe('Jane Doe grew up by the sea.');
+  });
+
+  it('leaves out pictures, notes and comments before the first paragraph', () => {
+    expect(firstParagraph('<!-- photo to come -->\n\n::image[Me]{src="images/me.jpg"}\n\nShe writes.[^1]\n\n[^1]: A note.')).toBe('She writes.');
   });
 
   it('finds the About the Author page that is part of the book', () => {

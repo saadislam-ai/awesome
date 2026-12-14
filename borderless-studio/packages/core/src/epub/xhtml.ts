@@ -27,6 +27,8 @@ export interface XhtmlContext {
   hasImages: boolean;
   /** Paragraph style: indented paragraphs or blank line between paragraphs. */
   spaced: boolean;
+  /** Writes a note number in the digits of the book (Arabic, Bangla ...); plain digits when absent. */
+  digits?: (n: number) => string;
 }
 
 export function renderInlines(inlines: Inline[], ctx: XhtmlContext): string {
@@ -73,9 +75,10 @@ export function renderInlines(inlines: Inline[], ctx: XhtmlContext): string {
         // Reserve the slot first so nested notes keep their order.
         const slot = { n: num, html: '' };
         ctx.notes.push(slot);
-        const body = renderNoteBody(n.c, ctx, `<a href="#${ref}" role="doc-backlink" class="note-number">${num}.</a> `);
+        const shown = ctx.digits ? ctx.digits(num) : String(num);
+        const body = renderNoteBody(n.c, ctx, `<a href="#${ref}" role="doc-backlink" class="note-number">${shown}.</a> `);
         slot.html = `<aside id="${id}" epub:type="footnote" role="doc-footnote" class="note">${body}</aside>`;
-        out += `<a id="${ref}" href="#${id}" epub:type="noteref" role="doc-noteref" class="noteref">${num}</a>`;
+        out += `<a id="${ref}" href="#${id}" epub:type="noteref" role="doc-noteref" class="noteref">${shown}</a>`;
         break;
       }
       case 'index': {

@@ -44,3 +44,14 @@ describe('the sign on Export while files are built', () => {
     expect(railNote('export', idle).tip).toBeNull();
   });
 });
+
+describe('the sign on Write while a document is not saved', () => {
+  it('says how many documents are not saved, from any screen', () => {
+    const one = railNote('write', { ...idle, unsaved: 1 });
+    expect(one).toEqual({ tip: '1 document is not saved. Open Write and press Not saved to try again', badge: '!', spoken: '1 document is not saved' });
+    expect(railTitle('write', one)).toBe('Step 1: write the text. 1 document is not saved. Open Write and press Not saved to try again.');
+    expect(railNote('write', { ...idle, unsaved: 3 }).spoken).toBe('3 documents are not saved');
+    expect(railNote('write', idle)).toEqual({ tip: null, badge: null, spoken: null });
+    expect(railNote('book', { ...idle, unsaved: 2 }).badge).toBeNull();
+  });
+});

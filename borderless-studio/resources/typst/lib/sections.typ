@@ -241,28 +241,42 @@
     set par(first-line-indent: 0pt, justify: false, leading: leading(cfg))
     set text(number-type: "lining")
     let items = query(<bs-toc>).filter(m => m.value.level <= depth)
+    let labelled(v) = v.label != none and v.label != "" and v.title != ""
+    // The labels ("9", "10", "Chapter 12") sit in a column of their own, as wide as the widest label of that level,
+    // so every title of a level starts at the same place whatever the width of its number.
+    let label-width = (:)
+    for m in items {
+      let v = m.value
+      if v.level >= 1 and labelled(v) {
+        let w = measure(text(number-type: "lining", size: if v.level > 1 { 0.94em } else { 1em }, v.label)).width
+        label-width.insert(str(v.level), calc.max(label-width.at(str(v.level), default: 0pt), w))
+      }
+    }
     for m in items {
       let v = m.value
       let loc = m.location()
       let zone = st-zone.at(loc)
       let n = counter(page).at(loc).first()
       let num = fmt-number(cfg, n, style: if zone == "front" { "roman" } else { "arabic" })
-      let title = if v.label != none and v.label != "" and v.title != "" { v.label + h(0.9em) + v.title }
-        else if v.title != "" { v.title } else { v.label }
       if v.level == 0 {
         // Part line: small capitals, with room above, no page number.
+        let title = if labelled(v) { v.label + h(0.9em) + v.title } else if v.title != "" { v.title } else { v.label }
         block(above: blank-gap(cfg), below: leading(cfg), sticky: true,
           text(tracking: 0.06em, sc(cfg, title)))
       } else {
         let indent = (v.level - 1) * 1.4em
+        let lw = label-width.at(str(v.level), default: none)
+        let gutter = if lw != none { 0.9em } else { 0pt }
+        let small(body) = { if v.level > 1 { set text(size: 0.94em); body } else { body } }
+        let rest = small({
+          if labelled(v) { v.title } else if v.title != "" { v.title } else { v.label }
+          if leaders { box(width: 1fr, inset: (x: 0.4em), repeat(gap: 0.35em, context text(size: at-least-7pt(0.8em), "."))) } else { h(1fr) }
+        })
         block(above: leading(cfg), below: leading(cfg), breakable: false, grid(
-          columns: (indent, 1fr, auto), column-gutter: 0pt,
+          columns: (indent, if lw != none { lw + gutter } else { 0pt }, 1fr, auto), column-gutter: 0pt,
           [],
-          {
-            if v.level > 1 { set text(size: 0.94em) }
-            title
-            if leaders { box(width: 1fr, inset: (x: 0.4em), repeat(gap: 0.35em, context text(size: at-least-7pt(0.8em), "."))) } else { h(1fr) }
-          },
+          // An item without a label (a prologue among numbered chapters) starts where the labels start.
+          ..if labelled(v) { (small(v.label), rest) } else { (grid.cell(colspan: 2, rest),) },
           align(bottom, box(width: 2.2em, align(end, num))),
         ))
       }

@@ -64,8 +64,8 @@ export function DetailsTab() {
       <div className="card">
         <h2>Title</h2>
         <div className="grid2">
-          <Field label="Title" name="book.title" error={tooLong}><input className="input" value={book.title} onChange={(e) => update((b) => { b.title = e.target.value; })} /></Field>
-          <Field label="Subtitle" name="book.subtitle"><input className="input" value={book.subtitle} onChange={(e) => update((b) => { b.subtitle = e.target.value; })} /></Field>
+          <Field label="Title" name="book.title" error={tooLong}><input dir="auto" className="input" value={book.title} onChange={(e) => update((b) => { b.title = e.target.value; })} /></Field>
+          <Field label="Subtitle" name="book.subtitle"><input dir="auto" className="input" value={book.subtitle} onChange={(e) => update((b) => { b.subtitle = e.target.value; })} /></Field>
           {showShort && (
             <div style={{ gridColumn: '1 / -1' }}>
               <Field
@@ -73,7 +73,7 @@ export function DetailsTab() {
                 hint={book.runningTitle.trim() ? 'Printed at the tops of pages instead of the full title. Empty: the full title is used.' : fullHead ? 'The full title is too long for the top of a page. Type the words to print there instead.' : 'Printed at the tops of pages instead of the full title. Empty: the full title is used.'}
                 error={shortHead ? `Still too long for one line at the top of a page: it will be cut to "${shortHead.cut}". Use fewer words.` : null}
               >
-                <input className="input" value={book.runningTitle} placeholder={fullHead?.cut.replace(/\u2026$/, '') ?? ''} onChange={(e) => update((b) => { b.runningTitle = e.target.value; })} />
+                <input dir="auto" className="input" value={book.runningTitle} placeholder={fullHead?.cut.replace(/\u2026$/, '') ?? ''} onChange={(e) => update((b) => { b.runningTitle = e.target.value; })} />
               </Field>
               {fullHead && !book.runningTitle.trim() && (
                 <div className="notice warn small running-warning">
@@ -83,7 +83,7 @@ export function DetailsTab() {
             </div>
           )}
           <Field label="Series" name="book.series" hint="Leave empty for a standalone book.">
-            <input className="input" value={book.series?.name ?? ''} onChange={(e) => update((b) => { b.series = e.target.value ? { id: b.series?.id ?? '', name: e.target.value, number: b.series?.number ?? null } : null; })} />
+            <input dir="auto" className="input" value={book.series?.name ?? ''} onChange={(e) => update((b) => { b.series = e.target.value ? { id: b.series?.id ?? '', name: e.target.value, number: b.series?.number ?? null } : null; })} />
           </Field>
           <Field label="Number in the series" name="book.seriesNumber">
             <input className="input" type="number" min={1} disabled={!book.series} value={book.series?.number ?? ''} onChange={(e) => update((b) => { if (b.series) b.series.number = e.target.value ? Number(e.target.value) : null; })} />
@@ -109,7 +109,7 @@ export function DetailsTab() {
                 </select>
               </Field>
             </div>
-            <div className="grow"><Field label={i === 0 ? 'Name as printed' : ''} name={i === 0 ? 'book.author' : `book.people.${i}.name`}><input className="input" aria-label={i === 0 ? undefined : `Name as printed, person ${i + 1}`} value={c.name} onChange={(e) => update((b) => { b.contributors[i].name = e.target.value; })} /></Field></div>
+            <div className="grow"><Field label={i === 0 ? 'Name as printed' : ''} name={i === 0 ? 'book.author' : `book.people.${i}.name`}><input dir="auto" className="input" aria-label={i === 0 ? undefined : `Name as printed, person ${i + 1}`} value={c.name} onChange={(e) => update((b) => { b.contributors[i].name = e.target.value; })} /></Field></div>
             <div className="grow"><Field label={i === 0 ? 'Name for sorting (Surname, Given)' : ''} name={`book.people.${i}.sortName`}><input className="input" aria-label={i === 0 ? undefined : `Name for sorting, person ${i + 1}`} value={c.sortName} onChange={(e) => update((b) => { b.contributors[i].sortName = e.target.value; })} /></Field></div>
             <button className="btn ghost icon" title="Remove this person" aria-label={`Remove ${c.name.trim() || `person ${i + 1}`}`} disabled={book.contributors.length <= 1} onClick={() => removePerson(i)}><Trash2 size={15} /></button>
           </div>
@@ -122,7 +122,7 @@ export function DetailsTab() {
       <div className="card">
         <h2>Publisher and copyright</h2>
         <div className="grid3">
-          <Field label="Imprint" name="book.imprint"><input className="input" value={book.imprint} onChange={(e) => update((b) => { b.imprint = e.target.value; })} /></Field>
+          <Field label="Imprint" name="book.imprint"><input dir="auto" className="input" value={book.imprint} onChange={(e) => update((b) => { b.imprint = e.target.value; })} /></Field>
           <Field label="Publisher logo" name="book.logo">
             <select className="select" aria-label="Publisher logo" value={logo.source} onChange={(e) => update((b) => { b.imprintLogo.source = e.target.value as ImprintLogoSource; })}>
               <option value="auto">Automatic</option>
@@ -152,9 +152,9 @@ export function DetailsTab() {
           <Field label="Country" name="book.publisherCountry"><input className="input" value={book.publisherCountry} onChange={(e) => update((b) => { b.publisherCountry = e.target.value; })} /></Field>
           <Field label="Website" name="book.publisherWebsite"><input className="input" value={book.publisherWebsite} onChange={(e) => update((b) => { b.publisherWebsite = e.target.value; })} /></Field>
           <Field label="Copyright year" name="book.copyrightYear"><input className="input" type="number" value={book.copyright.year} onChange={(e) => update((b) => { b.copyright.year = Number(e.target.value) || b.copyright.year; })} /></Field>
-          <Field label="Copyright holder" name="book.copyrightHolder"><input className="input" value={book.copyright.holder} onChange={(e) => update((b) => { b.copyright.holder = e.target.value; })} /></Field>
+          <Field label="Copyright holder" name="book.copyrightHolder"><input dir="auto" className="input" value={book.copyright.holder} onChange={(e) => update((b) => { b.copyright.holder = e.target.value; })} /></Field>
           <Field label="Edition number" name="book.editionNumber"><input className="input" type="number" min={1} value={book.editionNumber} onChange={(e) => update((b) => { b.editionNumber = Math.max(1, Number(e.target.value) || 1); })} /></Field>
-          <Field label="Edition statement" name="book.editionStatement" hint='Printed on the copyright page, for example "First edition".'><input className="input" value={book.editionStatement} onChange={(e) => update((b) => { b.editionStatement = e.target.value; })} /></Field>
+          <Field label="Edition statement" name="book.editionStatement" hint='Printed on the copyright page, for example "First edition".'><input dir="auto" className="input" value={book.editionStatement} onChange={(e) => update((b) => { b.editionStatement = e.target.value; })} /></Field>
         </div>
       </div>
 
@@ -194,7 +194,7 @@ export function DetailsTab() {
           value={book.style.dashPolicy.mode}
           onChange={(v) => update((b) => { b.style.dashPolicy.mode = v; })}
           options={[
-            { value: 'flag', label: 'Flag them', title: 'Every long dash is listed in the Review panel and in preflight, so you can rewrite the sentence' },
+            { value: 'flag', label: 'Flag them', title: 'Every long dash is listed on the Review tab in Write and in the checks on Export, so you can rewrite the sentence' },
             { value: 'replace', label: 'Replace them', title: 'Long dashes are replaced automatically when the book is exported' },
             { value: 'allow', label: 'Allow them', title: 'Dashes are left alone' },
           ]}

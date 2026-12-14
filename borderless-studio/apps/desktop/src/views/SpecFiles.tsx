@@ -24,6 +24,23 @@ interface Row {
   info: SpecFileInfo;
 }
 
+/** Plain words for the sections of a rules file, as the owner reads them ("Print, inside pages file"). */
+const SECTION_WORDS: Record<string, string> = {
+  print: 'print', ebook: 'ebook', pricing: 'prices', interiorFile: 'inside pages file', formats: '', languages: 'languages', listing: 'listing',
+  fees: 'fees', countries: 'countries', items: 'step',
+};
+
+export function sectionName(path: string): string {
+  const words = path.split('.').map((part) => {
+    const m = part.match(/^(.*)\[(\d+)\]$/);
+    const key = m ? m[1] : part;
+    const word = key in SECTION_WORDS ? SECTION_WORDS[key] : /^[a-z]/.test(key) ? key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() : key;
+    return m ? `${word} ${Number(m[2]) + 1}` : word;
+  }).filter(Boolean);
+  const s = words.join(', ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function Age(props: { info: SpecFileInfo }) {
   const { info } = props;
   if (!info.verifiedOn) return <span className="faint">no date</span>;
@@ -225,11 +242,11 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
       title={`${meta.label} (${props.file})`} onClose={tryClose} wide
       footer={<>
         {origin === 'user' && <button className="btn" onClick={() => void reset()}>Go back to the file that came with the app</button>}
-        <button className="btn" title="Open your copy in the program your computer uses for .json files" onClick={async () => {
+        <button className="btn" onClick={async () => {
           const target = joinPath(library.specsDir, props.file);
           if (!(await host.exists(target))) await saveSpecFile(host, library.specsDir, props.file, saved);
           await host.ui?.openPath(target);
-        }}><ExternalLink size={13} /> Open in another program</button>
+        }}><ExternalLink size={13} /> Open your copy in a text editor</button>
         <span className="grow" />
         <button className="btn" onClick={tryClose}>Close</button>
         <button className="btn primary" disabled={!changed || !info.valid} onClick={() => void save()}>Save as my copy</button>
@@ -248,7 +265,7 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
             <>
               <div className="small dim" style={{ marginTop: 14 }}>Not confirmed yet ({info.unverified.length})</div>
               <ul className="small selectable" style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                {info.unverified.map((u) => <li key={u.path} title={u.note}><code>{u.path}</code>{u.note ? `: ${u.note}` : ''}</li>)}
+                {info.unverified.map((u) => <li key={u.path} title={`In the text: ${u.path}`}>{sectionName(u.path)}{u.note ? `: ${u.note}` : ''}</li>)}
               </ul>
             </>
           )}

@@ -60,6 +60,21 @@ describe('the trash', () => {
     expect(await p.readDoc(scene.id)).toBe('Words.');
   });
 
+  it('puts a chapter at the end of the manuscript, not at the top, when its part is gone', async () => {
+    const p = await createBook(host, { parentDir: tmp, title: 'Lost Part', author: 'A', genre: 'novel' });
+    const body = p.binder.roots.find((r) => r.role === 'body')!;
+    const part = await p.addNode(body.id, { type: 'part', kind: 'part', title: 'The Crossing', numbered: true, text: '' });
+    const river = await p.addNode(part.id, { type: 'chapter', kind: 'chapter', title: 'The River', numbered: true, text: '' }, 0);
+    await p.addNode(body.id, { type: 'chapter', kind: 'chapter', title: 'Afterwards', numbered: true, text: '' });
+    const before = body.children!.map((c) => c.title).filter((t) => t !== 'The Crossing');
+    await p.removeNode(river.id);
+    await p.removeNode(part.id);
+    const item = (await p.listTrash()).find((i) => i.title === 'The River')!;
+    await p.restoreFromTrash(item.id);
+    expect(findParent(p.binder, river.id)?.id).toBe(body.id);
+    expect(body.children!.map((c) => c.title)).toEqual([...before, 'The River']);
+  });
+
   it('reads the records of older books, which hold only the removed item', async () => {
     const p = await createBook(host, { parentDir: tmp, title: 'Older', author: 'A', genre: 'novel' });
     const back = p.binder.roots.find((r) => r.role === 'back')!;

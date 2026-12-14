@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { BookSchema, ListingSchema, PricingSettingsSchema, buildReachPlan, parseCurrencyTable, parsePlatformSpec, type ExportRecord, type SpecSet } from '@borderless/core';
+import { BookSchema, ListingSchema, PricingSettingsSchema, buildReachPlan, parseCurrencyTable, parsePlatformSpec, summarise, type Check, type ExportRecord, type SpecSet } from '@borderless/core';
 import { appSteps, checkLine, isbnsAssigned, readiness, readyLine, recordKeys } from '../src/views/publish/readiness';
 
 const specsDir = path.resolve(__dirname, '..', '..', '..', 'specs');
@@ -61,6 +61,87 @@ describe('ready to upload', () => {
     const items = readiness({ book, platforms, register: null, listing: goodListing, plan: thin, records: allBuilt(), stamp: null })[0].items;
     expect(items.filter((i) => /cannot print this paperback/.test(i.text))).toHaveLength(1);
     expect(items.find((i) => /cannot print/.test(i.text))!.place).toMatchObject({ label: 'Open Book, Formats' });
+  });
+});
+
+describe('Ready? after the book was changed, and a problem said once', () => {
+  const interiorKey = recordKeys(book.formats[0], 'kdp', kdp)[0];
+  const withChecks = (checks: Check[]) => ({ ...built(interiorKey), ok: false, reports: [summarise('Paperback interior for Amazon KDP', 'interior', 'kdp', 'paperback', checks)] });
+
+  it('drops an ISBN problem of the last build once the ISBN is put right', () => {
+    const bad: Check = { id: 'isbn', group: 'book', title: 'ISBN', status: 'fail', detail: 'The ISBN "9781234567890" is not valid. The last digit should be 7.' };
+    const records = { ...allBuilt(), [interiorKey]: withChecks([bad]) };
+    const items = readiness({ book, platforms, register: null, listing: goodListing, plan, records, stamp: null })[0].items;
+    expect(items.filter((i) => /ISBN/.test(i.text))).toEqual([]);
+    const typo = BookSchema.parse({ ...book, formats: [{ ...book.formats[0], isbn: '9781234567890' }] });
+    const still = readiness({ book: typo, platforms, register: null, listing: goodListing, plan, records, stamp: null })[0].items;
+    expect(still.filter((i) => /ISBN/.test(i.text))).toHaveLength(1);
+  });
+
+  it('counts a page count the platform will not print once, not again for the cover and the prices', () => {
+    const few: Check = { id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: 'The book has 8 pages. Amazon KDP needs at least 24 pages at this size, paper and ink (and prints up to 828).' };
+    const records: Record<string, ExportRecord> = { ...allBuilt(), [interiorKey]: withChecks([few]) };
+    for (const k of recordKeys(book.formats[0], 'kdp', kdp).slice(1)) records[k] = { key: k, builtAt: built(k).builtAt, ok: false, reports: [], skipped: 'Not built. Fix the page count of the inside pages first.' };
+    const thin = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({}), pages: { paperback: { kdp: 8 } } });
+    const blocks = readiness({ book, platforms, register: null, listing: goodListing, plan: thin, records, stamp: null });
+    expect(blocks[0].items.map((i) => i.text)).toEqual([checkLine(few)]);
+    const [files, prices] = appSteps(blocks, goodListing, thin);
+    expect(files).toMatchObject({ done: false, detail: checkLine(few) });
+    expect(prices).toMatchObject({ done: false, place: { label: 'Open Book, Formats' } });
+    expect(prices.detail).toMatch(/cannot print this paperback/);
+  });
+});
+
+describe('Ready? after a build that found a problem in the book itself', () => {
+  const [interiorKey, ...coverKeys] = recordKeys(book.formats[0], 'kdp', kdp);
+  const missingPicture: Check = { id: 'build-missing-image', group: 'book', title: 'Missing picture', status: 'fail', detail: 'The picture "images/horizon.png" was not found in the book folder.' };
+  const typesetting: Check = { id: 'build-typst', group: 'book', title: 'Typesetting', status: 'fail', detail: 'Typesetting stopped because a file the book uses is missing: images/horizon.png.' };
+  /** The inside pages as Export keeps them when no file was made: no file, and the remarks made while building. */
+  const unmadeInterior = (): ExportRecord => ({
+    key: interiorKey, file: '', builtAt: built(interiorKey).builtAt, ok: false,
+    reports: [summarise('Paperback interior for Amazon KDP', 'interior', 'kdp', 'paperback', [missingPicture, typesetting])],
+  });
+
+  it('names a missing picture and the typesetting that stopped, and never says ready', () => {
+    const records: Record<string, ExportRecord> = { ...allBuilt(), [interiorKey]: unmadeInterior() };
+    for (const k of coverKeys) records[k] = { key: k, builtAt: built(k).builtAt, ok: false, reports: [], skipped: 'Not built, because no file of the inside pages was made. Put right what their checks show, then build them again.' };
+    const block = readiness({ book, platforms, register: null, listing: goodListing, plan, records, stamp: null })[0];
+    expect(block.items.map((i) => i.text)).toEqual([`No file was made. ${checkLine(missingPicture)}`, checkLine(typesetting)]);
+    expect(block.builtAt).toBeNull();
+    expect(readyLine(block)).toBe('2 things left.');
+    const [files] = appSteps([block], goodListing, plan);
+    expect(files).toMatchObject({ done: false, detail: `No file was made. ${checkLine(missingPicture)}` });
+  });
+
+  it('does not blame the page count for a cover left unbuilt because the inside pages were not made', () => {
+    // Saved by an earlier version: the cover was said to wait for the page count.
+    const records: Record<string, ExportRecord> = { ...allBuilt(), [interiorKey]: unmadeInterior() };
+    for (const k of coverKeys) records[k] = { key: k, builtAt: built(k).builtAt, ok: false, reports: [], skipped: 'Not built. Fix the page count of the inside pages first.' };
+    const texts = readiness({ book, platforms, register: null, listing: goodListing, plan, records, stamp: null })[0].items.map((i) => i.text);
+    expect(texts.some((t) => /page count/.test(t))).toBe(false);
+    expect(texts[0]).toMatch(/^No file was made\. Missing picture/);
+  });
+
+  it('keeps every failed check of an ebook file, a missing picture among them', () => {
+    const ebookBook = BookSchema.parse({ ...book, formats: [{ id: 'ebook', type: 'ebook', label: 'Ebook', platforms: ['kdp'] }] });
+    const key = recordKeys(ebookBook.formats[0], 'kdp', kdp)[0];
+    const missingInEbook: Check = { ...missingPicture, detail: 'The picture "images/lamp-room.png" was not found, so it is missing from the ebook.' };
+    const records = { [key]: { ...built(key), file: `exports/${key}.epub`, ok: false, reports: [summarise('Ebook for Amazon KDP', 'ebook', 'kdp', 'ebook', [missingInEbook])] } };
+    const block = readiness({ book: ebookBook, platforms, register: null, listing: goodListing, plan: null, records, stamp: null })[0];
+    expect(block.items.map((i) => i.text)).toContain(checkLine(missingInEbook));
+    expect(readyLine(block)).not.toMatch(/Ready/);
+  });
+
+  it('says the inside pages are too few once, when both the inside pages and the cover say so', () => {
+    const few: Check = { id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: 'The book has 8 pages. Amazon KDP needs at least 24 pages at this size, paper and ink (and prints up to 828).' };
+    const inside: Check = { id: 'inside-page-count', group: 'pages', title: 'Inside pages', status: 'fail', detail: 'The cover is fine, but the inside pages are too few to print: the book has 8 pages and Amazon KDP prints 24 to 828 pages at this size and paper.' };
+    const records: Record<string, ExportRecord> = { ...allBuilt(), [interiorKey]: { ...built(interiorKey), ok: false, reports: [summarise('Paperback interior for Amazon KDP', 'interior', 'kdp', 'paperback', [few])] } };
+    records[coverKeys[0]] = { ...built(coverKeys[0]), ok: false, reports: [summarise('Paperback cover for Amazon KDP', 'cover', 'kdp', 'paperback', [inside])] };
+    const thin = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({}), pages: { paperback: { kdp: 8 } } });
+    expect(readiness({ book, platforms, register: null, listing: goodListing, plan: thin, records, stamp: null })[0].items.map((i) => i.text)).toEqual([checkLine(few)]);
+    // A cover built on the Cover screen alone says it for both.
+    const coverOnly = { ...records, [interiorKey]: built(interiorKey) };
+    expect(readiness({ book, platforms, register: null, listing: goodListing, plan: thin, records: coverOnly, stamp: null })[0].items.map((i) => i.text)).toEqual([checkLine(inside)]);
   });
 });
 

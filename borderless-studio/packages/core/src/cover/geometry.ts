@@ -79,6 +79,14 @@ export interface CoverGeometry {
   spineTextAllowed: boolean;
   /** Why spine text is not allowed, when it is not. */
   spineTextReason?: string;
+  /**
+   * Smallest type allowed anywhere on this cover, in points: the platform's
+   * minimum, or the app's own floor of 7 pt where the platform states none.
+   * Spine text that cannot be set this large is left off.
+   */
+  minTypePt?: number;
+  /** Largest type the spine has room for across its width, in points (0 when spine text is not allowed). */
+  spineTypePt?: number;
   maxInkPercent: number | null;
   colorSpace: 'cmyk' | 'rgb-or-cmyk';
   minImageDpi: number;
@@ -102,6 +110,22 @@ export interface CoverGeometryResult {
   /** Where the cover lies on the platform's template sheet, when its size was entered (also in `cautions`). */
   sheetNote?: string;
 }
+
+/** Smallest type the app prints on a cover when the platform states no minimum: the same floor as inside the book. */
+export const COVER_MIN_TYPE_PT = 7;
+
+/**
+ * The largest type the spine has room for, in points, from the width of its
+ * safe area in inches: capital letters fill about two thirds of the type size
+ * and are centred across the spine, so the type may be a little larger than
+ * the width (at most 15 pt). cover.typ sets the spine with this size.
+ */
+export function spineTypeSize(safeWidthIn: number): number {
+  return Math.max(0, Math.min(15, safeWidthIn * 72 * 1.05));
+}
+
+/** Size of the author's name and of the imprint on the spine, as a share of the size of the title. */
+export const SPINE_SHARE = { author: 0.8, imprint: 0.7 } as const;
 
 const r4 = (v: number): number => roundIn(v, 4);
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x: r4(x), y: r4(y), w: r4(w), h: r4(h) });
@@ -200,11 +224,21 @@ export function coverGeometry(
     spineTextAllowed = false;
     spineTextReason = `The spine is only ${s} in wide, too narrow for readable text.`;
   }
+  // No type smaller than the platform's minimum (or the app's own 7 pt) goes on the spine: when even the
+  // title cannot be set that large across the spine, the spine stays blank.
+  const minTypePt = c.minFontSizePt ?? COVER_MIN_TYPE_PT;
+  let spineTypePt = spineTextAllowed ? spineTypeSize(s - 2 * spineMargin) : 0;
+  if (spineTextAllowed && spineTypePt + 1e-6 < minTypePt) {
+    spineTextAllowed = false;
+    spineTypePt = 0;
+    spineTextReason = `The spine is only ${s} in wide: type on it would be smaller than ${minTypePt} pt, the smallest ${c.minFontSizePt ? `${name} accepts` : 'the app prints'}.`;
+  }
 
   let g: CoverGeometry;
   const base = {
     platform: spec.platform, platformName: name, kind, direction, pages, trimWidthIn: tw, trimHeightIn: th,
     spineWidthIn: s, spineBasis: spineRes.basis, spineEstimated: spineMissing ? true : undefined, spineTextAllowed, spineTextReason,
+    minTypePt, spineTypePt: Math.round(spineTypePt * 100) / 100,
     barcodeRequired: c.barcode.required, platformAddsBarcode: c.barcode.platformAdds,
     maxInkPercent: c.maxInkPercent, colorSpace: c.colorSpace, minImageDpi: c.minImageDpi, notes: [...c.notes],
   };

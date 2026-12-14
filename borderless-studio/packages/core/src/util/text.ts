@@ -103,6 +103,29 @@ export function numberToWords(n: number): string {
   return r ? `${h} and ${numberToWords(r)}` : h;
 }
 
+/**
+ * A date typed as "2026-11-23" (or "2026-11", or "2026") in words for readers, in the book's language:
+ * "23 November 2026" in Australian English. Anything else comes back as typed.
+ */
+export function dateInWords(date: string, language = 'en-AU'): string {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(date.trim());
+  if (!m) return date;
+  if (!m[2]) return m[1];
+  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3] ?? 1)));
+  if (Number.isNaN(at.getTime())) return date;
+  const opts: Intl.DateTimeFormatOptions = m[3] ? { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' } : { month: 'long', year: 'numeric', timeZone: 'UTC' };
+  try {
+    return new Intl.DateTimeFormat(language || 'en-AU', opts).format(at);
+  } catch {
+    return new Intl.DateTimeFormat('en-AU', opts).format(at);
+  }
+}
+
+/** A market or country as it reads after "in": "the United States", "the European Union", but "Australia". */
+export function placeName(label: string): string {
+  return /^(united |european union$|eurozone$|netherlands$|philippines$|czech republic$)/i.test(label.trim()) ? `the ${label.trim()}` : label;
+}
+
 export function titleCase(s: string): string {
   return s.replace(/(^|[\s-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
 }

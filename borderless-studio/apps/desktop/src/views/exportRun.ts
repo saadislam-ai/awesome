@@ -7,13 +7,13 @@
  */
 import { create } from 'zustand';
 import {
-  loadExportResults, saveExportResults, sourceStamp, stampFor,
-  type BuildContext, type ExportRecord, type ExportResults, type MovedExports, type Project, type SourceStamp, type STAMP_PARTS,
+  loadExportResults, relativeToBook, saveExportResults, sourceStamp, stampFor,
+  type BuildContext, type CoverExport, type ExportRecord, type ExportResults, type MovedExports, type PreflightReport, type Project, type SourceStamp, type STAMP_PARTS,
 } from '@borderless/core';
 import { useStore } from '../state/store';
 import { describeFailure } from '../ui/errors';
 import { saveBookNow } from '../ui/useBook';
-import { staleParts } from './exportTodos';
+import { coverSkip, staleParts } from './exportTodos';
 
 /** One file to build. */
 export interface ExportJob {
@@ -53,20 +53,23 @@ interface ExportRunState {
   run(jobs: ExportJob[], opts?: { everything?: boolean }): Promise<void>;
   stop(): void;
   dismissMoved(): Promise<void>;
+  /** Keep a file built on another screen (a cover built on the Cover screen), so Export and Ready? show it. */
+  keep(project: Project, record: ExportRecord): Promise<void>;
+}
+
+/** What Export keeps of a cover file and its checks, whether it was built on Export or on the Cover screen. */
+export function coverRecord(project: Project, cover: CoverExport, report: PreflightReport): Omit<ExportRecord, 'key' | 'builtAt' | 'seconds' | 'stamp'> {
+  const g = cover.plan.geometry;
+  return {
+    file: cover.pdfPath ? relativeToBook(project, cover.pdfPath) : '', ok: cover.ok, reports: [report], pages: cover.plan.pages,
+    own: cover.own ? { name: cover.own.name, changes: cover.own.changes } : undefined,
+    facts: g ? { widthIn: g.widthIn, heightIn: g.heightIn, spine: g.spineWidthIn, pages: g.pages, spineBasis: g.spineBasis, standard: cover.pdfStandard ?? null } : undefined,
+  };
 }
 
 /** A file that needs the publisher's attention: not built, failed, or with a problem to fix. */
 export function needsAttention(r: ExportRecord): boolean {
   return Boolean(r.failure || r.skipped || !r.ok || r.reports.some((p) => !p.ready));
-}
-
-/** Why a cover is not built after its inside pages, or null to build it. */
-function coverSkip(interior: ExportRecord): string | null {
-  if (interior.failure) return 'Not built, because the inside pages could not be made. Build the inside pages again first; the message is on their row.';
-  const pages = Number(interior.facts?.pages ?? 0);
-  const countFails = interior.reports.some((p) => p.checks.some((c) => (c.id === 'page-count' || c.id === 'build-page-count') && c.status === 'fail'));
-  if (pages <= 0 || countFails) return 'Not built. Fix the page count of the inside pages first.';
-  return null;
 }
 
 export { staleParts };
@@ -198,6 +201,14 @@ export const useExportRun = create<ExportRunState>((set, get) => ({
     set({ moved: null });
     if (!project || project.dir !== get().bookDir) return;
     await saveExportResults(project, { schema: 1, savedAt: '', records: get().records }).catch(() => undefined);
+  },
+
+  async keep(project, record) {
+    if (get().bookDir !== project.dir || !get().loaded) await get().load(project);
+    if (get().bookDir !== project.dir) return;
+    set((s) => ({ records: { ...s.records, [record.key]: record } }));
+    await saveExportResults(project, { schema: 1, savedAt: '', records: get().records, moved: get().moved ?? undefined }).catch(() => undefined);
+    void get().refreshStamp();
   },
 }));
 

@@ -162,9 +162,12 @@ export function paperbackSizeGroups(specs: Specs): PageSizeGroup[] {
 
 /** A sentence when a ticked print platform does not print the chosen page size, or null. */
 export function pageSizeProblem(specs: Specs, sizeId: string, printPlatforms: PlatformId[]): string | null {
-  const size = paperbackSizeGroups(specs).flatMap((g) => g.sizes).find((s) => s.id === sizeId);
+  const all = paperbackSizeGroups(specs).flatMap((g) => g.sizes);
+  const size = all.find((s) => s.id === sizeId);
   if (!size) return null;
   const missing = printPlatforms.filter((p) => PRINT_PLATFORMS.includes(p) && specs[p] && !size.printedBy.includes(p));
   if (!missing.length) return null;
-  return `${andList(missing.map((p) => specs[p]!.displayName))} does not print ${size.label} paperbacks. Choose a size printed by both, or untick ${missing.length === 1 ? 'it' : 'them'}.`;
+  // A4 and A5 are listed once for each platform, as each gives the size in its own rounding: name the other entry.
+  const twin = /\(A\d\)$/.test(size.label) ? all.find((s) => s.id !== size.id && s.label.endsWith(size.label.slice(size.label.lastIndexOf('('))) && missing.every((p) => s.printedBy.includes(p))) : undefined;
+  return `${andList(missing.map((p) => specs[p]!.displayName))} does not print ${size.label} paperbacks.${twin ? ` Its ${size.label.slice(-3, -1)} is ${twin.label.replace(/ \(A\d\)$/, '')}, the other ${size.label.slice(-3, -1)} entry in the list.` : ''} Choose a size printed by both, or untick ${missing.length === 1 ? 'it' : 'them'}.`;
 }

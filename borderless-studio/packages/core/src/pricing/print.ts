@@ -12,6 +12,7 @@
  */
 import type { CostBand, PrintMarket, PrintPricing, RoyaltyTier } from '../specs/schema';
 import { ceilMoney, roundMoney } from './money';
+import { placeName } from '../util/text';
 
 export interface PrintCost {
   cost: number | null;
@@ -25,9 +26,9 @@ export function printCost(
   market: PrintMarket, type: 'paperback' | 'hardcover', costGroup: string, costClass: 'regular' | 'large', pages: number,
 ): PrintCost {
   const table = market.costs[type]?.[costGroup];
-  if (!table) return { cost: null, basis: '', problem: `The platform rules have no printing cost for this ink and paper in ${market.label}. Add it under Settings, Platform rules.` };
+  if (!table) return { cost: null, basis: '', problem: `The platform rules have no printing cost for this ink and paper in ${placeName(market.label)}. Add it under Settings, Platform rules.` };
   const bands: CostBand[] = table[costClass].length ? table[costClass] : table.regular;
-  if (bands.length === 0) return { cost: null, basis: '', problem: `The platform rules have no printing cost for this page size in ${market.label}. Add it under Settings, Platform rules.` };
+  if (bands.length === 0) return { cost: null, basis: '', problem: `The platform rules have no printing cost for this page size in ${placeName(market.label)}. Add it under Settings, Platform rules.` };
   // Presses print whole sheets: an odd page count is charged as the next even one.
   const billed = pages % 2 === 0 ? pages : pages + 1;
   const sorted = [...bands].sort((a, b) => a.minPages - b.minPages);
@@ -37,7 +38,7 @@ export function printCost(
   if (!band) {
     const lo = sorted[0].minPages;
     const hi = sorted[sorted.length - 1].maxPages;
-    return { cost: null, basis: '', problem: `${pages} pages is outside the range the cost table covers in ${market.label} (${lo} to ${hi}).` };
+    return { cost: null, basis: '', problem: `${pages} pages is outside the range the cost table covers in ${placeName(market.label)} (${lo} to ${hi}).` };
   }
   const cost = roundMoney(band.fixed + band.perPage * billed, market.decimals);
   const basis = band.perPage ? `${band.fixed} + ${billed} pages x ${band.perPage}` : `flat ${band.fixed} up to ${band.maxPages} pages`;

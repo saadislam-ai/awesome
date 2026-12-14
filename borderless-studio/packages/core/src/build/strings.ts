@@ -5,7 +5,7 @@
 import { baseLanguage } from '../model/book';
 import type { SectionKind } from '../model/book';
 import { numberToWords, titleCase, toRoman } from '../util/text';
-import { digitSetFor, toDigits, type DigitSet } from '../i18n/languages';
+import { digitSetFor, languageInfo, toDigits, type DigitSet } from '../i18n/languages';
 
 export interface BookStrings {
   chapter: string;
@@ -105,10 +105,12 @@ const BN: BookStrings = {
   copyrightWord: 'কপিরাইট', // কপিরাইট
   publishedBy: 'প্রকাশক:', // প্রকাশক:
   firstPublished: 'প্রথম প্রকাশ', // প্রথম প্রকাশ
-  nlaLine: 'A catalogue record for this book is available from the National Library of Australia.',
+  nlaLine: 'এই বইয়ের ক্যাটালগ রেকর্ড অস্ট্রেলিয়ার জাতীয় গ্রন্থাগারে পাওয়া যায়।',
   moralRight: '',
   typesetIn: '',
   edition: 'সংস্করণ', // সংস্করণ
+  rights: 'সর্বস্বত্ব সংরক্ষিত। প্রকাশকের পূর্বলিখিত অনুমতি ছাড়া এই বইয়ের কোনো অংশ কোনো রূপে বা কোনো উপায়ে, ইলেকট্রনিক, যান্ত্রিক, ফটোকপি, রেকর্ডিং বা অন্য কোনোভাবে, পুনরুৎপাদন, সংরক্ষণ বা প্রেরণ করা যাবে না, তবে পর্যালোচনায় সংক্ষিপ্ত উদ্ধৃতি ছাড়া।',
+  firstEdition: 'প্রথম সংস্করণ',
 };
 
 const kinds = (k: Record<string, string>): Partial<Record<SectionKind, string>> => k as Partial<Record<SectionKind, string>>;
@@ -251,19 +253,79 @@ const HI: BookStrings = {
     index: 'अनुक्रमणिका', appendix: 'परिशिष्ट', glossary: 'शब्दावली', dedication: 'समर्पण', epigraph: 'आमुख',
   }),
   copyrightWord: 'कॉपीराइट', publishedBy: 'प्रकाशक:', firstPublished: 'प्रथम संस्करण',
-  nlaLine: 'A catalogue record for this book is available from the National Library of Australia.',
+  nlaLine: 'इस पुस्तक का कैटलॉग रिकॉर्ड नेशनल लाइब्रेरी ऑफ़ ऑस्ट्रेलिया में उपलब्ध है।',
   moralRight: '', typesetIn: '', edition: 'संस्करण',
   rights: 'सर्वाधिकार सुरक्षित। प्रकाशक की पूर्व लिखित अनुमति के बिना इस प्रकाशन के किसी भी अंश को किसी भी रूप में या किसी भी माध्यम से, इलेक्ट्रॉनिक, यांत्रिक, फोटोकॉपी, रिकॉर्डिंग या अन्य प्रकार से, पुनरुत्पादित, संग्रहीत या प्रसारित नहीं किया जा सकता, समीक्षाओं में संक्षिप्त उद्धरणों को छोड़कर।',
   firstEdition: 'प्रथम संस्करण',
 };
 
-const TABLES: Record<string, BookStrings> = { en: EN, bn: BN, fr: FR, es: ES, de: DE, it: IT, pt: PT, nl: NL, ru: RU, ar: AR, hi: HI };
+const HE: BookStrings = {
+  chapter: 'פרק', part: 'חלק', contents: 'תוכן העניינים', notes: 'הערות', index: 'מפתח', alsoBy: 'ספרים נוספים מאת',
+  formatNames: { paperback: 'כריכה רכה', hardcover: 'כריכה קשה', ebook: 'ספר אלקטרוני', largePrint: 'אותיות גדולות' },
+  kinds: kinds({
+    toc: 'תוכן העניינים', foreword: 'פתח דבר', preface: 'הקדמה', introduction: 'מבוא', prologue: 'פרולוג', epilogue: 'אפילוג',
+    afterword: 'אחרית דבר', acknowledgements: 'תודות', 'about-author': 'על המחבר', 'also-by': 'ספרים נוספים של המחבר',
+    'note-to-readers': 'לקוראים', 'reading-group': 'שאלות לקבוצות קריאה', endnotes: 'הערות', bibliography: 'ביבליוגרפיה',
+    index: 'מפתח', appendix: 'נספח', glossary: 'מילון מונחים', dedication: 'הקדשה', epigraph: 'מוטו',
+  }),
+  copyrightWord: 'זכויות יוצרים', publishedBy: 'יצא לאור בהוצאת', firstPublished: 'ראה אור לראשונה',
+  nlaLine: 'רשומת קטלוג של ספר זה זמינה בספרייה הלאומית של אוסטרליה.',
+  moralRight: 'הזכות המוסרית של המחבר שמורה.', typesetIn: 'סודר בגופן', edition: 'מהדורה',
+  rights: 'כל הזכויות שמורות. אין לשכפל, להעתיק, לצלם, להקליט, לאחסן במאגר מידע או לשדר בכל דרך או אמצעי, אלקטרוני, מכני, צילומי, הקלטה או אחר, כל חלק שהוא מספר זה ללא אישור בכתב מראש מהמוציא לאור, למעט ציטוטים קצרים בביקורות.',
+  firstEdition: 'מהדורה ראשונה',
+};
+
+const FA: BookStrings = {
+  chapter: 'فصل', part: 'بخش', contents: 'فهرست', notes: 'یادداشت‌ها', index: 'نمایه', alsoBy: 'دیگر آثار',
+  formatNames: { paperback: 'جلد شومیز', hardcover: 'جلد سخت', ebook: 'کتاب الکترونیکی', largePrint: 'چاپ درشت' },
+  kinds: kinds({
+    toc: 'فهرست', foreword: 'پیشگفتار', preface: 'دیباچه', introduction: 'مقدمه', prologue: 'پیش‌درآمد', epilogue: 'مؤخره',
+    afterword: 'سخن پایانی', acknowledgements: 'سپاسگزاری', 'about-author': 'دربارهٔ نویسنده', 'also-by': 'دیگر آثار نویسنده',
+    'note-to-readers': 'سخنی با خوانندگان', 'reading-group': 'پرسش‌هایی برای گروه‌های کتاب‌خوانی', endnotes: 'یادداشت‌ها', bibliography: 'کتاب‌نامه',
+    index: 'نمایه', appendix: 'پیوست', glossary: 'واژه‌نامه', dedication: 'تقدیم', epigraph: 'سرآغاز',
+  }),
+  copyrightWord: 'حق نشر', publishedBy: 'ناشر:', firstPublished: 'چاپ نخست',
+  nlaLine: 'سابقهٔ فهرست‌نویسی این کتاب در کتابخانهٔ ملی استرالیا موجود است.',
+  moralRight: 'حقوق معنوی نویسنده محفوظ است.', typesetIn: 'حروف‌چینی با قلم', edition: 'ویرایش',
+  rights: 'همهٔ حقوق محفوظ است. هیچ بخشی از این کتاب را نمی‌توان بدون اجازهٔ کتبی پیشین ناشر به هیچ شکل و با هیچ وسیله‌ای، الکترونیکی، مکانیکی، فتوکپی، ضبط یا روش‌های دیگر، تکثیر کرد، در سامانهٔ بازیابی ذخیره کرد یا انتقال داد، مگر نقل‌قول‌های کوتاه در نقد و بررسی.',
+  firstEdition: 'چاپ نخست',
+};
+
+const UR: BookStrings = {
+  chapter: 'باب', part: 'حصہ', contents: 'فہرست', notes: 'حواشی', index: 'اشاریہ', alsoBy: '{name} کی دیگر کتابیں',
+  formatNames: { paperback: 'پیپر بیک', hardcover: 'ہارڈ کور', ebook: 'ای بک', largePrint: 'جلی حروف' },
+  kinds: kinds({
+    toc: 'فہرست', foreword: 'پیش لفظ', preface: 'دیباچہ', introduction: 'تعارف', prologue: 'آغاز', epilogue: 'اختتامیہ',
+    afterword: 'پس نوشت', acknowledgements: 'اظہارِ تشکر', 'about-author': 'مصنف کے بارے میں', 'also-by': 'مصنف کی دیگر کتابیں',
+    'note-to-readers': 'قارئین سے', 'reading-group': 'مطالعاتی حلقوں کے لیے سوالات', endnotes: 'حواشی', bibliography: 'کتابیات',
+    index: 'اشاریہ', appendix: 'ضمیمہ', glossary: 'فرہنگ', dedication: 'انتساب', epigraph: 'سرنامہ',
+  }),
+  copyrightWord: 'کاپی رائٹ', publishedBy: 'ناشر:', firstPublished: 'پہلی اشاعت',
+  nlaLine: 'اس کتاب کا کیٹلاگ ریکارڈ نیشنل لائبریری آف آسٹریلیا میں دستیاب ہے۔',
+  moralRight: 'مصنف کے اخلاقی حقوق محفوظ ہیں۔', typesetIn: '', edition: 'ایڈیشن',
+  rights: 'جملہ حقوق محفوظ ہیں۔ ناشر کی پیشگی تحریری اجازت کے بغیر اس کتاب کے کسی بھی حصے کو کسی بھی شکل میں یا کسی بھی ذریعے سے، برقی، میکانکی، فوٹو کاپی، ریکارڈنگ یا کسی اور طریقے سے، نقل، محفوظ یا منتقل نہیں کیا جا سکتا، سوائے تبصروں میں مختصر اقتباسات کے۔',
+  firstEdition: 'پہلا ایڈیشن',
+};
+
+const TABLES: Record<string, BookStrings> = { en: EN, bn: BN, fr: FR, es: ES, de: DE, it: IT, pt: PT, nl: NL, ru: RU, ar: AR, hi: HI, he: HE, fa: FA, ur: UR };
 
 /** Languages whose printed words (Chapter, Contents, the copyright page) the app knows. Others print in English. */
 export const TRANSLATED_LANGUAGES = Object.keys(TABLES);
 
 export function stringsFor(language: string): BookStrings {
   return TABLES[baseLanguage(language)] ?? EN;
+}
+
+/**
+ * A note for a book in a language whose printed words the app does not know:
+ * "Chapter", "Contents" and the copyright page are then printed in English.
+ * Null when the app has the words.
+ */
+export function englishWordsNote(language: string): string | null {
+  if (TABLES[baseLanguage(language)]) return null;
+  const info = languageInfo(language);
+  const name = info.name && info.name !== language ? info.name : `the language "${baseLanguage(language)}"`;
+  return `The words the app prints in the book, such as "Chapter" and "Contents", and the copyright page are in English: the app has no translation for ${name}. To leave out the word "Chapter", choose a chapter number without it under Book, Interior design; type your own copyright sentences under Book, Front and back matter.`;
 }
 
 /** The title of an "Also by" page. */

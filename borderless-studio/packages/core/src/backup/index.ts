@@ -14,7 +14,7 @@
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Host } from '../host';
-import { BookSchema } from '../model/book';
+import { BookSchema, titleWithoutRestoredCopy } from '../model/book';
 import type { Project } from '../project/store';
 import { prefixedId } from '../util/ids';
 import { basename, dirname, joinPath, normPath, slugify } from '../util/paths';
@@ -68,7 +68,7 @@ export const backupTime = (d: Date): string => `${backupDay(d)}, ${two(d.getHour
 
 /** The title of a restored copy: "The Salt Road (restored copy, 14 Dec 2026)". An older "(restored copy, ...)" is replaced. */
 export function restoredCopyTitle(title: string, backupDate: Date): string {
-  const base = title.replace(/\s*\(restored copy\b[^)]*\)\s*$/i, '').trim() || 'Untitled';
+  const base = titleWithoutRestoredCopy(title) || 'Untitled';
   return `${base} (restored copy, ${backupDay(backupDate)})`;
 }
 

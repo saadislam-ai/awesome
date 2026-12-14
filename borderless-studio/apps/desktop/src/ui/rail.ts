@@ -1,8 +1,9 @@
 /**
  * What the buttons of the left rail say beyond their names: the step of the
  * work each one is (shown when the pointer rests on it), the number of things
- * left before the upload on Publish, and a build running on Export. Pure, and
- * tested in apps/desktop/test/rail.test.ts.
+ * left before the upload on Publish, a build running on Export, and on Write
+ * the documents that could not be saved. Pure, and tested in
+ * apps/desktop/test/rail.test.ts.
  */
 import type { View } from '../state/store';
 
@@ -24,6 +25,8 @@ export interface RailState {
   any: boolean;
   /** The build running on Export, if any. */
   building: { index: number; total: number } | null;
+  /** Documents of the open book whose last save failed (state/failedSaves.ts). */
+  unsaved?: number;
 }
 
 export interface RailNote {
@@ -36,6 +39,10 @@ export interface RailNote {
 }
 
 export function railNote(id: View, state: RailState): RailNote {
+  if (id === 'write' && state.unsaved) {
+    const text = state.unsaved === 1 ? '1 document is not saved' : `${state.unsaved} documents are not saved`;
+    return { tip: `${text}. Open Write and press Not saved to try again`, badge: '!', spoken: text };
+  }
   if (id === 'export' && state.building) {
     const text = `Building ${Math.max(1, state.building.index)} of ${state.building.total}`;
     return { tip: text, badge: null, spoken: text };

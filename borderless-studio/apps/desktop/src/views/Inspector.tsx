@@ -86,11 +86,11 @@ function Details({ node, doc, words }: { node: BinderNode; doc: BinderNode | nul
   return (
     <>
       <Field label="Title">
-        <input className="input" key={node.id + node.title} defaultValue={node.title} onBlur={(e) => e.target.value !== node.title && patch({ title: e.target.value })} />
+        <input dir="auto" className="input" key={node.id + node.title} defaultValue={node.title} onBlur={(e) => e.target.value !== node.title && patch({ title: e.target.value })} />
       </Field>
       {(node.type === 'chapter' || node.type === 'part') && (
         <Field label="Subtitle (optional)">
-          <input className="input" key={node.id + 'sub'} defaultValue={node.subtitle ?? ''} onBlur={(e) => patch({ subtitle: e.target.value })} />
+          <input dir="auto" className="input" key={node.id + 'sub'} defaultValue={node.subtitle ?? ''} onBlur={(e) => patch({ subtitle: e.target.value })} />
         </Field>
       )}
       <div className="row wrap">
@@ -109,7 +109,7 @@ function Details({ node, doc, words }: { node: BinderNode; doc: BinderNode | nul
       </label>
       {node.kind === 'epigraph' && (
         <Field label="Source of the quotation" hint="Shown under the epigraph, for example: Anne Morrow Lindbergh, Gift from the Sea">
-          <input className="input" key={node.id + 'src'} defaultValue={String(node.data?.source ?? '')} onBlur={(e) => patch({ data: { ...(node.data ?? {}), source: e.target.value } })} />
+          <input dir="auto" className="input" key={node.id + 'src'} defaultValue={String(node.data?.source ?? '')} onBlur={(e) => patch({ data: { ...(node.data ?? {}), source: e.target.value } })} />
         </Field>
       )}
       {isDoc && !node.generated && (
@@ -120,13 +120,13 @@ function Details({ node, doc, words }: { node: BinderNode; doc: BinderNode | nul
             </select>
           </Field>
           <Field label="Point of view">
-            <input className="input" key={text.id + 'pov'} defaultValue={text.pov ?? ''} onBlur={(e) => patchText({ pov: e.target.value })} placeholder="Whose eyes are we seeing through?" />
+            <input dir="auto" className="input" key={text.id + 'pov'} defaultValue={text.pov ?? ''} onBlur={(e) => patchText({ pov: e.target.value })} placeholder="Whose eyes are we seeing through?" />
           </Field>
           <Field label="Synopsis" hint="Shown on the index card for this document.">
-            <textarea className="textarea" rows={4} key={text.id + 'syn'} defaultValue={text.synopsis ?? ''} onBlur={(e) => patchText({ synopsis: e.target.value })} />
+            <textarea dir="auto" className="textarea" rows={4} key={text.id + 'syn'} defaultValue={text.synopsis ?? ''} onBlur={(e) => patchText({ synopsis: e.target.value })} />
           </Field>
           <Field label="Labels" hint="Separate with commas.">
-            <input className="input" key={text.id + 'lab'} defaultValue={(text.labels ?? []).join(', ')} onBlur={(e) => patchText({ labels: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+            <input dir="auto" className="input" key={text.id + 'lab'} defaultValue={(text.labels ?? []).join(', ')} onBlur={(e) => patchText({ labels: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
           </Field>
           <Field label="Word target for this document">
             <input className="input" type="number" min={0} step={100} key={text.id + 'tgt'} defaultValue={target || ''} onBlur={(e) => patchText({ target: Number(e.target.value) || 0 })} />
@@ -344,7 +344,7 @@ function Snapshots({ node, editor, onReload }: { node: BinderNode; editor: Props
         Earlier versions of this document are saved automatically while you write, and before any large deletion. They are plain files in the book's snapshots folder.
       </div>
       <div className="row">
-        <input className="input" placeholder="Name for a snapshot (optional)" value={label} onChange={(e) => setLabel(e.target.value)} />
+        <input className="input" dir="auto" aria-label="Name for a snapshot (optional)" placeholder="Name for a snapshot (optional)" value={label} onChange={(e) => setLabel(e.target.value)} />
         <button className="btn" onClick={take}>Save now</button>
       </div>
       {list.length === 0 && <div className="small dim">No snapshots yet.</div>}
@@ -532,6 +532,7 @@ function SearchPanel({ editor, onReload, doc, text, find }: { editor: Props['edi
       />
       <input
         ref={box}
+        dir="auto"
         className={`input${error ? ' invalid' : ''}`}
         placeholder={inDoc ? 'Search this document' : 'Search the whole book'}
         value={query}
@@ -546,7 +547,7 @@ function SearchPanel({ editor, onReload, doc, text, find }: { editor: Props['edi
         <label className="check small"><input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole word</label>
       </div>
       <div className="row">
-        <input className="input" placeholder="Replace with" value={replacement} onChange={(e) => setReplacement(e.target.value)} aria-label="Replace with" />
+        <input dir="auto" className="input" placeholder="Replace with" value={replacement} onChange={(e) => setReplacement(e.target.value)} aria-label="Replace with" />
         <button className="btn" disabled={!query || total === 0 || Boolean(error)} onClick={() => setConfirm(true)}>Replace all</button>
       </div>
       {error && <div className="notice fail small">{error}</div>}

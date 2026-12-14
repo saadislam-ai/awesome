@@ -23,6 +23,11 @@
  * backslash (Shift+Enter in the editor) or two spaces is a line break inside
  * the paragraph instead, for an address or a letter's sign-off. Verse and
  * typed passages keep every line break, as before.
+ *
+ * Because every line is a paragraph, an italic or bold mark pairs only with
+ * a mark on its own line: a star left open on one line ("*very slowly *and")
+ * never turns the following paragraphs into italics. Such a mark is printed
+ * as typed, and a remark names its line.
  */
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFootnote } from 'micromark-extension-gfm-footnote';
@@ -51,6 +56,15 @@ const LEAF_LINE = /^::[A-Za-z][\w-]*(?:\[.*\])?(?:\{.*\})?$/;
 
 /** Inline wrappers whose text can run across a line end (and is split there into one piece per line). */
 const WRAPPERS = new Set(['emphasis', 'strong', 'delete', 'link', 'textDirective']);
+/** Stretches made by pairing marks (* _ ~~), which never pair across a line end. */
+const PAIRED = new Set(['emphasis', 'strong', 'delete']);
+/** A line that ends a line break inside its paragraph: an odd number of backslashes, or two spaces or more. */
+const BREAK_AT_END = /(?:^|[^\\])(?:\\\\)*\\$| {2,}$/;
+/** Markdown extensions of the manuscript. */
+const MD_OPTIONS = {
+  extensions: [gfmFootnote(), gfmTable(), directive()],
+  mdastExtensions: [gfmFootnoteFromMarkdown(), gfmTableFromMarkdown(), directiveFromMarkdown()],
+};
 
 /** A line of a paragraph without the spaces at its two ends; a line with no visible content at all is dropped. */
 function trimInlines(c: Inline[]): Inline[] {
@@ -91,15 +105,15 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
     return off === undefined ? n.position?.start.line : lineOfSourceOffset(toSourceOffset(resolved, off));
   };
 
-  const tree = fromMarkdown(resolved.text, {
-    extensions: [gfmFootnote(), gfmTable(), directive()],
-    mdastExtensions: [gfmFootnoteFromMarkdown(), gfmTableFromMarkdown(), directiveFromMarkdown()],
-  }) as unknown as MdNode;
+  const tree = fromMarkdown(resolved.text, MD_OPTIONS) as unknown as MdNode;
 
   // Collect footnote definitions first; references pull their text in.
   const footnotes = new Map<string, MdNode>();
+  /** The names of link definitions ("[id]: address"), so a line read on its own knows them too. */
+  const linkNames = new Set<string>();
   const collectDefs = (n: MdNode) => {
     if (n.type === 'footnoteDefinition') footnotes.set(String(n.identifier), n);
+    if (n.type === 'definition') linkNames.add(String(n.identifier));
     n.children?.forEach(collectDefs);
   };
   collectDefs(tree);
@@ -237,6 +251,88 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
     return lines;
   }
 
+  /** The italic, bold or struck-through stretches of a paragraph that run across a line end (the outermost ones). */
+  function crossingStretches(nodes: MdNode[]): MdNode[] {
+    return nodes.flatMap((n) => (PAIRED.has(n.type) && mdText([n]).includes('\n') ? [n] : n.children ? crossingStretches(n.children) : []));
+  }
+
+  /** The nodes of a line read on its own, placed at the start of that line in the text (for the line numbers of remarks). */
+  function placedAt(nodes: MdNode[], offset: number): MdNode[] {
+    const at = { start: { line: 0, offset }, end: { line: 0, offset } };
+    return nodes.map((n) => ({ ...n, position: at, ...(n.children ? { children: placedAt(n.children, offset) } : {}) }));
+  }
+
+  /**
+   * The lines of a paragraph, each read on its own by the Markdown reader, so
+   * that a mark pairs only with a mark on its own line. Lines joined by a line
+   * break inside the paragraph (a backslash or two spaces at the end) are read
+   * together. Null when a line read on its own is not a line of text (the
+   * reader then keeps the paragraph as it read it).
+   */
+  function ownLines(n: MdNode): MdNode[][] | null {
+    const a = n.position?.start.offset;
+    const b = n.position?.end.offset;
+    if (a === undefined || b === undefined) return null;
+    const raw = resolved.text.slice(a, b).split('\n');
+    // Each line without the marks of a quotation or the indent of a list or note around it.
+    const units: { text: string; start: number }[] = [];
+    let offset = a;
+    let joined = false;
+    raw.forEach((r, i) => {
+      const text = i === 0 ? r : r.replace(/^(?:[ \t]*>)*[ \t]*/, '');
+      if (joined) units[units.length - 1].text += `\n${text}`;
+      else units.push({ text, start: offset });
+      joined = BREAK_AT_END.test(text);
+      offset += r.length + 1;
+    });
+    // A backslash at the very end has no line to break to (see withoutEndBackslash).
+    const last = units[units.length - 1];
+    if (last && /(?:^|[^\\])(?:\\\\)*\\$/.test(last.text)) last.text = last.text.slice(0, -1);
+    // The notes and link definitions of the document, so that a line read on its own finds them.
+    const defs = [...[...footnotes.keys()].map((id) => `[^${id}]: .`), ...[...linkNames].map((id) => `[${id}]: #`)].join('\n\n');
+    const read = (text: string): MdNode[] | null => {
+      const doc = fromMarkdown(defs ? `${text}\n\n${defs}` : text, MD_OPTIONS) as unknown as MdNode;
+      const [first, ...rest] = doc.children ?? [];
+      if (!first || first.type !== 'paragraph' || rest.some((r) => r.type !== 'footnoteDefinition' && r.type !== 'definition')) return null;
+      return first.children ?? [];
+    };
+    const out: MdNode[][] = [];
+    for (const u of units) {
+      const text = u.text.trim();
+      if (!text) continue;
+      // "::image[...]{...}" on a line of its own stays a line of text here; blocks() makes it the picture.
+      if (LEAF_LINE.test(text)) {
+        out.push([{ type: 'text', value: text, position: { start: { line: 0, offset: u.start }, end: { line: 0, offset: u.start } } }]);
+        continue;
+      }
+      // A line that would start a list, a quotation or a heading on its own ("1986. That year") is text here.
+      const kids = read(text) ?? read(text.replace(/^(\d{1,9})([.)])/, '$1\\$2').replace(/^([!-\/:-@[-`{-~])/, '\\$1'));
+      if (!kids) return null;
+      out.push(placedAt(kids, u.start));
+    }
+    return out;
+  }
+
+  /**
+   * The lines of a paragraph, each as the nodes that make it up (see splitLines). When an italic, bold or
+   * struck-through stretch runs from one line into the next, the marks were paired across a line end; the
+   * lines are then read one by one, and a remark names the line of the mark left open.
+   */
+  function paragraphLines(n: MdNode): MdNode[][] {
+    const kids = n.children ?? [];
+    const crossing = crossingStretches(kids);
+    if (!crossing.length) return splitLines(kids);
+    const own = ownLines(n);
+    if (!own) return splitLines(kids);
+    for (const line of new Set(crossing.map(lineOf))) {
+      warnings.push({
+        message: 'An italic or bold mark (* or _) on this line has no partner on the same line, so it is printed as typed. Each line is a paragraph of its own: put the mark that ends the italics or bold on the line where they start.',
+        line,
+      });
+    }
+    return own;
+  }
+
   /**
    * The lines of a paragraph that are block directives on their own ("::image[...]{...}"), read from the
    * paragraph's text as written, in order. The Markdown reader takes them for text when no blank line comes first.
@@ -270,11 +366,30 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
     return Math.min(1, num > 1 ? num / 100 : num);
   }
 
+  /**
+   * A paragraph whose last line ends in a backslash with nothing after it. The backslash is how the editor marks
+   * a line break inside a paragraph (Shift+Enter); at the end of a paragraph there is no next line to break to,
+   * and the Markdown reader keeps it as a character, so the book would print "Dear Sir,\". The backslash is
+   * dropped. A backslash the author doubled ("C:\\") is a typed backslash and stays.
+   */
+  function withoutEndBackslash(n: MdNode): MdNode {
+    const kids = n.children ?? [];
+    const last = kids[kids.length - 1];
+    if (!last || last.type !== 'text' || !String(last.value ?? '').endsWith('\\')) return n;
+    const a = last.position?.start.offset;
+    const b = last.position?.end.offset;
+    if (a === undefined || b === undefined) return n;
+    const run = /\\+$/.exec(resolved.text.slice(a, b))?.[0].length ?? 0;
+    if (run % 2 === 0) return n;
+    return { ...n, children: [...kids.slice(0, -1), { ...last, value: String(last.value).slice(0, -1) }] };
+  }
+
   function verse(nodes: MdNode[]): Inline[][][] {
     // Each paragraph is a stanza; each source line is a line of verse.
     const stanzas: Inline[][][] = [];
-    for (const n of nodes) {
-      if (n.type !== 'paragraph') continue;
+    for (const para of nodes) {
+      if (para.type !== 'paragraph') continue;
+      const n = withoutEndBackslash(para);
       const lines: Inline[][] = [[]];
       const flat = inlinesKeepNewlines(n.children ?? []);
       for (const item of flat) {
@@ -307,12 +422,13 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
 
   function blocks(nodes: MdNode[]): Block[] {
     const out: Block[] = [];
-    for (const n of nodes) {
-      const line = lineOf(n);
+    for (const node of nodes) {
+      const line = lineOf(node);
+      const n = node.type === 'paragraph' ? withoutEndBackslash(node) : node;
       switch (n.type) {
         case 'paragraph': {
           // Inside a typed passage the line breaks stay inside one paragraph; elsewhere each line is a paragraph.
-          const lines = keepLineBreaks ? [n.children ?? []] : splitLines(n.children ?? []);
+          const lines = keepLineBreaks ? [n.children ?? []] : paragraphLines(n);
           const leaves = keepLineBreaks ? [] : leafLines(n);
           lines.forEach((kids, i) => {
             const at = line === undefined ? undefined : line + i;

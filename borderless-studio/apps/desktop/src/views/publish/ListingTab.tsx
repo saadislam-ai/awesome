@@ -47,6 +47,21 @@ export function ListingTab() {
     return formatId && platform ? { formatId, platform: platform as PlatformId } : null;
   });
   const autoShown = useRef(false);
+  // After Add or Remove on the BISAC rows: the row whose code box gets the keyboard, or -1 for the Add button.
+  const bisacFocus = useRef<number | null>(null);
+  const bisacAdd = useRef<HTMLButtonElement | null>(null);
+  const focusBisacRow = (i: number) => (el: HTMLInputElement | null) => {
+    if (el && bisacFocus.current === i) {
+      bisacFocus.current = null;
+      el.focus();
+    }
+  };
+  useEffect(() => {
+    if (bisacFocus.current === -1) {
+      bisacFocus.current = null;
+      bisacAdd.current?.focus();
+    }
+  });
   const timer = useRef<number | null>(null);
   const book = project.book;
   const rev = useStore((s) => s.rev);
@@ -177,7 +192,7 @@ export function ListingTab() {
               <span className={`badge ${html.tooLong ? 'fail' : ''}`} title="KDP counts the formatting codes it adds for italic, bold and paragraphs">{fmtNumber(html.length)} of {fmtNumber(html.limit ?? 4000)} characters (KDP counts its formatting codes)</span>
             </div>
             <p className="dim small">A blank line starts a new paragraph. *Italic*, **bold**, lists with a hyphen and headings with ## work. The app turns this into what each store accepts.</p>
-            <textarea className="textarea" rows={14} aria-label="Description" data-field="listing.description" value={listing.description} onChange={(e) => change((l) => { l.description = e.target.value; })} />
+            <textarea dir="auto" className="textarea" rows={14} aria-label="Description" data-field="listing.description" value={listing.description} onChange={(e) => change((l) => { l.description = e.target.value; })} />
             {!listing.description.trim() && blurb && (
               <div className="row small" style={{ marginTop: 6 }}>
                 <span className="dim grow">The back cover already has a text.</span>
@@ -186,7 +201,7 @@ export function ListingTab() {
             )}
             <div style={{ height: 10 }} />
             <Field label="Short description" name="listing.shortDescription" hint="One or two sentences, for IngramSpark and places that show little text.">
-              <textarea className="textarea" rows={2} value={listing.shortDescription} onChange={(e) => change((l) => { l.shortDescription = e.target.value; })} />
+              <textarea dir="auto" className="textarea" rows={2} value={listing.shortDescription} onChange={(e) => change((l) => { l.shortDescription = e.target.value; })} />
             </Field>
             <div style={{ height: 10 }} />
             <Field
@@ -194,7 +209,7 @@ export function ListingTab() {
               hint={bioFromSettings ? 'Taken from Settings, Publisher, About the author. Edit it here to use different words for this book.'
                 : bioFromPage ? 'Taken from your About the Author page. Edit it here to use different words.' : "For IngramSpark's contributor biography and for ONIX."}
             >
-              <textarea className="textarea" rows={3} value={listing.authorBio} onChange={(e) => change((l) => { l.authorBio = e.target.value; l.authorBioFrom = e.target.value.trim() ? '' : 'none'; })} />
+              <textarea dir="auto" className="textarea" rows={3} value={listing.authorBio} onChange={(e) => change((l) => { l.authorBio = e.target.value; l.authorBioFrom = e.target.value.trim() ? '' : 'none'; })} />
             </Field>
           </div>
 
@@ -203,7 +218,7 @@ export function ListingTab() {
             <p className="dim small">KDP has {slots} keyword fields. Use phrases readers type, and do not repeat words from the title. <HelpLink topic="keywords" /></p>
             <div className="grid2" data-field="listing.keywords">
               {Array.from({ length: Math.max(slots, listing.keywords.length) }, (_, i) => (
-                <input key={i} className="input" placeholder={`Keyword ${i + 1}`} aria-label={`Keyword ${i + 1}`} value={listing.keywords[i] ?? ''} onChange={(e) => change((l) => { const k = [...l.keywords]; while (k.length <= i) k.push(''); k[i] = e.target.value; l.keywords = k; })} onBlur={() => change((l) => { while (l.keywords.length && !l.keywords[l.keywords.length - 1].trim()) l.keywords.pop(); })} />
+                <input dir="auto" key={i} className="input" placeholder={`Keyword ${i + 1}`} aria-label={`Keyword ${i + 1}`} value={listing.keywords[i] ?? ''} onChange={(e) => change((l) => { const k = [...l.keywords]; while (k.length <= i) k.push(''); k[i] = e.target.value; l.keywords = k; })} onBlur={() => change((l) => { while (l.keywords.length && !l.keywords[l.keywords.length - 1].trim()) l.keywords.pop(); })} />
               ))}
             </div>
           </div>
@@ -217,13 +232,13 @@ export function ListingTab() {
             </Field>
             <div style={{ height: 12 }} />
             <div data-field="listing.bisac">
-            <div className="row"><span className="label">BISAC subjects (IngramSpark, Draft2Digital)</span><HelpLink topic="bisac" /><span className="grow" /><button className="btn small" onClick={() => change((l) => { l.bisac.push({ code: '', heading: '' }); })}><Plus size={13} /> Add</button></div>
+            <div className="row"><span className="label">BISAC subjects (IngramSpark, Draft2Digital)</span><HelpLink topic="bisac" /><span className="grow" /><button ref={bisacAdd} className="btn small" onClick={() => { bisacFocus.current = listing.bisac.length; change((l) => { l.bisac.push({ code: '', heading: '' }); }); }}><Plus size={13} /> Add</button></div>
             <div className="small faint" style={{ margin: '2px 0 6px' }}>The full BISAC list is licensed and cannot be bundled. Look the code up at bisg.org and type it here.</div>
             {listing.bisac.map((b, i) => (
               <div className="row" key={i} style={{ marginTop: 6 }}>
-                <input className="input" style={{ width: 130 }} placeholder="FIC019000" aria-label={`BISAC code ${i + 1}`} value={b.code} onChange={(e) => change((l) => { l.bisac[i].code = e.target.value.toUpperCase(); })} />
+                <input ref={focusBisacRow(i)} className="input" style={{ width: 130 }} placeholder="FIC019000" aria-label={`BISAC code ${i + 1}`} value={b.code} onChange={(e) => change((l) => { l.bisac[i].code = e.target.value.toUpperCase(); })} />
                 <input className="input" placeholder="FICTION / Literary" aria-label={`BISAC heading ${i + 1}`} value={b.heading} onChange={(e) => change((l) => { l.bisac[i].heading = e.target.value; })} />
-                <button aria-label="Remove this subject category" className="btn ghost icon" title="Remove" onClick={() => change((l) => { l.bisac.splice(i, 1); })}><Trash2 size={14} /></button>
+                <button aria-label="Remove this subject category" className="btn ghost icon" title="Remove" onClick={() => { bisacFocus.current = listing.bisac.length > 1 ? Math.min(i, listing.bisac.length - 2) : -1; change((l) => { l.bisac.splice(i, 1); }); }}><Trash2 size={14} /></button>
               </div>
             ))}
             </div>

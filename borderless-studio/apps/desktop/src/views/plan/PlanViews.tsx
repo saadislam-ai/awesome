@@ -34,7 +34,7 @@ const wordsIn = (n: BinderNode, counts: Map<string, number>): number => (counts.
 
 function StatusSelect(props: { node: BinderNode; onChange: (s: BinderNode['status']) => void }) {
   return (
-    <select className={`select small status-${props.node.status ?? 'none'}`} value={props.node.status ?? ''} onChange={(e) => props.onChange((e.target.value || undefined) as BinderNode['status'])}>
+    <select className={`select small status-${props.node.status ?? 'none'}`} aria-label={`Status of ${titleOf(props.node)}`} value={props.node.status ?? ''} onChange={(e) => props.onChange((e.target.value || undefined) as BinderNode['status'])}>
       <option value="">No status</option>
       {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
     </select>
@@ -65,13 +65,13 @@ export function OutlineView(props: PlanProps) {
               <tr key={node.id} className={off ? 'off' : ''}>
                 <td style={{ paddingLeft: 8 + (depth - 1) * 18 }}>
                   <div className="row" style={{ gap: 4 }}>
-                    <button aria-label="Open in the editor" className="btn ghost icon" title="Open in the editor" onClick={() => props.onOpen(node.id)}>{node.type === 'doc' ? <FileText size={13} /> : <Layers size={13} />}</button>
-                    <input className="cell" defaultValue={node.title} placeholder={KIND_TITLES[node.kind] ?? 'Title'} style={{ fontWeight: node.type === 'doc' ? 400 : 600 }}
+                    <button aria-label={`Open ${titleOf(node)} in the editor`} className="btn ghost icon" title="Open in the editor" onClick={() => props.onOpen(node.id)}>{node.type === 'doc' ? <FileText size={13} /> : <Layers size={13} />}</button>
+                    <input dir="auto" className="cell" aria-label={`Title of ${titleOf(node)}`} defaultValue={node.title} placeholder={KIND_TITLES[node.kind] ?? 'Title'} style={{ fontWeight: node.type === 'doc' ? 400 : 600 }}
                       onBlur={(e) => { if (e.target.value.trim() !== node.title) patch(node.id, { title: e.target.value.trim() }); }} />
                   </div>
                 </td>
                 <td>{node.generated && !node.file ? <span className="faint small">Made by the app from the book details</span> : (
-                  <textarea className="cell" rows={Math.max(1, Math.ceil((node.synopsis ?? '').length / 34))} defaultValue={node.synopsis ?? ''} placeholder="One or two sentences"
+                  <textarea dir="auto" className="cell" aria-label={`What happens in ${titleOf(node)}`} rows={Math.max(1, Math.ceil((node.synopsis ?? '').length / 34))} defaultValue={node.synopsis ?? ''} placeholder="One or two sentences"
                     onBlur={(e) => { if (e.target.value !== (node.synopsis ?? '')) patch(node.id, { synopsis: e.target.value }); }} />
                 )}</td>
                 <td>{node.generated && !node.file ? null : <StatusSelect node={node} onChange={(status) => patch(node.id, { status })} />}</td>
@@ -79,7 +79,7 @@ export function OutlineView(props: PlanProps) {
                 <td className="num">
                   {node.generated && !node.file ? null : (
                     <>
-                      <input className="cell num" type="number" min={0} step={100} defaultValue={node.target ?? ''} placeholder="none" style={{ width: 76 }}
+                      <input className="cell num" type="number" min={0} step={100} aria-label={`Word target for ${titleOf(node)}`} defaultValue={node.target ?? ''} placeholder="none" style={{ width: 76 }}
                         onBlur={(e) => { const v = Math.max(0, Math.round(Number(e.target.value) || 0)); if (v !== (node.target ?? 0)) patch(node.id, { target: v || undefined }); }} />
                       {node.target ? <div className="progress" title={`${Math.round((words / node.target) * 100)}% of the target`}><div style={{ width: `${Math.min(100, (words / node.target) * 100)}%` }} /></div> : null}
                     </>
@@ -144,15 +144,15 @@ export function CorkboardView(props: PlanProps) {
               onDrop={(e) => { e.stopPropagation(); drop(node.id); }}>
               <div className="cork-head">
                 <span className="faint small">{i + 1}</span>
-                <input className="cell" defaultValue={node.title} placeholder={KIND_TITLES[node.kind] ?? 'Title'} onBlur={(e) => { if (e.target.value.trim() !== node.title) patch(node.id, { title: e.target.value.trim() }); }} />
+                <input dir="auto" className="cell" aria-label={`Title of card ${i + 1}`} defaultValue={node.title} placeholder={KIND_TITLES[node.kind] ?? 'Title'} onBlur={(e) => { if (e.target.value.trim() !== node.title) patch(node.id, { title: e.target.value.trim() }); }} />
               </div>
-              <textarea className="cell" defaultValue={node.synopsis ?? ''} placeholder="What happens here?" onBlur={(e) => { if (e.target.value !== (node.synopsis ?? '')) patch(node.id, { synopsis: e.target.value }); }} />
+              <textarea dir="auto" className="cell" aria-label={`What happens in ${titleOf(node)}`} defaultValue={node.synopsis ?? ''} placeholder="What happens here?" onBlur={(e) => { if (e.target.value !== (node.synopsis ?? '')) patch(node.id, { synopsis: e.target.value }); }} />
               <div className="cork-foot">
                 <StatusSelect node={node} onChange={(status) => patch(node.id, { status })} />
                 <span className="small faint" style={{ whiteSpace: 'nowrap' }}>{words ? fmtNumber(words) : ''}</span>
                 <span className="grow" />
                 {inside > 0 && <button className="btn ghost small" title="Show the cards inside" onClick={() => setContainerId(node.id)}>{inside} inside</button>}
-                <button className="btn ghost small" onClick={() => props.onOpen(node.id)}>Open</button>
+                <button className="btn ghost small" aria-label={`Open ${titleOf(node)}`} onClick={() => props.onOpen(node.id)}>Open</button>
               </div>
             </div>
           );

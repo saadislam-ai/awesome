@@ -92,7 +92,7 @@ export function cMapReaderClass(read: (name: string) => Promise<Uint8Array | nul
     constructor(_opts: { baseUrl?: string | null; isCompressed?: boolean }) { /* the app's reader knows where the files are */ }
     async fetch({ name }: { name: string }): Promise<{ cMapData: Uint8Array; isCompressed: boolean }> {
       const data = await read(name);
-      if (!data) throw new Error(`The character map ${name} is not available.`);
+      if (!data) throw new Error(`Some East Asian text in this PDF cannot be read, because a file the app needs for it (${name}) is missing. Install the app again, then bring the PDF in again.`);
       return { cMapData: data, isCompressed: true };
     }
   };

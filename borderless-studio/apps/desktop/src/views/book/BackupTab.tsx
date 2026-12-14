@@ -137,7 +137,7 @@ export function BackupTab() {
             </div>
           )}
           <label className="check small"><input type="checkbox" checked={settings.backup.auto} onChange={(e) => void updateSettings({ backup: { ...settings.backup, auto: e.target.checked } })} /> Make a backup automatically once a day when the book has changed, and keep the newest
-            <input className="input" type="number" min={1} max={99} value={settings.backup.keep} style={{ width: 64, margin: '0 6px' }} onChange={(e) => void updateSettings({ backup: { ...settings.backup, keep: Math.max(1, Math.min(99, Number(e.target.value) || 10)) } })} /> of them</label>
+            <input className="input" type="number" min={1} max={99} aria-label="Number of daily backups to keep" value={settings.backup.keep} style={{ width: 64, margin: '0 6px' }} onChange={(e) => void updateSettings({ backup: { ...settings.backup, keep: Math.max(1, Math.min(99, Number(e.target.value) || 10)) } })} /> of them</label>
         </div>
 
         <table className="table" style={{ marginTop: 12 }}>

@@ -5,7 +5,7 @@
  * the price plan). Kept apart from the screen so its rules can be tested.
  */
 import {
-  bookChecks, changedSince, checkListing, coverKindsFor, usablePlatforms, validateIsbn,
+  BOOK_CHECK_IDS, bookChecks, changedSince, checkListing, coverKindsFor, usablePlatforms, validateIsbn,
   type Book, type ExportRecord, type IsbnRegister, type Listing, type ListingIssue, type PlatformId, type PlatformSpec, type PreflightReport,
   type ReachPlan, type SourceStamp,
 } from '@borderless/core';
@@ -48,6 +48,8 @@ export function checkLine(c: { title: string; detail: string }): string {
   return detail.toLowerCase().includes(c.title.toLowerCase()) ? detail : `${c.title}: ${detail}`;
 }
 const PRICES: CheckPlace = { label: 'Open Publish, Prices', go: { view: 'publish', tab: 'prices' } };
+/** Where a price table that cannot be worked out is put right: the pages to price by, or the format. */
+const blockedPlace = (b: ReachPlan['blocked'][number]): CheckPlace => b.reason === 'no-pages' ? PRICES : { label: 'Open Book, Formats', go: { view: 'book', tab: 'editions', field: `edition.${b.formatId}.platforms` } };
 
 const LISTING_FIELD: Record<ListingIssue['field'], string> = {
   title: 'book.title', description: 'listing.description', keywords: 'listing.keywords', categories: 'listing.bisac', audience: 'listing.audience', general: 'listing.description',
@@ -84,20 +86,43 @@ export function readiness(input: ReadinessInput): ReadyBlock[] {
       // The files: built, up to date, and passed by their checks.
       const keys = recordKeys(format, platform, spec);
       const recs = keys.map((k) => records[k]);
-      const missing = recs.filter((r) => !r || (!r.file && !r.failure && !r.skipped && !r.reports.some((p) => p.checks.some((c) => c.status === 'fail'))));
+      const fails = (r: ExportRecord | undefined, ids: string[]) => Boolean(r?.reports.some((p) => p.platform === platform && p.checks.some((c) => ids.includes(c.id) && c.status === 'fail')));
+      // The page count of the built inside pages fails: said once, by that check, not again by the cover left unbuilt, by the
+      // check of the cover's inside pages or by the price table.
+      const interiorCountFails = recs.some((r) => fails(r, ['page-count', 'build-page-count']));
+      const pageCountFails = interiorCountFails || recs.some((r) => fails(r, ['inside-page-count']));
+      // A file whose checks failed while it was built, so that no file was made (a picture missing, typesetting stopped).
+      const unmade = (r: ExportRecord | undefined): boolean => Boolean(r && !r.file && !r.failure && !r.skipped && r.reports.some((p) => p.checks.some((c) => c.status === 'fail')));
+      // The inside pages were not made: the cover left unbuilt because of them is not a second thing to do.
+      const insideNotMade = recs.some((r, i) => keys[i].startsWith('interior:') && Boolean(r && (r.failure || unmade(r))));
+      const missing = recs.filter((r) => !r || (!r.file && !r.failure && !r.skipped && !unmade(r)));
       if (missing.length) add(missing.length === keys.length ? 'The files are not built yet.' : 'Some of the files are not built yet.', EXPORT, 'files');
       for (const r of recs) {
         if (!r) continue;
         if (r.failure) add(`A file could not be made: ${r.failure.text}`, EXPORT, 'files');
-        if (r.skipped) add(`A file was not built: ${r.skipped.replace(/^Not built[,.]?\s*/, '')}`, EXPORT, 'files');
+        const skipSaid = (pageCountFails && /page count/i.test(r.skipped ?? '')) || (insideNotMade && /inside pages/i.test(r.skipped ?? ''));
+        if (r.skipped && !skipSaid) {
+          const why = r.skipped.replace(/^Not built[,.]?\s*/, '');
+          add(/^because\b/.test(why) ? `A file was not built ${why}` : `A file was not built: ${why}`, EXPORT, 'files');
+        }
       }
       if (recs.some((r) => r && r.file && !r.failure && !r.skipped && changedSince(r.stamp, stamp).length > 0)) add('The files are older than your last change. Build them again.', EXPORT, 'files');
       for (const r of recs) {
+        // No file was made: the first problem found says why.
+        let first = unmade(r);
         for (const p of r?.reports ?? []) {
           if (p.platform !== platform) continue;
           const supplied = isSupplied(p);
-          for (const c of p.checks) if (c.status === 'fail') add(checkLine(c), placeOf(c, p, { supplied }) ?? EXPORT, 'check');
+          for (const c of p.checks) {
+            // The book details (ISBN, title, author, language) are checked again below as they are now, so a value put right
+            // since the build drops off. Every other failed check stays, the remarks made while building among them.
+            if (c.status !== 'fail' || BOOK_CHECK_IDS.has(c.id)) continue;
+            if (c.id === 'inside-page-count' && interiorCountFails) continue;
+            add(first ? `No file was made. ${checkLine(c)}` : checkLine(c), placeOf(c, p, { supplied }) ?? EXPORT, 'check');
+            first = false;
+          }
         }
+        if (first) add('A file was not made. Open Export to see why, then build it again.', EXPORT, 'files');
       }
       // The book itself: ISBN, title and author.
       const where: Pick<PreflightReport, 'kind' | 'formatId' | 'platform'> = { kind: format.type === 'ebook' ? 'ebook' : 'interior', formatId: format.id, platform };
@@ -112,8 +137,11 @@ export function readiness(input: ReadinessInput): ReadyBlock[] {
       }
       // The prices.
       const blocked = input.plan?.blocked.find((b) => b.formatId === format.id && b.platform === platform);
-      if (blocked) add(blocked.text, blocked.reason === 'no-pages' ? PRICES : { label: 'Open Book, Formats', go: { view: 'book', tab: 'editions', field: `edition.${format.id}.platforms` } }, 'prices');
-      else {
+      // Too few or too many pages to print: the page count check of the built pages has said so already.
+      const saidAlready = blocked?.reason === 'pages' && pageCountFails;
+      if (blocked) {
+        if (!saidAlready) add(blocked.text, blockedPlace(blocked), 'prices');
+      } else {
         const rows = (input.plan?.rows ?? []).filter((r) => r.formatId === format.id && r.platform === platform);
         for (const problem of new Set(rows.flatMap((r) => r.problems.map((p) => `${r.marketLabel}: ${p}`)))) add(problem, PRICES, 'prices');
       }
@@ -162,7 +190,9 @@ export function appSteps(blocks: ReadyBlock[], listing: Listing | null, plan: Re
   const items = blocks.flatMap((b) => b.items);
   const none = blocks.length === 0;
   const file = items.find((i) => i.kind === 'files' || i.kind === 'check');
-  const price = items.find((i) => i.kind === 'prices');
+  // A format too thin or too thick to print has no prices, even where Ready? names it only once, under its page count.
+  const stopped = plan?.blocked.find((b) => blocks.some((k) => k.key === `${b.formatId}|${b.platform}`));
+  const price = items.find((i) => i.kind === 'prices') ?? (stopped ? { text: stopped.text, place: blockedPlace(stopped) } : undefined);
   const described = Boolean(listing?.description.trim());
   const noFormat = 'No format is set up for a platform yet.';
   return [

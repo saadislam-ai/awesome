@@ -10,7 +10,7 @@ import { AlertTriangle, ArrowLeftRight, Box, CheckCircle2, CircleAlert, FileDown
 import {
   COVER_KIND_LABEL, COVER_LAYOUTS, COVER_LAYOUT_INFO, FONT_CATALOG, barcodePlan, basename, checkOwnCover, chooseOwnCover, coverKindsFor, ebookPictureNote, exportCover, exportEbookCover,
   exportMockup, fillBackCover, frontPictureArea, imageInfo, isbnMistakeStopsCover, joinPath, judgeEbookPicture, largestFrontPicture, loadCoverDesign, ownCoverInUse, ownCoverKey, pixelText,
-  pixelsFor, preflightCoverFile, previewCover, previewEbookCover, printPictureNote, printedPictureSize, readBackCoverSources, readingDirection, saveCoverDesign,
+  pixelsFor, preflightCoverFile, previewCover, previewEbookCover, printPictureNote, printedPictureSize, readBackCoverSources, readingDirection, saveCoverDesign, sourceStamp, stampFor,
   type BackCoverSources, type BookFormat, type CoverDesign, type CoverExport, type CoverKind, type CoverPlan, type EbookCoverResult, type PictureVerdict, type PixelSize, type PlatformId,
   type PreflightReport, type PrintedSize,
 } from '@borderless/core';
@@ -26,7 +26,9 @@ import { PreflightList, PreflightVerdict } from '../ui/PreflightList';
 import { usePictureChooser } from '../ui/PdfPicture';
 import { SaveSign } from '../ui/SaveSign';
 import { saveBookNow } from '../ui/useBook';
-import { coverTarget, formatChanged, madePictureState, type ShownFormat } from './coverResults';
+import { saveBeforeClose } from '../editor/closeGuard';
+import { coverTarget, formatChanged, insidePagesCheck, madePictureState, withInsidePages, type ShownFormat } from './coverResults';
+import { coverRecord, useExportRun } from './exportRun';
 
 function Colour(props: { label: string; value: string | null; fallback?: string; optional?: boolean; onChange: (v: string | null) => void }) {
   const value = props.value ?? props.fallback ?? '#000000';
@@ -126,7 +128,8 @@ export function CoverView() {
   const [filled, setFilled] = useState<{ blurb: boolean; bio: boolean } | null>(null);
   const [guides, setGuides] = useState(true);
   const [preview, setPreview] = useState<{ path: string; stamp: number } | null>(null);
-  const [plan, setPlan] = useState<CoverPlan | null>(null);
+  // The layout of the cover last drawn, with the format, platform and kind of cover it is for.
+  const [drawn, setDrawn] = useState<{ plan: CoverPlan; target: string } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [isbnNote, setIsbnNote] = useState<{ text: string; mistyped: boolean } | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
@@ -141,6 +144,8 @@ export function CoverView() {
   // The 3D picture, with the format, platform and kind of cover it shows.
   const [mockup, setMockup] = useState<{ path: string; stamp: number; changes: number; target: string } | null>(null);
   const targetKey = coverTarget(format?.id, platform, kind);
+  // While another format, platform or kind of cover is drawn, the sizes, spine and page count of the last one are not shown.
+  const plan = drawn && drawn.target === targetKey ? drawn.plan : null;
   // A 3D picture of another format, platform or kind of cover is not shown (it is still in the exports folder).
   const mockupState = mockup ? madePictureState(mockup, { changes, target: targetKey }) : 'hidden';
   const showMockup = Boolean(mockup && !ebookMode && mockupState !== 'hidden');
@@ -148,6 +153,23 @@ export function CoverView() {
   const [artRun, setArtRun] = useState(0);
   const request = useRef(0);
   const saveTimer = useRef<number | null>(null);
+  // The design waiting in its short pause before it is written, and how to write it.
+  const waiting = useRef<{ design: CoverDesign; save: (d: CoverDesign) => Promise<boolean> } | null>(null);
+  // A change still in its pause is written at once when the screen is left or the window is closed.
+  useEffect(() => {
+    const now = (): Promise<boolean> => {
+      if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      const w = waiting.current;
+      waiting.current = null;
+      return w ? w.save(w.design) : Promise.resolve(true);
+    };
+    const unguard = saveBeforeClose(now);
+    return () => {
+      unguard();
+      void now();
+    };
+  }, []);
   const pictures = usePictureChooser();
   // A finished cover PDF of the publisher's own for this format, platform and cover kind, used instead of the design.
   const ownRecord = format && !ebookMode && platform && kind ? (format.ownCovers?.[ownCoverKey(platform, kind)] ?? null) : null;
@@ -208,7 +230,7 @@ export function CoverView() {
         saveBookNow();
         const res = await previewEbookCover(await buildContext(), { platform: ebookPlatform, design: d, guides, ppi: 110 });
         if (id !== request.current) return;
-        setPlan(null);
+        setDrawn(null);
         setDrawFailure(null);
         setIsbnNote(null);
         setProblems(unique(res.warnings.filter((w) => w.severity === 'fail').map((w) => w.message)));
@@ -231,7 +253,7 @@ export function CoverView() {
       // While the platform's spine width is not entered, the preview draws an estimated spine; no file is made from it.
       const res = await previewCover(await buildContext(), { formatId: format.id, platform, kind, guides, design: d, ppi: 110, estimateSpine: true });
       if (id !== request.current) return;
-      setPlan(res.plan);
+      setDrawn({ plan: res.plan, target: coverTarget(format.id, platform, kind) });
       setDrawFailure(null);
       // A missing or mistyped ISBN leaves the barcode box empty; it has its own notice with a button to the ISBN.
       const isbn = res.warnings.find((w) => w.code === 'barcode-isbn' || (w.code === 'barcode' && w.severity === 'fail')) ?? null;
@@ -341,8 +363,10 @@ export function CoverView() {
     setChanges((n) => n + 1);
     markPending('cover');
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    waiting.current = { design: next, save: saveDesign };
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
+      waiting.current = null;
       void saveDesign(next);
       void draw(next);
     }, 600);
@@ -355,6 +379,7 @@ export function CoverView() {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
+    waiting.current = null;
     return saveDesign(design);
   };
 
@@ -405,15 +430,26 @@ export function CoverView() {
     try {
       if (!(await flush())) return;
       const ctx = await buildContext();
+      const stamp = await sourceStamp(ctx.project).catch(() => null);
       const cover = await exportCover(ctx, { formatId: format.id, platform, kind });
-      const preflight = await preflightCoverFile(ctx, cover, { formatId: format.id, platform, kind });
+      const checked = await preflightCoverFile(ctx, cover, { formatId: format.id, platform, kind });
+      // A cover of a book the platform will not print is not ready to upload, however good the cover itself is.
+      const inside = cover.ok ? insidePagesCheck(specs?.platforms[platform], format, cover.plan.pages) : null;
+      const preflight = withInsidePages(checked, inside);
+      // Export and Ready? show the file as built here, with the same checks as this screen, so all of them give the same verdict.
+      void useExportRun.getState().keep(ctx.project, {
+        ...coverRecord(ctx.project, cover, preflight), key: `cover:${format.id}:${platform}:${kind}`, builtAt: new Date().toISOString(), stamp: stamp ? stampFor('cover', stamp) : undefined,
+      });
       setResult({ cover, preflight });
       const good = cover.ok && preflight.ready;
+      const name = nameOf(platform);
       if (cover.own) {
         toast(good ? 'ok' : 'warn', good ? 'Your cover PDF is checked and copied into the exports folder.'
+          : inside && checked.ready ? `Your cover PDF is copied into the exports folder, but ${name} will not print the inside pages yet. The list under the preview says why.`
           : cover.ok ? 'Your cover PDF was copied into the exports folder, but the checks found something to fix.' : 'Your cover PDF was not copied. The list under the preview says why.');
       } else {
         toast(good ? 'ok' : 'warn', good ? 'The cover file is ready.'
+          : inside && checked.ready ? `The cover file is made, but ${name} will not print the inside pages yet. The list under the preview says why.`
           : cover.ok ? 'The cover was built, but the checks found something to fix.' : 'The cover file was not made. The list under the preview says why.');
       }
     } catch (e) {
@@ -821,15 +857,15 @@ export function CoverView() {
             {!ebookMode && own && g && <div className="preview-foot small dim">Your PDF is shown on grey, under the guides of the cover {platformName} needs. When the PDF is not the right size, the two are centred on each other: grey at the edges means the PDF is too small, guides inside the edges of the PDF mean it is too big.</div>}
             {guides && !ebookMode && g && (
               <div className="preview-foot small dim">
-                <span style={{ color: '#dc283c' }}>Red line</span>: trim or outer fold; everything outside it is {g.kind === 'case-laminate' ? 'wrapped around the board' : 'cut off'}.{' '}
-                <span style={{ color: '#00965a' }}>Green dashes</span>: keep text inside. <span style={{ color: '#0078dc' }}>Blue lines</span>: folds of the spine.{' '}
-                {g.hinges.length > 0 && <><span style={{ color: '#c87800' }}>Orange strips</span>: hinges, where the cover bends. </>}
-                {showBarcodeBox && <><span style={{ color: '#f07800' }}>Orange box</span> on the back: where the barcode goes. </>}
+                <span className="legend"><i aria-hidden="true" style={{ borderTop: '3px solid #dc283c' }} />Red line</span>: trim or outer fold; everything outside it is {g.kind === 'case-laminate' ? 'wrapped around the board' : 'cut off'}.{' '}
+                <span className="legend"><i aria-hidden="true" style={{ borderTop: '3px dashed #00965a' }} />Green dashes</span>: keep text inside. <span className="legend"><i aria-hidden="true" style={{ borderTop: '3px solid #0078dc' }} />Blue lines</span>: folds of the spine.{' '}
+                {g.hinges.length > 0 && <><span className="legend"><i aria-hidden="true" style={{ borderTop: '3px solid #c87800' }} />Orange strips</span>: hinges, where the cover bends. </>}
+                {showBarcodeBox && <><span className="legend"><i aria-hidden="true" style={{ borderTop: '3px solid #f07800' }} />Orange box</span> on the back: where the barcode goes. </>}
                 {!g.spineTextAllowed && g.spineTextReason ? `No spine text: ${g.spineTextReason}` : ''}
               </div>
             )}
             {guides && ebookMode && preview && (
-              <div className="preview-foot small dim"><span style={{ color: '#00965a' }}>Green dashes</span>: keep the title and the author&apos;s name inside, away from the edges. The guides are not in the ebook cover file.</div>
+              <div className="preview-foot small dim"><span className="legend"><i aria-hidden="true" style={{ borderTop: '3px dashed #00965a' }} />Green dashes</span>: keep the title and the author&apos;s name inside, away from the edges. The guides are not in the ebook cover file.</div>
             )}
             {(result || showMockup || ebook.list.length > 0) && (
               <div className="cover-results" aria-label="Files made">

@@ -56,7 +56,7 @@ export function SeriesManager(props: { onClose: () => void }) {
         <div className="card" key={s.name} style={{ marginBottom: 12 }}>
           <div className="row">
             <LibraryIcon size={16} className="dim" />
-            <input className="input grow" style={{ fontWeight: 600 }} defaultValue={s.name} disabled={busy}
+            <input className="input grow" dir="auto" aria-label="Series name" style={{ fontWeight: 600 }} defaultValue={s.name} disabled={busy}
               onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== s.name) void write(s.books.map((book) => ({ book, name, number: book.seriesNumber }))); }} />
             <button className="btn small" disabled={busy} title="Number the books 1, 2, 3 in the order shown" onClick={() => void write(s.books.map((book, i) => ({ book, name: s.name, number: i + 1 })))}>Number 1, 2, 3</button>
           </div>
@@ -66,7 +66,7 @@ export function SeriesManager(props: { onClose: () => void }) {
               {s.books.map((b, i) => (
                 <tr key={b.path}>
                   <td style={{ width: 76 }}>
-                    <input className="input" type="number" min={1} style={{ width: 64 }} defaultValue={b.seriesNumber ?? ''} disabled={busy} key={`${b.path}:${b.seriesNumber}`}
+                    <input className="input" type="number" min={1} aria-label={`Number of ${b.title || 'this book'} in the series`} style={{ width: 64 }} defaultValue={b.seriesNumber ?? ''} disabled={busy} key={`${b.path}:${b.seriesNumber}`}
                       onBlur={(e) => { const n = e.target.value === '' ? null : Math.max(1, Math.round(Number(e.target.value))); if (n !== b.seriesNumber) void write([{ book: b, name: s.name, number: n }]); }} />
                   </td>
                   <td><b>{b.title}</b>{b.subtitle ? <span className="dim"> {b.subtitle}</span> : null}<div className="small faint">{b.author}</div></td>
@@ -90,7 +90,7 @@ export function SeriesManager(props: { onClose: () => void }) {
                 <tr key={b.path}>
                   <td><b>{b.title}</b><div className="small faint">{b.author}</div></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <input className="input" list="series-names" style={{ width: 220 }} placeholder="Series name" value={newName[b.path] ?? ''} onChange={(e) => setNewName({ ...newName, [b.path]: e.target.value })} />{' '}
+                    <input className="input" dir="auto" list="series-names" aria-label={`Series for ${b.title || 'this book'}`} style={{ width: 220 }} placeholder="Series name" value={newName[b.path] ?? ''} onChange={(e) => setNewName({ ...newName, [b.path]: e.target.value })} />{' '}
                     <button className="btn small" disabled={busy || !(newName[b.path] ?? '').trim()}
                       onClick={() => { const name = newName[b.path].trim(); const existing = series.find((x) => x.name.toLowerCase() === name.toLowerCase()); void write([{ book: b, name: existing?.name ?? name, number: (existing?.books.length ?? 0) + 1 }]); }}>Put in this series</button>
                   </td>

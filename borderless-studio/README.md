@@ -49,7 +49,7 @@ The app is built in phases. After each phase it builds, runs and is usable.
 | 2 | Book screen (details, formats, interior design with the seven templates and a live preview of real pages, front and back matter), cover builder (paperback, hardcover case, dust jacket, barcode, ebook covers, 3D picture), PDF/X-1a for print files, preflight for interiors, covers and ebooks | Done |
 | 3 | Publish screen: Reach First prices for every marketplace, listing editor with KDP preview and copy and paste sheets, Thema lookup, ONIX 3.0 export, ISBN register, publishing checklist with Australian legal deposit; Bangla books from typing to print | Done |
 | 4 | Word export (manuscript format and a file for stores), a manuscript for submission as a typewriter style PDF, and import of Word, PDF, Markdown, text, EPUB and Scrivener manuscripts; spellcheck (en-AU, en-GB, en-US), grammar check, style analysis and consistency check; outline, corkboard, story bible and split screen; backups, restore and optional Git history; samples, advance reader copies, in-app ebook preview and Kindle Previewer button; series manager; platform rules editor; large print checks; marketing kit; audiobook preparation; optional writing assistant (off by default) | Done |
-| 5 | Books in other languages: 39 languages in the language list (French, Spanish, Arabic, German, Portuguese, Italian, Dutch, Russian, Hindi, Persian, Urdu, Hebrew, Chinese, Japanese, Korean and more); each language's own quotation marks and French spacing; Chapter, Contents and the copyright page in English, French, Spanish, German, Italian, Portuguese, Dutch, Russian, Arabic, Hindi and Bangla; right to left books (Arabic, Persian, Urdu, Hebrew) bound on the right with mirrored page furniture and right to left ebooks; native digits; bundled Arabic, Hebrew and Devanagari fonts; French, Spanish, Portuguese, Dutch and Russian spellcheck | Done |
+| 5 | Books in other languages: 39 languages in the language list (French, Spanish, Arabic, German, Portuguese, Italian, Dutch, Russian, Hindi, Persian, Urdu, Hebrew, Chinese, Japanese, Korean and more); each language's own quotation marks and French spacing; Chapter, Contents and the copyright page in English, French, Spanish, German, Italian, Portuguese, Dutch, Russian, Arabic, Persian, Urdu, Hebrew, Hindi and Bangla; right to left books (Arabic, Persian, Urdu, Hebrew) bound on the right with mirrored page furniture and right to left ebooks; native digits; bundled Arabic, Hebrew and Devanagari fonts; French, Spanish, Portuguese, Dutch and Russian spellcheck | Done |
 
 The engine also runs without the interface, from a terminal:
 
@@ -662,7 +662,7 @@ imprint:
 
 * Title page: above the imprint name. The mark is 0.5 in and takes the
   colour of the text. A picture of your own is 0.55 in high and never wider
-  than 40 % of the text block. The logo only uses empty space on the page,
+  than 40% of the text block. The logo only uses empty space on the page,
   so the page count of a book never changes because of it. Untick "On the
   title page" to leave it off.
 * Spine: at the foot, with its lower edge 0.4 in above the lower edge of the
@@ -804,7 +804,8 @@ To change a rule:
    today**. That sets the date and clears the six month warning.
 4. Press **Save as my copy**. Your copy is stored in the `specs` folder of
    your library and used from then on. The file that came with the app is
-   never changed: **Go back to the shipped file** deletes your copy.
+   never changed: **Go back to the file that came with the app** deletes your
+   copy.
 
 From the source code you can check all platform rule files with
 `npx tsx scripts/validate-specs.ts`.
@@ -815,15 +816,15 @@ by page notes, is kept in `docs/spec-research-2026-11-23/`.
 ## Platform rules you should verify yourself
 
 These points could not be fully confirmed from public official pages, could
-not be tried on a real Mac or Windows computer, or differ from what you told
-me. Where they concern a platform rule they are marked in the rule files too.
+not be tried on a real Mac or Windows computer, or differ from what you set.
+Where they concern a platform rule they are marked in the rule files too.
 
-1. **IngramSpark wholesale discount of 30 percent.** Every published minimum
-   is higher: 40 percent for the US and Canada, 35 percent for the UK, EU and
+1. **IngramSpark wholesale discount of 30 per cent.** Every published minimum
+   is higher: 40 per cent for the US and Canada, 35 per cent for the UK, EU and
    Australia. Check on the title setup page what your account really allows.
    The pricing calculator now uses the published lowest discount of each
    market while the discount box on Publish, Prices is empty. If you type 30
-   there, it uses your 30 percent but warns about it.
+   there, it uses your 30 per cent but warns about it.
 2. **IngramSpark spine width and template size.** IngramSpark publishes no
    spine formula. Take the spine width from its cover template generator for
    the exact page count and paper, and enter it on the Cover screen, in the
@@ -874,7 +875,7 @@ me. Where they concern a platform rule they are marked in the rule files too.
    back by a scanner library in the tests, but scan the barcode on your first
    printed proof with a phone as well.
 6. **Colour on covers.** Pictures for IngramSpark are converted to CMYK by
-   the app, inside the 240 percent ink limit. Screen colours that no press
+   the app, inside the 240 per cent ink limit. Screen colours that no press
    can print (very bright blues and greens) become duller. For a colour
    critical cover, order a proof before you approve the title.
 7. **KDP hardcovers are not sold on Amazon Australia.**
@@ -990,7 +991,7 @@ book folder; the app runs Git only in folders you switched it on for.
   pages added to a right to left book with bleed, and an interior PDF of
   your own copied in reverse page order
 * pricing: printing cost, royalty (for IngramSpark, your share) and
-  minimum list price for KDP (including the 50 and 60 percent price
+  minimum list price for KDP (including the 50 and 60 per cent price
   thresholds), IngramSpark and Draft2Digital,
   ebook plans, tax, price endings and currency conversion, all against
   figures worked out by hand
@@ -1070,7 +1071,7 @@ at 6 x 9 in. `npx tsx scripts/make-sample-book.ts` regenerates it.
 ## Design decisions in plain English
 
 The suggested stack was Tauri, TypeScript and React with Typst for print, and
-that is what the app uses. Four things differ from the suggestion, each for a
+that is what the app uses. Six things differ from the suggestion, each for a
 reason:
 
 1. **No Ghostscript.** Ghostscript is the usual way to make PDF/X files, but
@@ -1111,7 +1112,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Typefaces
 
 Every typeface is bundled, so a book prints the same on any computer. The
-Design tab, the cover builder and the editor setting list them in three
+Book, Interior design tab, the cover builder and the editor setting list them in three
 groups:
 
 | Kind | Typefaces |
@@ -1141,15 +1142,15 @@ typewriter faces need: 10 pt with a line height of 1.4 (Courier Prime) or
 capital opening words. These values come from setting real pages at 5.5 x
 8.5 in and 6 x 9 in: about 48 and 55 characters a line, and notes no
 smaller than 7 pt. Each of these settings changes only while it still holds
-the template's value: one you set yourself on the Design tab is kept. The
-Design tab shows the new values as soon as you choose the face, and moving
+the template's value: one you set yourself on Book, Interior design is kept.
+Book, Interior design shows the new values as soon as you choose the face, and moving
 back to a book face puts the template's values back. The **Typewriter** template
 sets a whole book this way, with chapter titles in Special Elite.
 
 A **typed passage** (`:::typed` in the text, or the Typed passage button on
 the Write screen) prints a letter, note or telegram inside the story in a
 typewriter face, set in from the left with its lines kept. Choose the face
-under "Typed passages" on the Design tab. In the ebook it is embedded when
+under "Typed passages" on Book, Interior design. In the ebook it is embedded when
 "Embed the book's typeface" (Book, Formats) is on, in the styles the
 passages use;
 otherwise the reader's own Courier is named.

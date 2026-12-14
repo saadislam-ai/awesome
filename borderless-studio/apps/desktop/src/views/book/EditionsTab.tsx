@@ -37,6 +37,10 @@ function trimOptions(specs: SpecSet | null, type: 'paperback' | 'hardcover'): Tr
   return [...map.values()].sort((a, b) => a.widthIn - b.widthIn || a.heightIn - b.heightIn);
 }
 
+/** "A4" or "A5" for a page size that is one of them, as each platform rounds it its own way; else ''. */
+const paperName = (t: { widthIn: number; heightIn: number }): string =>
+  ([[5.83, 8.27, 'A5'], [8.27, 11.69, 'A4']] as const).find(([w, h]) => Math.abs(w - t.widthIn) < 0.02 && Math.abs(h - t.heightIn) < 0.02)?.[2] ?? '';
+
 const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /**
@@ -121,11 +125,12 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
   });
 
   return (
-    <div className="card" style={{ opacity: f.enabled ? 1 : 0.65 }}>
+    <div className={f.enabled ? 'card' : 'card off'}>
       <div className="row">
         {print ? <BookCopy size={18} className="dim" /> : <Tablet size={18} className="dim" />}
         <input className="input" style={{ maxWidth: 240, fontWeight: 600 }} value={f.label} placeholder={f.type} onChange={(e) => edit((x) => { x.label = e.target.value; })} aria-label="Name of the format" data-field={`edition.${f.id}.label`} />
         <span className="badge">{f.type}</span>
+        {!f.enabled && <span className="badge">Not published</span>}
         <div className="grow" />
         <label className="check small" data-field={`edition.${f.id}.enabled`}><input type="checkbox" checked={f.enabled} onChange={(e) => edit((x) => { x.enabled = e.target.checked; })} /> Publish this format</label>
         <button className="btn ghost icon" title="Remove this format" onClick={() => { if (window.confirm(`Remove the format "${f.label || f.id}"? Its ISBN stays in your ISBNs.`)) update((b) => { b.formats.splice(i, 1); }); }}><Trash2 size={15} /></button>
@@ -163,7 +168,7 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
                 {!props.trims.some((t) => t.id === f.trim) && <option value={f.trim}>{f.trim.replace('x', ' x ')} in (no platform prints it)</option>}
                 {trimGroups(props.trims, names).map((g) => (
                   <optgroup key={g.label} label={g.label}>
-                    {g.trims.map((t) => <option key={t.id} value={t.id}>{t.widthIn} x {t.heightIn} in</option>)}
+                    {g.trims.map((t) => <option key={t.id} value={t.id}>{t.widthIn} x {t.heightIn} in{paperName(t) ? ` (${paperName(t)})` : ''}</option>)}
                   </optgroup>
                 ))}
               </select>

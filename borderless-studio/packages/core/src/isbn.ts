@@ -246,7 +246,7 @@ export function checkBookIsbns(
     seen.set(v.isbn13, f.label || f.id);
     const rec = register.records.find((r) => r.isbn === v.isbn13);
     if (!rec) {
-      problems.push({ isbn: v.isbn13, severity: 'warn', message: `ISBN ${displayIsbn(register, v.isbn13)} is not in your ISBN register.` });
+      problems.push({ isbn: v.isbn13, severity: 'warn', message: `ISBN ${displayIsbn(register, v.isbn13)} is not in Your ISBNs. Add it under Publish, ISBNs, so the app can keep track of which format uses it.` });
     } else if (rec.assigned && (rec.assigned.bookId !== book.id || rec.assigned.formatId !== f.id)) {
       problems.push({
         isbn: v.isbn13,

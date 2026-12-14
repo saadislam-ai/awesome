@@ -11,12 +11,13 @@
 import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { ArrowDown, ArrowUp, BookMarked, ChevronDown, ChevronRight, EyeOff, FileText, Layers, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
 import {
-  BACK_KINDS, FRONT_KINDS, GENERATED_KINDS, KIND_TITLES, findParent,
+  BACK_KINDS, FRONT_KINDS, GENERATED_KINDS, KIND_TITLES, findParent, walkBinder,
   type BinderNode, type NewNodeSpec, type SectionKind, type TrashItem,
 } from '@borderless/core';
 import { useStore } from '../state/store';
 import { Menu, Modal, fmtNumber, onMenuKey, type MenuItem } from '../ui/kit';
 import { chapterImportMenuItem } from './ImportWizard';
+import { saveAll } from '../editor/closeGuard';
 
 type DropPos = 'before' | 'after' | 'inside';
 
@@ -49,6 +50,20 @@ export function Binder(props: { counts: Map<string, number> }) {
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [trashOpen, setTrashOpen] = useState(false);
   const [forGood, setForGood] = useState<TrashItem | null>(null);
+  // An item to give the keyboard focus to once it is on screen: the next item after one moved to the trash, one put back.
+  // A group left empty gives it to its "Add to" button.
+  const [focusAt, setFocusAt] = useState<{ id: string } | { group: string } | null>(null);
+  const setFocusId = (id: string) => setFocusAt({ id });
+  useEffect(() => {
+    if (!focusAt) return;
+    const el = 'id' in focusAt
+      ? document.querySelector<HTMLElement>(`.binder .node[data-node-id="${CSS.escape(focusAt.id)}"]`)
+      : document.querySelector<HTMLElement>(`.binder [data-group-id="${CSS.escape(focusAt.group)}"] .tree-group button`);
+    if (el) {
+      el.focus();
+      setFocusAt(null);
+    }
+  });
   // The trash is read again whenever the binder changes (something moved there, or put back).
   useEffect(() => {
     let alive = true;
@@ -65,6 +80,7 @@ export function Binder(props: { counts: Map<string, number> }) {
       touch();
       const doc = node.file ? node : node.children?.find((c) => c.file);
       if (doc) selectDoc(doc.id);
+      setFocusId(node.id);
       toast('ok', `"${title}" is back in the binder.`);
     } catch (e) {
       toastError(`"${title}" could not be put back.`, e, { todo: 'It is still in the trash at the foot of the binder. Try again in a moment.' });
@@ -157,9 +173,19 @@ export function Binder(props: { counts: Map<string, number> }) {
       onClick: () =>
         void run(async () => {
           const title = node.title || KIND_TITLES[node.kind] || 'The item';
-          const open = activeId !== null && (activeId === node.id || (node.children ?? []).some((c) => c.id === activeId));
+          // The open document may be the item itself or anywhere inside it (a scene in a chapter in a part).
+          let open = false;
+          if (activeId !== null) walkBinder([node], (n) => { if (n.id === activeId) open = true; });
+          // Its latest words are saved first, so they go to the trash with it.
+          if (open) await saveAll().catch(() => false);
+          // The keyboard goes on to the next item (or the one before, or the item around it).
+          const siblings = parent?.children ?? [];
+          const at = siblings.indexOf(node);
+          const next = siblings[at + 1] ?? siblings[at - 1] ?? (parent && parent.type !== 'group' ? parent : null);
           const id = await project.removeNode(node.id);
           if (open) selectDoc(null);
+          if (next) setFocusId(next.id);
+          else if (parent) setFocusAt({ group: parent.id });
           toast('info', `"${title}" was moved to the trash at the foot of the binder.`, { action: { label: 'Put it back', run: () => putBack(id, title) } });
         }, `"${node.title}" was not moved to the trash.`),
     });
@@ -271,12 +297,27 @@ export function Binder(props: { counts: Map<string, number> }) {
           {renaming === node.id ? (
             <input
               className="rename"
+              dir="auto"
               autoFocus
               defaultValue={node.title}
               onFocus={(e) => e.currentTarget.select()}
               onClick={(e) => e.stopPropagation()}
               onBlur={(e) => { const v = e.currentTarget.value.trim(); setRenaming(null); if (v && v !== node.title) void run(() => project.updateNode(node.id, { title: v })); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }}
+              onKeyDown={(e) => {
+                // Enter keeps the new name and Escape the old one; either way the keyboard stays on the item.
+                const item = e.currentTarget.closest<HTMLElement>('.node');
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (item) item.focus();
+                  else e.currentTarget.blur();
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setRenaming(null);
+                  setFocusId(node.id);
+                }
+              }}
             />
           ) : (
             <span className="name">{node.title || KIND_TITLES[node.kind] || 'Untitled'}</span>
@@ -296,7 +337,7 @@ export function Binder(props: { counts: Map<string, number> }) {
       </div>
       <div className="tree">
         {project.binder.roots.map((root) => (
-          <div key={root.id}>
+          <div key={root.id} data-group-id={root.id}>
             <div
               className={`tree-group${drop?.id === root.id ? ' drop-inside' : ''}`}
               onDragOver={(e) => { if (dragId) { e.preventDefault(); setDrop({ id: root.id, pos: 'inside' }); } }}

@@ -98,4 +98,9 @@ describe('ISBN register', () => {
     expect(problems.some((p) => /registered to "Other Book"/.test(p.message))).toBe(true);
     expect(problems.some((p) => /check digit/.test(p.message))).toBe(true);
   });
+
+  it('calls the list "Your ISBNs", as the Publish screen does', () => {
+    const problems = checkBookIsbns(emptyRegister(), { id: 'bk1', title: 'One', formats: [{ id: 'paperback', label: 'Paperback', isbn: '9780306406157', enabled: true }] });
+    expect(problems.map((p) => p.message)).toEqual(['ISBN 9780306406157 is not in Your ISBNs. Add it under Publish, ISBNs, so the app can keep track of which format uses it.']);
+  });
 });

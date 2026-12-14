@@ -7,6 +7,7 @@ import { authorsLine } from '../model/book';
 import type { PlatformSpec } from '../specs/schema';
 import type { PriceRow } from '../pricing/reach';
 import { validateIsbn } from '../isbn';
+import { placeName } from '../util/text';
 import { descriptionHtml, descriptionPlain, type Listing } from './listing';
 
 export interface SheetField {
@@ -50,7 +51,7 @@ function discountLine(input: SheetInput): string {
   if (input.ingramDiscountPercent !== null) return `${input.ingramDiscountPercent}%`;
   const markets = (input.spec.pricing.print?.marketplaces ?? []).filter((m) => m.discount);
   if (!markets.length) return 'The lowest your account allows';
-  return `The lowest allowed in each market: ${markets.map((m) => `${m.discount!.min}% in ${m.label}`).join(', ')}`;
+  return `The lowest allowed in each market: ${markets.map((m) => `${m.discount!.min}% in ${placeName(m.label)}`).join(', ')}`;
 }
 
 const LANGUAGE_NAME: Record<string, string> = { en: 'English', bn: 'Bengali (Bangla)', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', hi: 'Hindi', ar: 'Arabic', pt: 'Portuguese', nl: 'Dutch', ja: 'Japanese' };
@@ -107,7 +108,7 @@ export function listingSheet(input: SheetInput): ListingSheet {
     } else {
       add('ISBN', input.isbnDisplay ?? format.isbn, format.isbn ? 'Choose "Use my own ISBN".' : 'No ISBN is set: KDP can assign a free one, usable at KDP only.');
       add('Imprint', book.imprint, 'Must match the imprint registered with the ISBN.');
-      add('Publication date', book.publicationDate, 'Leave empty if the book has not been published before.');
+      add('Publication date', book.publicationDate && book.publicationDate < new Date().toISOString().slice(0, 10) ? book.publicationDate : '', 'Leave empty if the book has not been published before. A planned date does not go here: KDP fills in the day you publish.');
       add('Ink and paper', `${INK[format.ink]} interior with ${format.paper} paper`);
       add('Trim size', `${format.trim.replace('x', ' x ')} in`);
       add('Bleed', format.bleed ? 'Bleed (PDF only)' : 'No bleed');

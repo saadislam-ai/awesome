@@ -17,6 +17,7 @@ import { PathText } from './ui/PathText';
 import { useExportRun } from './views/exportRun';
 import { useReadyCount, useReadyWatcher } from './views/publish/readyLoad';
 import { railNote, railTitle } from './ui/rail';
+import { useFailedSaves } from './state/failedSaves';
 
 /** The buttons of the rail, top to bottom in the order of work (ui/rail.ts says what each one is). */
 const NAV: { id: View; label: string; icon: typeof PenLine; needsBook: boolean }[] = [
@@ -43,6 +44,8 @@ export function App() {
   const openHelp = useStore((s) => s.openHelp);
   const ready = useReadyCount();
   const progress = useExportRun((s) => s.progress);
+  // Documents not saved, shown on the Write button from any screen.
+  const unsaved = useFailedSaves((s) => (project && s.bookDir === project.dir ? s.failed.size : 0));
   useReadyWatcher();
 
   useEffect(() => {
@@ -94,7 +97,7 @@ export function App() {
       <nav className="rail" aria-label="Main">
         <div className="brand" title="Borderless Studio"><BrandMark /></div>
         {NAV.map((n) => {
-          const note = project ? railNote(n.id, { left: ready.bookDir === project.dir ? ready.left : null, any: ready.any, building: progress }) : { tip: null, badge: null, spoken: null };
+          const note = project ? railNote(n.id, { left: ready.bookDir === project.dir ? ready.left : null, any: ready.any, building: progress, unsaved }) : { tip: null, badge: null, spoken: null };
           return (
             <button key={n.id} className={current === n.id ? 'active' : ''} aria-current={current === n.id ? 'page' : undefined} disabled={n.needsBook && !project} onClick={() => setView(n.id)} title={railTitle(n.id, note)} aria-label={note.spoken ? `${n.label}, ${note.spoken}` : undefined}>
               <span className="rail-icon">

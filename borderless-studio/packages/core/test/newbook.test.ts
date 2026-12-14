@@ -86,5 +86,7 @@ describe('paperback page sizes', () => {
     expect(pageSizeProblem(specs, '5.5x8.5', ['kdp', 'ingramspark'])).toBeNull();
     expect(pageSizeProblem(specs, '4x6', ['kdp', 'ingramspark'])).toBe('Amazon KDP does not print 4 x 6 in paperbacks. Choose a size printed by both, or untick it.');
     expect(pageSizeProblem(specs, '4x6', ['ingramspark'])).toBeNull();
+    // Each platform has its own A4 entry: the warning names the other one instead of saying IngramSpark prints no A4.
+    expect(pageSizeProblem(specs, '8.27x11.69', ['kdp', 'ingramspark'])).toBe('IngramSpark does not print 8.27 x 11.69 in (A4) paperbacks. Its A4 is 8.268 x 11.693 in, the other A4 entry in the list. Choose a size printed by both, or untick it.');
   });
 });

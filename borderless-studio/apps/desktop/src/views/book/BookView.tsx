@@ -2,6 +2,7 @@
 import { BookTitle } from '../../App';
 import { useStore } from '../../state/store';
 import { SaveSign } from '../../ui/SaveSign';
+import { TabRow, tabPanel } from '../../ui/Tabs';
 import { DetailsTab } from './DetailsTab';
 import { EditionsTab } from './EditionsTab';
 import { DesignTab } from './DesignTab';
@@ -28,15 +29,12 @@ export function BookView() {
       <div className="topbar">
         <BookTitle />
         <div className="grow" />
-        <div className="tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
-          ))}
-        </div>
+        <TabRow label="Book" name="book" tabs={TABS} value={tab} onChange={setTab} />
         <SaveSign />
       </div>
-      {tab === 'design' ? <DesignTab /> : (
-        <div className="page">
+      {tab === 'design' ? <div className="design-panel" {...tabPanel('book', tab)}><DesignTab /></div> : (
+        // A tab opens at its top (unless a link goes to a field further down): each tab has its own scrolling page.
+        <div className="page" key={tab} {...tabPanel('book', tab)}>
           {tab === 'details' && <DetailsTab />}
           {tab === 'editions' && <EditionsTab />}
           {tab === 'matter' && <MatterTab />}

@@ -3,11 +3,12 @@
  * middle, the inspector on the right.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EditorView } from '@codemirror/view';
 import {
   Bold, Columns2, Focus, Highlighter, ImagePlus, Italic, Keyboard, Maximize2, MessageSquarePlus, Minimize2, Minus, Moon, PanelRight, Pilcrow, SquarePen, Sun, Superscript, Coffee, Flame,
 } from 'lucide-react';
 import {
-  KIND_TITLES, addPictureToBook, bibleWords, findNode, joinPath, onlySceneOf, pictureLine, placeInBook, textNodes, walkBinder, writingStreak, isoDate,
+  KIND_TITLES, addPictureToBook, bibleWords, findNode, joinPath, onlySceneOf, pictureLine, placeInBook, readingDirection, textNodes, walkBinder, writingStreak, isoDate,
   type BinderNode, type PictureSpec, type WritingLog,
 } from '@borderless/core';
 import { useStore } from '../state/store';
@@ -17,7 +18,8 @@ import { Inspector, type InspectorTab } from './Inspector';
 import { CorkboardView, OutlineView } from './plan/PlanViews';
 import { BibleView } from './plan/BibleView';
 import { ReferencePane } from './ReferencePane';
-import { MarkdownEditor, type EditorHandle, type EditorStats } from '../editor/MarkdownEditor';
+import { MarkdownEditor, type EditorHandle, type EditorStats, type SaveInfo } from '../editor/MarkdownEditor';
+import { failedNow, forgetFailedSave, noteFailedSave, retryFailedSave, retryFailedSaves, saveFromCopy, setSaveAgain, useFailedSaves } from '../state/failedSaves';
 import { editorEmphasisVars, editorFontStack, loadTypedFont } from '../editor/fonts';
 import type { PictureHooks, ProseOptions } from '../editor/extensions';
 import { Menu, Seg, fmtNumber, type MenuItem } from '../ui/kit';
@@ -28,6 +30,8 @@ import { PictureDialog, type PictureForm } from './PictureDialog';
 const START_HINT = 'Start writing here. Press Enter for a new paragraph, or Shift and Enter for a new line inside one, as in an address or a poem.';
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
+/** No document left unsaved. */
+const NONE_FAILED: ReadonlyMap<string, string> = new Map();
 /** What the middle of the Write screen shows: the text, or one of the planning views. */
 type WriterMode = 'text' | 'outline' | 'cards' | 'bible';
 
@@ -42,9 +46,11 @@ export function WriterView() {
   const updateSettings = useStore((s) => s.updateSettings);
   const toast = useStore((s) => s.toast);
   const toastError = useStore((s) => s.toastError);
-  const dismissToast = useStore((s) => s.dismissToast);
-  // The message about a failed save of the document, closed again once the document is saved.
-  const saveFailToast = useRef<number | null>(null);
+  // Documents whose last save failed, with the reason. They stay listed after another document is opened, and after
+  // leaving Write, until each is saved (state/failedSaves.ts); their words are kept on this computer until then.
+  const failedAll = useFailedSaves((s) => s.failed);
+  const failedBook = useFailedSaves((s) => s.bookDir);
+  const failed = failedBook === project.dir ? failedAll : NONE_FAILED;
   const closeBook = useStore((s) => s.closeBook);
   const rev = useStore((s) => s.rev);
 
@@ -62,7 +68,8 @@ export function WriterView() {
   const [misspelled, setMisspelled] = useState<Set<string>>(new Set());
   const [spellStatus, setSpellStatus] = useState<SpellStatus>({ language: '', ready: false });
   const [spellMenu, setSpellMenu] = useState<{ word: string; from: number; to: number; x: number; y: number; suggestions: string[] | null } | null>(null);
-  const [showInspector, setShowInspector] = useState(true);
+  // In a narrow (or zoomed in) window the inspector opens over the text, so it starts closed there.
+  const [showInspector, setShowInspector] = useState(() => typeof window === 'undefined' || window.innerWidth > 900);
   const [text, setText] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [ready, setReady] = useState(false);
@@ -95,6 +102,8 @@ export function WriterView() {
     setFind((f) => ({ query, scope, n: (f?.n ?? 0) + 1 }));
   }, []);
   const [pictureForm, setPictureForm] = useState<(PictureForm & { line?: number }) | null>(null);
+  // After "Insert the picture" or "Remove", the cursor goes back into the text (not to the button that opened the form).
+  const textAfterPicture = useRef(false);
   const pictureUrls = useRef(new Map<string, string>());
   useEffect(() => {
     const urls = pictureUrls.current;
@@ -382,6 +391,7 @@ export function WriterView() {
     setPictureForm(null);
     const view = editor.current?.view();
     if (!view || !form) return;
+    textAfterPicture.current = true;
     const doc = view.state.doc;
     const text = pictureLine(picture);
     if (form.editing && form.line && form.line <= doc.lines) {
@@ -398,21 +408,79 @@ export function WriterView() {
         userEvent: 'input.picture',
       });
     }
-    view.focus();
   };
   const removePicture = () => {
     const form = pictureForm;
     setPictureForm(null);
     const view = editor.current?.view();
     if (!view || !form?.line || form.line > view.state.doc.lines) return;
+    textAfterPicture.current = true;
     const doc = view.state.doc;
     const line = doc.line(form.line);
     const from = line.to < doc.length ? line.from : Math.max(0, line.from - 1);
     const to = line.to < doc.length ? line.to + 1 : line.to;
-    view.dispatch({ changes: { from, to }, userEvent: 'delete.picture' });
-    view.focus();
+    view.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: 'delete.picture' });
     toast('info', 'The picture was taken out of the text. Undo (Ctrl or Cmd + Z) puts it back; its file stays in the book\'s images folder.');
   };
+
+  /* Saving that failed. Each document is followed on its own, by its id. */
+  const titleOf = (id: string): string => {
+    const n = findNode(project.binder, id);
+    return n?.title || (n ? KIND_TITLES[n.kind] : '') || 'A document';
+  };
+  const forgetFailure = forgetFailedSave;
+  const noteFailure = (id: string, message: string) => {
+    const what = id === editIdRef.current
+      ? 'This document could not be saved. Your text is still in the editor.'
+      : `"${titleOf(id)}" could not be saved. The words you typed in it are kept on this computer until it is.`;
+    // "Try again" works from any screen: from the editor while it shows the document, else from the copy on this computer.
+    noteFailedSave(project.dir, id, message, toastError(what, message, { action: { label: 'Try again', run: () => void retryFailedSave(id) } }));
+  };
+  /**
+   * Save a document whose save failed: the open one from the editor, any other
+   * from the copy of its words kept on this computer. True when it is saved.
+   */
+  const retrySave = async (id: string): Promise<boolean> => {
+    const open = id === editIdRef.current ? editor.current : null;
+    if (open) {
+      const ok = open.offering() ? await open.putBack() : await open.flush();
+      if (ok) forgetFailure(id);
+      return ok;
+    }
+    const problem = await saveFromCopy(id);
+    if (problem !== null) noteFailure(id, problem);
+    return problem === null;
+  };
+  const retryAll = retryFailedSaves;
+  // While Write shows, a save is tried again from the editor for the open document. Closing the window tries every
+  // one again and stays open while one still fails, whichever screen is showing (state/failedSaves.ts).
+  const retrySaveRef = useRef(retrySave);
+  retrySaveRef.current = retrySave;
+  useEffect(() => {
+    setSaveAgain((id) => retrySaveRef.current(id));
+    return () => setSaveAgain(null);
+  }, []);
+  const onSaveState = (state: SaveState, info: SaveInfo) => {
+    if (info.nodeId === editIdRef.current) setSaveState({ state, message: info.message });
+    if (state === 'error') noteFailure(info.nodeId, info.message ?? '');
+    // A document opened with its unsaved words offered back stays "Not saved" until they are put back or left out.
+    else if (state === 'saved' && !info.loaded?.offered) forgetFailure(info.nodeId);
+  };
+  /** Close the book once everything is saved. */
+  const closeTheBook = async () => {
+    const saved = (await editor.current?.flush()) ?? true;
+    if (!saved || !(await retryAll())) {
+      const names = [...failedNow(project.dir).keys()].map((id) => `"${titleOf(id)}"`);
+      toast('fail', `The book is still open, because ${names.length ? names.join(' and ') : 'a document'} could not be saved. Press Try again in the message about it, or close the book anyway: the words are kept on this computer and offered back when the document is opened again.`, {
+        action: { label: 'Close the book anyway', run: () => closeBook() },
+      });
+      return;
+    }
+    await closeBook();
+  };
+  // The documents not saved, other than the open one (which has its own sign).
+  const othersFailed = [...failed.keys()].filter((id) => id !== editId);
+  const openFailed = Boolean(editId && failed.has(editId)) || saveState.state === 'error';
 
   const today = isoDate();
   const todayWords = log?.days.find((d) => d.date === today)?.words ?? 0;
@@ -475,7 +543,7 @@ export function WriterView() {
           { value: 'bible', label: 'Story bible', title: 'Characters, places, things and events' },
         ]} />
         <span className="sub">{fmtNumber(manuscriptTotal)} words in the manuscript</span>
-        <button className="btn ghost small" onClick={async () => { await editor.current?.flush(); await closeBook(); }}>Close book</button>
+        <button className="btn ghost small" onClick={() => void closeTheBook()}>Close book</button>
       </div>
       <div className="content">
         <div className="writer">
@@ -531,20 +599,10 @@ export function WriterView() {
                 autosaveMs={Math.max(500, settings.autosaveSeconds * 1000)}
                 typewriter={settings.typewriterScrolling}
                 suggesting={suggesting}
+                rightToLeft={readingDirection(project.book.language) === 'rtl'}
                 options={options}
                 onStats={onStats}
-                onSaveState={(state, message) => {
-                  setSaveState({ state, message });
-                  if (state === 'error') {
-                    if (saveFailToast.current !== null) dismissToast(saveFailToast.current);
-                    saveFailToast.current = toastError('This document could not be saved. Your text is still in the editor.', message ?? '', {
-                      action: { label: 'Try again', run: () => editor.current?.flush() },
-                    });
-                  } else if (state === 'saved' && saveFailToast.current !== null) {
-                    dismissToast(saveFailToast.current);
-                    saveFailToast.current = null;
-                  }
-                }}
+                onSaveState={onSaveState}
                 onTextChanged={(t) => {
                   if (textTimer.current) window.clearTimeout(textTimer.current);
                   textTimer.current = window.setTimeout(() => setText(t), 350);
@@ -571,13 +629,32 @@ export function WriterView() {
               </span>
               {goal > 0 && <div className="progress" title="Daily goal"><div style={{ width: `${Math.max(0, Math.min(100, (todayWords / goal) * 100))}%` }} /></div>}
               {streak > 0 && <span title="Days in a row on which you met your goal"><Flame size={12} style={{ verticalAlign: -2 }} /> {streak} day{streak === 1 ? '' : 's'}</span>}
-              {writable && (
+              {othersFailed.length > 0 && (
+                <button
+                  type="button"
+                  className="save-sign fail"
+                  title={`${othersFailed.map((id) => `"${titleOf(id)}"`).join(', ')} could not be saved. The words are kept on this computer. Press to try again.`}
+                  onClick={() => void retryAll()}
+                >
+                  Not saved: {othersFailed.length === 1 ? titleOf(othersFailed[0]) : `${othersFailed.length} documents`}
+                </button>
+              )}
+              {writable && editId && openFailed && (
+                <button
+                  type="button"
+                  className="save-sign fail"
+                  title="This document could not be saved. Your text is still in the editor. Press to try again."
+                  onClick={() => void retrySave(editId)}
+                >
+                  Not saved
+                </button>
+              )}
+              {writable && !openFailed && (
                 <span
-                  className={saveState.state === 'saved' ? 'saved' : saveState.state === 'error' ? '' : 'saving'}
-                  style={saveState.state === 'error' ? { color: 'var(--fail)' } : undefined}
+                  className={saveState.state === 'saved' ? 'saved' : 'saving'}
                   title={saveState.state === 'unsaved' ? 'Your words are saved a moment after you stop typing. Until then a copy is kept on this computer.' : undefined}
                 >
-                  {saveState.state === 'saved' ? 'Saved' : saveState.state === 'saving' ? 'Saving...' : saveState.state === 'unsaved' ? 'Saving soon' : 'Not saved'}
+                  {saveState.state === 'saved' ? 'Saved' : saveState.state === 'saving' ? 'Saving...' : 'Saving soon'}
                 </span>
               )}
             </div>
@@ -597,6 +674,15 @@ export function WriterView() {
               onRemove={removePicture}
               onChooseFile={choosePictureFile}
               onClose={() => setPictureForm(null)}
+              returnFocus={() => {
+                if (!textAfterPicture.current) return false;
+                textAfterPicture.current = false;
+                const view = editor.current?.view();
+                if (!view) return false;
+                view.focus();
+                view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+                return true;
+              }}
             />
           )}
         </div>

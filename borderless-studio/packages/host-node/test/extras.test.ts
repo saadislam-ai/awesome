@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import {
-  DEFAULT_PUBLISHER, PREVIEW_THEME_MARKER, assembleProject, bundledSpecsDir, defaultAudioOptions, durationText, epubPreview, exportAudiobookKit, exportEbookCover, exportEpub, exportInterior,
+  DEFAULT_PUBLISHER, PREVIEW_THEME_MARKER, assembleProject, bundledSpecsDir, dateInWords, defaultAudioOptions, durationText, epubPreview, exportAudiobookKit, exportEbookCover, exportEpub, exportInterior,
   exportMarketingKit, imageInfo, inspectPdf, loadListing, loadSpecs, marketingCopy, marketingFacts, newBibleEntry, openBook, planAudiobook, preflightInteriorFile, saveListing, textNodes,
   type BuildContext,
 } from '@borderless/core';
@@ -188,6 +188,20 @@ describe('marketing kit', () => {
     expect(copy).toContain('(Nothing yet. Fill this in under Publish, Listing.)');
     expect(copy).toContain('(None yet. In the Writer, select a sentence and press the highlighter button');
     expect(copy).not.toMatch(/About the price/);
+  });
+
+  it('writes the publication date in words and leaves out empty parts of a draft', async () => {
+    const facts = await marketingFacts(ctx, await assembleProject(ctx, { formatId: 'ebook' }), null);
+    // The sample book's date, 2026-11-23, comes in words.
+    expect(facts.publicationDate).toBe('23 November 2026');
+    const dated = { ...facts, short: '', website: 'example.org' };
+    const copy = marketingCopy(dated);
+    expect(copy).toMatch(/is out on 23 November 2026\. More at example\.org\./);
+    expect(copy).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(copy).not.toMatch(/\S {2,}\S/);
+    expect(dateInWords('2026-11-23', 'en-US')).toBe('November 23, 2026');
+    expect(dateInWords('2026-11')).toBe('November 2026');
+    expect(dateInWords('soon')).toBe('soon');
   });
 });
 

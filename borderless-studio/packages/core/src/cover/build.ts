@@ -21,7 +21,7 @@ import { extname, joinPath } from '../util/paths';
 import { hashString } from '../util/text';
 import { PDFDocument } from 'pdf-lib';
 import { formatCalled, isbnMistakeOnCover, isbnMistakeStopsCover, layoutBarcode, priceAddon, startSentence } from './barcode';
-import { COVER_KIND_LABEL, inset, type CoverGeometry, type Rect } from './geometry';
+import { COVER_KIND_LABEL, COVER_MIN_TYPE_PT, SPINE_SHARE, inset, type CoverGeometry, type Rect } from './geometry';
 import { LOGO_RULES, logoColours, planBackLogo, planSpineLogo, type LogoArt, type PlacedLogo } from './logo';
 import { contrastRatio, hexToRgb, type CoverDesign } from './model';
 import { readingDirection } from './direction';
@@ -238,6 +238,22 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
     }
   }
 
+  // The author's name and the imprint are set smaller than the title on the spine (cover.typ). A part that would
+  // fall below the smallest type allowed is left off rather than printed too small to read.
+  const spineParts = { author: design.spine.showAuthor && Boolean(author), imprint: design.spine.showImprint && Boolean(imprint) };
+  if (g.spineTextAllowed && !opts.frontOnly && !wrapOnly) {
+    const minPt = g.minTypePt ?? COVER_MIN_TYPE_PT;
+    const largest = g.spineTypePt ?? 0;
+    const dropped: string[] = [];
+    if (spineParts.author && largest * SPINE_SHARE.author + 1e-6 < minPt) { spineParts.author = false; dropped.push("the author's name"); }
+    if (spineParts.imprint && largest * SPINE_SHARE.imprint + 1e-6 < minPt) { spineParts.imprint = false; dropped.push('the imprint'); }
+    if (dropped.length) {
+      warnings.push({
+        severity: 'info', code: 'spine-text-part',
+        message: `The spine is ${g.spineWidthIn} in wide: ${dropped.join(' and ')} would be smaller than ${minPt} pt there, so ${dropped.length === 1 ? 'it is' : 'they are'} left off the spine. A book with more pages has a wider spine.`,
+      });
+    }
+  }
   const spec = {
     meta: { title: book.subtitle ? `${book.title}: ${book.subtitle}` : book.title, author: authorsLine(book), kind: COVER_KIND_LABEL[g.kind] },
     lang: book.language.split(/[-_]/)[0],
@@ -266,8 +282,13 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
     spine: {
       textAllowed: g.spineTextAllowed,
       title: design.spine.showTitle ? title : '',
-      author: design.spine.showAuthor ? author : '',
-      imprint: design.spine.showImprint ? imprint : '',
+      author: spineParts.author ? author : '',
+      imprint: spineParts.imprint ? imprint : '',
+      /** Largest type size across the spine, and the smallest allowed, in points: no part of the row is set smaller. */
+      largest: g.spineTypePt ?? 0,
+      minSize: g.minTypePt ?? COVER_MIN_TYPE_PT,
+      authorShare: SPINE_SHARE.author,
+      imprintShare: SPINE_SHARE.imprint,
       /** Where the turned row of text runs when a logo takes the foot end; null means the whole safe area. */
       text: spineText,
       logo: spineLogo,

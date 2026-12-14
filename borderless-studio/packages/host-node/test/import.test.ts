@@ -167,8 +167,58 @@ describe('Word import', () => {
     expect(cleanTitle('1984')).toBe('1984');
   });
 
+  it('starts a chapter at a chapter title typed in bold when the other chapters use Heading 1', () => {
+    const book = importDocx(handDocx([
+      { text: 'Chapter 1: Arrival', style: 'Heading1' }, { text: 'The ferry came in late.' },
+      { text: 'Chapter 2: The Keeper', bold: true }, { text: 'The keeper climbed the steps.' },
+      { text: 'Chapter 3: Morning', style: 'Heading1' }, { text: 'Morning came.' },
+      // A bold line in the text that only mentions a chapter is not a title.
+      { text: 'He read chapter 4 of the logbook twice, and then he slept.', bold: true },
+    ]), 'harbour.docx');
+    expect(book.items.map((i) => i.title)).toEqual(['Chapter 1: Arrival', 'Chapter 2: The Keeper', 'Chapter 3: Morning']);
+    expect(book.items[0].text).toBe('The ferry came in late.\n');
+    expect(book.items[1].text).toBe('The keeper climbed the steps.\n');
+    expect(book.notes.join(' ')).toMatch(/A new chapter starts at "Chapter 2: The Keeper": the line is not in the Heading 1 style/);
+    // The same line in plain type, in the middle of a paragraph run, stays text.
+    const plain = importDocx(handDocx([{ text: 'Chapter 1: Arrival', style: 'Heading1' }, { text: 'Chapter 2 of the story begins here.' }]), 'plain.docx');
+    expect(plain.items.map((i) => i.title)).toEqual(['Chapter 1: Arrival']);
+  });
+
+  it('keeps a dedication typed on the title page, and names other text left out with the title page', () => {
+    const book = importDocx(handDocx([
+      { text: 'Harbour Lights', style: 'Title' }, { text: 'by Jane Doe' }, { text: 'For my mother.' },
+      { text: 'Chapter 1: Arrival', style: 'Heading1' }, { text: 'The ferry came in late.' },
+    ]), 'harbour.docx');
+    expect(book.title).toBe('Harbour Lights');
+    expect(book.author).toBe('Jane Doe');
+    expect(book.items.map((i) => `${i.kind}:${i.title}`)).toEqual(['front:Dedication', 'chapter:Chapter 1: Arrival']);
+    expect(book.items[0].text).toBe('For my mother.\n');
+    expect(book.notes.join(' ')).toMatch(/"For my mother\." on the title page of the file was taken as the dedication/);
+    // Contact details on a manuscript title page are not printed, but the notes say they were there.
+    const ms = importDocx(handDocx([
+      { text: 'Jane Doe' }, { text: '12 Example Street' }, { text: 'about 80,000 words' },
+      { text: 'THE LONG WAY HOME', center: true }, { text: 'by Jane Doe', center: true },
+      { text: 'Chapter One', center: true, breakBefore: true }, { text: 'It rained.' },
+    ]), 'draft.docx');
+    expect(ms.items.map((i) => i.title)).toEqual(['Chapter One']);
+    expect(ms.notes.join(' ')).toMatch(/The title page of the file was left out, because the app makes its own from the book details\. It also held "12 Example Street"/);
+  });
+
   it('explains what is wrong with a file that is not a Word document', () => {
     expect(() => importDocx(new Uint8Array([1, 2, 3]))).toThrow(/could not be opened as a Word document/);
+  });
+
+  it('says what to do with a damaged Word file or EPUB, without the names of the parts inside', () => {
+    const empty = zipSync({ 'other.txt': strToU8('x') });
+    expect(() => importDocx(empty)).toThrow(/^This file looks damaged, or it is not a real Word document \(\.docx\).*save it again as \.docx, then bring it in again\.$/);
+    expect(() => importEpub(empty)).toThrow(/^This EPUB looks damaged.*Export it again from the program that made it, or bring in the Word file instead\.$/);
+    const noPackage = zipSync({ 'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>') });
+    expect(() => importEpub(noPackage)).toThrow(/^This EPUB looks damaged: the part that lists its chapters is missing\./);
+    for (const bytes of [empty, noPackage]) {
+      for (const read of [importDocx, importEpub]) {
+        try { read(bytes); } catch (e) { expect(String((e as Error).message)).not.toMatch(/document\.xml|container\.xml|META-INF|package file/); }
+      }
+    }
   });
 });
 
@@ -256,6 +306,7 @@ describe('other importers', () => {
     const md = '# Chapter One: The Ferry\n\nOne paragraph.\nAnother paragraph.[^a]\n\n[^a]: A note on the ferry.\n\n# Chapter Two: Rain\n\nFirst scene.[^b]\n\n* * *\n\nSecond scene.\n\n***\n\nThird scene.\n\n[^b]: A note on the first scene.\n';
     const summary = await fillNewBookFromImport(project, importMarkdown(md, 'scenes.md'));
     expect(summary.chapters).toBe(2);
+    expect(await project.listTrash()).toEqual([]);
     const body = project.binder.roots.find((r) => r.role === 'body')!;
     const [one, two] = body.children!;
     // A plain chapter, as New chapter makes it: its text is in the chapter itself.

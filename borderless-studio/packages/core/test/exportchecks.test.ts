@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import {
   BinderSchema, BookSchema, assembleBook, bookChecks, buildDocx, changedSince, ebookCoverEnlargement, ebookCoverSourceProblem, ebookPictureNote, exportNameTail,
-  fingerprint, parsePlatformSpec, remarkCheck, retireOlderExports, stampFor, summarise, verdictText, withoutRepeats,
+  fingerprint, parsePlatformSpec, parseTypstLog, remarkCheck, retireOlderExports, stampFor, summarise, verdictText, withoutRepeats,
   type Book, type Check, type DirEntry, type Host,
 } from '../src/index';
 
@@ -96,6 +96,11 @@ describe('remarks made while building', () => {
     expect(withoutRepeats(checks).map((c) => c.id)).toEqual(['page-count', 'build-dashes']);
     // The report counts one problem, not two.
     expect(summarise('t', 'interior', 'kdp', 'paperback', checks).counts.fail).toBe(1);
+  });
+  it('name a file the typesetting could not find as the book names it, without the build folder', () => {
+    const [w] = parseTypstLog('error: file not found (searched at /Users/sam/Books/Salt Road/.borderless/build/paperback-kdp/images/horizon.png)\n');
+    expect(w).toMatchObject({ severity: 'fail', code: 'typst', message: 'Typesetting stopped because a file the book uses is missing: images/horizon.png.' });
+    expect(parseTypstLog('error: file not found (searched at C:\\Books\\Salt\\.borderless\\build\\ebook-kdp\\images\\map.png)\n')[0].message).toBe('Typesetting stopped because a file the book uses is missing: images/map.png.');
   });
   it('the verdict is one plain sentence', () => {
     expect(verdictText({ ready: false, counts: { fail: 2, warn: 1, pass: 30, info: 0 } })).toBe('Not ready: 2 problems to fix before you upload.');

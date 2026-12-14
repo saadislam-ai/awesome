@@ -70,7 +70,7 @@ const FILE_NAMES: Record<string, string> = {
   'settings.json': "The app's settings file (settings.json)",
   'library.json': 'The list of books in the library (library.json)',
   'publisher.json': 'The publisher details file (publisher.json)',
-  'isbns.json': 'The ISBN register (isbns.json)',
+  'isbns.json': 'The list of your ISBNs (isbns.json)',
 };
 
 const PROGRAMS: { id: string; test: RegExp; name: string }[] = [

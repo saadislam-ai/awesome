@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Check, ExportRecord, PreflightReport } from '@borderless/core';
-import { collectTodos, pictureAskedFor, staleParts, type UploadFile } from '../src/views/exportTodos';
+import { collectTodos, coverSkip, pictureAskedFor, staleParts, type UploadFile } from '../src/views/exportTodos';
 import { placeOf } from '../src/ui/checkPlaces';
 import type { ExportJob } from '../src/views/exportRun';
 
@@ -95,5 +95,47 @@ describe('the Before you upload card', () => {
     expect(staleParts(refused, now)).toEqual([]);
     const { must } = collectTodos([file('a', 'Amazon KDP: inside pages (interior)')], { a: made }, now);
     expect(must[0]).toMatchObject({ id: 'stale', title: 'The book has changed since these files were built', jobsLabel: 'Build them again' });
+  });
+});
+
+describe('a cover built in the same run as its inside pages', () => {
+  const interior = 'interior:paperback:kdp';
+  it('is not built when no file of the inside pages was made, and the reason is not the page count', () => {
+    const missing: Check = { id: 'build-missing-image', group: 'book', title: 'Missing picture', status: 'fail', detail: 'The picture "images/horizon.png" was not found in the book folder.' };
+    const why = coverSkip(record(interior, { file: '', ok: false, reports: [report('interior', 'paperback', 'kdp', [missing])], facts: { pages: 0 } }));
+    expect(why).toMatch(/no file of the inside pages was made/);
+    expect(why).not.toMatch(/page count/);
+  });
+
+  it('waits for a page count the platform prints, and is built when all is well', () => {
+    const few: Check = { id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: 'The book has 8 pages.' };
+    expect(coverSkip(record(interior, { ok: false, reports: [report('interior', 'paperback', 'kdp', [few])], facts: { pages: 8 } }))).toMatch(/page count/);
+    expect(coverSkip(record(interior, { facts: { pages: 204 } }))).toBeNull();
+    expect(coverSkip(record(interior, { failure: { text: 'Typst could not be started.' } }))).toMatch(/could not be made/);
+  });
+});
+
+describe('a page count the platform will not print, on Export', () => {
+  it('is one thing to do, whether the inside pages or a cover built on the Cover screen say so', () => {
+    const few: Check = { id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: 'The book has 6 pages. Amazon KDP needs at least 24 pages.' };
+    const inside: Check = { id: 'inside-page-count', group: 'pages', title: 'Inside pages', status: 'fail', detail: 'The cover is fine, but the inside pages are too few to print.' };
+    const files = [file('interior:paperback:kdp', 'Amazon KDP: inside pages'), file('cover:paperback:kdp:paperback', 'Amazon KDP: cover')];
+    const records = {
+      'interior:paperback:kdp': record('interior:paperback:kdp', { ok: false, reports: [report('interior', 'paperback', 'kdp', [few])] }),
+      'cover:paperback:kdp:paperback': record('cover:paperback:kdp:paperback', { reports: [report('cover', 'paperback', 'kdp', [inside])] }),
+    };
+    const { must } = collectTodos(files, records, null);
+    expect(must).toHaveLength(1);
+    expect(must[0]).toMatchObject({ title: 'Page count', files: ['Amazon KDP: inside pages', 'Amazon KDP: cover'] });
+  });
+});
+
+describe('covers held back by their inside pages, on Export', () => {
+  it('are one thing to do, with the reason as a sentence of its own', () => {
+    const skipped = 'Not built, because no file of the inside pages was made. Put right what their checks show, then build them again.';
+    const files = [file('cover:paperback:kdp:paperback', 'Amazon KDP: cover'), file('cover:paperback:ingramspark:paperback', 'IngramSpark: cover')];
+    const records = Object.fromEntries(files.map((f) => [f.key, record(f.key, { file: '', ok: false, skipped })]));
+    const { must } = collectTodos(files, records, null);
+    expect(must).toEqual([expect.objectContaining({ title: 'Not built', detail: 'Because no file of the inside pages was made. Put right what their checks show, then build them again.', files: ['Amazon KDP: cover', 'IngramSpark: cover'] })]);
   });
 });

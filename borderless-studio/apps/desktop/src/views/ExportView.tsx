@@ -17,12 +17,13 @@ import { EpubPreview } from './EpubPreview';
 import { ManuscriptCard } from './ManuscriptExport';
 import { useStore } from '../state/store';
 import { BookTitle } from '../App';
-import { FailNotice, fmtNumber } from '../ui/kit';
+import { FailNotice, ShowDetails, fmtNumber } from '../ui/kit';
 import { PlaceButton, PreflightList, PreflightVerdict } from '../ui/PreflightList';
 import { placeOf } from '../ui/checkPlaces';
 import { FileName, PathText } from '../ui/PathText';
-import { needsAttention, staleParts, useExportRun, type ExportJob } from './exportRun';
+import { coverRecord, needsAttention, staleParts, useExportRun, type ExportJob } from './exportRun';
 import { collectTodos, type Todo, type UploadFile } from './exportTodos';
+import { coverChecks } from './coverResults';
 
 type CriticView = 'accepted' | 'original';
 
@@ -97,16 +98,9 @@ function coverJob(project: Project, specs: SpecSet | null, f: BookFormat, p: Pla
     label: `${platformName(specs, p)} ${formatWord(f)} ${COVER_BAR[kind]}`,
     async build(ctx) {
       const cover = await exportCover(ctx, { formatId: f.id, platform: p, kind });
-      const report = await preflightCoverFile(ctx, cover, { formatId: f.id, platform: p, kind });
-      const g = cover.plan.geometry;
-      return {
-        record: {
-          file: cover.pdfPath ? relativeToBook(project, cover.pdfPath) : '', ok: cover.ok, reports: [report], pages: cover.plan.pages,
-          own: cover.own ? { name: cover.own.name, changes: cover.own.changes } : undefined,
-          facts: g ? { widthIn: g.widthIn, heightIn: g.heightIn, spine: g.spineWidthIn, pages: g.pages, spineBasis: g.spineBasis, standard: cover.pdfStandard ?? null } : undefined,
-        },
-        moved: [cover.moved],
-      };
+      // The same checks as the Cover screen gives: a cover of inside pages the platform will not print is not ready.
+      const report = coverChecks(specs?.platforms[p], f, cover, await preflightCoverFile(ctx, cover, { formatId: f.id, platform: p, kind }));
+      return { record: coverRecord(project, cover, report), moved: [cover.moved] };
     },
   };
 }
@@ -516,13 +510,13 @@ export function ExportView() {
                     {formats.some((x) => ownInteriorInUse(x)) && <div className="small dim" style={{ marginTop: 8 }}>The ebook is made from the manuscript, not from your own interior PDF.</div>}
                     <EpubRow format={f} record={records[keyOf.ebook(f)]} rowKey={keyOf.ebook(f)} storeNames={storeNames}
                       title={<b>Ebook file (EPUB){stores.length ? ` for ${joinAnd(stores)}` : ''}</b>}
-                      note={stores.length === 0 ? 'No store is ticked for this format under Book, Formats.' : stores.length === 1 ? `Checked against what ${stores[0]} needs.` : `One file serves ${stores.length === 2 ? 'both' : `all ${stores.length}`}: it is checked against what each one needs.`}
+                      note={stores.length === 0 ? 'No store is ticked for this format. Tick one under Book, Formats.' : stores.length === 1 ? `Checked against what ${stores[0]} needs.` : `One file serves ${stores.length === 2 ? 'both' : `all ${stores.length}`}: it is checked against what each one needs.`}
                       onBuild={() => run([ebookJob(project, specs, f, criticView)])} />
                   </>
                 ) : (
                   f.platforms.map((p) => <PrintRows key={p} f={f} p={p} spec={specs?.platforms[p]} criticView={criticView} records={records} onRun={run} onReverse={(report) => void reverseOwn(report)} onKeepOrder={() => void keepOwnOrder(f)} label={platformName(specs, p)} />)
                 )}
-                {f.platforms.length === 0 && <div className="small dim" style={{ marginTop: 8 }}>No platform is ticked for this format. Tick one under Book, Formats.</div>}
+                {f.type !== 'ebook' && f.platforms.length === 0 && <div className="small dim" style={{ marginTop: 8 }}>No platform is ticked for this format. Tick one under Book, Formats.</div>}
               </div>
             );
           })}
@@ -726,7 +720,7 @@ function EpubRow(props: { format: BookFormat; rowKey: string; record?: ExportRec
               : <span className="badge fail"><CircleAlert size={12} /> {String(facts.checker)}: {String(facts.errors)} error{Number(facts.errors) === 1 ? '' : 's'}</span>
           ) : <span className="badge warn">Not checked by EPUBCheck</span>}
           <span className="badge">{fmtNumber(Number(facts.sizeKb ?? 0))} KB</span>
-          <span className="badge">{String(facts.files)} files in reading order</span>
+
         </div>
       )}
       {issues.length > 0 && (
@@ -736,7 +730,8 @@ function EpubRow(props: { format: BookFormat; rowKey: string; record?: ExportRec
               <CircleAlert size={15} color={i.severity === 'warning' ? 'var(--warn)' : 'var(--fail)'} />
               <div className="selectable">
                 <div>{i.explanation}</div>
-                <div className="small dim">{i.id}: {i.message}{i.path ? <> (<PathText path={i.path} />{i.line ? `, line ${i.line}` : ''})</> : ''}</div>
+                {/* The checker's own words, rule code and place inside the EPUB are for whoever helps with the app. */}
+                <ShowDetails text={`${i.id}: ${i.message}${i.path ? ` (${i.path}${i.line ? `, line ${i.line}` : ''})` : ''}`} />
               </div>
               {i.nodeId && <button className="btn small where" onClick={() => selectDoc(i.nodeId!, { nodeId: i.nodeId!, from: 0, to: 0, line: i.srcLine })}>Show in "{i.nodeTitle}"</button>}
             </div>

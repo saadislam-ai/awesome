@@ -89,9 +89,17 @@ export interface AudioPlan {
 
 const NOTES_HEADING = '[Notes of this section, for the narrator. Not read unless agreed.]';
 const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
-const spokenWords = (script: string): number => countWords(script.split(NOTES_HEADING)[0].replace(/\[pause\]/g, ''));
+/** Remarks for the narrator in the script ("[pause]", "[note 2]", "[Table]") are not spoken. */
+const spokenWords = (script: string): number => countWords(script.split(NOTES_HEADING)[0].replace(/\[pause\]|\[note \d+\]|\[Table\]/g, ''));
 
-/** Text of inline content for reading aloud. Notes are taken out and collected. */
+/** A description that ends in a full stop, before ". Caption: ..." is added. */
+const withoutFullStop = (s: string): string => s.trim().replace(/\.+$/, '');
+
+/**
+ * Text of inline content for reading aloud. Notes are taken out and collected;
+ * a "[note 2]" mark stays where each one was, numbered like the list of notes
+ * at the end of the script.
+ */
 function speakInline(inlines: Inline[], notes: string[]): string {
   let out = '';
   for (const n of inlines) {
@@ -105,6 +113,7 @@ function speakInline(inlines: Inline[], notes: string[]): string {
         break;
       case 'fn':
         notes.push(speakBlocks(n.c, [], []).replace(/\n+/g, ' ').trim());
+        out += ` [note ${notes.length}]`;
         break;
       case 'index':
         break;
@@ -116,6 +125,26 @@ function speakInline(inlines: Inline[], notes: string[]): string {
     }
   }
   return out;
+}
+
+/**
+ * A table written out for the narrator: "[Table]", then one line for each row
+ * that names each column ("Month: March. Day: 4. Cargo: Oil and flour."), and
+ * the caption, so that it can be read row by row or summed up.
+ */
+function speakTable(b: Extract<Block, { t: 'table' }>, notes: string[]): string {
+  const cell = (c: Inline[]): string => withoutFullStop(speakInline(c, notes).replace(/\s+/g, ' '));
+  const head = b.head.map(cell);
+  const lines = b.rows.map((row) => row
+    .map((c, i) => {
+      const value = cell(c);
+      if (!value) return '';
+      return head[i] ? `${head[i]}: ${value}.` : `${value}.`;
+    })
+    .filter(Boolean)
+    .join(' '));
+  const caption = b.caption ? speakInline(b.caption, notes).trim() : '';
+  return ['[Table]', caption, ...lines.filter(Boolean)].filter(Boolean).join('\n');
 }
 
 /** Blocks as paragraphs to read. Pictures and tables become bracketed remarks and are listed as decisions. */
@@ -144,13 +173,15 @@ function speakBlocks(blocks: Block[], notes: string[], decisions: string[]): str
       case 'verse':
         out.push(b.stanzas.map((stanza) => stanza.map((line) => speakInline(line, notes)).join('\n')).join('\n\n'));
         break;
-      case 'figure':
-        out.push(`[Picture: ${b.alt || 'no description'}${b.caption ? `. Caption: ${speakInline(b.caption, notes)}` : ''}]`);
+      case 'figure': {
+        const caption = b.caption ? speakInline(b.caption, notes).trim() : '';
+        out.push(`[Picture: ${caption ? withoutFullStop(b.alt || 'no description') : b.alt || 'no description'}${caption ? `. Caption: ${caption}` : ''}]`);
         decisions.push(`A picture${b.alt ? ` ("${b.alt}")` : ''}: describe it in a sentence, or leave it out.`);
         break;
+      }
       case 'table':
-        out.push('[Table]');
-        decisions.push('A table: decide how it is read aloud (row by row, or summed up in a sentence).');
+        out.push(speakTable(b, notes));
+        decisions.push('A table: decide how it is read aloud (row by row, as written out under "[Table]", or summed up in a sentence).');
         break;
       case 'code':
         out.push(b.v);
@@ -239,7 +270,7 @@ export function audioPlan(assembled: AssembledBook, bible: Bible, spec: Audioboo
       continue;
     }
     if (notes.length) {
-      decisions.push(`${notes.length} note${notes.length === 1 ? '' : 's'} in the text: decide whether ${notes.length === 1 ? 'it is' : 'they are'} read where the mark stands, or left out. The text of the notes is at the end of this script.`);
+      decisions.push(`${notes.length} note${notes.length === 1 ? '' : 's'} in the text: decide whether ${notes.length === 1 ? 'it is' : 'they are'} read where the "[note 1]" mark${notes.length === 1 ? ' stands' : 's stand'}, or left out. The text of the notes is at the end of this script, numbered the same way.`);
       body += `\n\n${NOTES_HEADING}\n\n${notes.map((n, i) => `${i + 1}. ${n}`).join('\n\n')}`;
     }
     const spoken = [pendingPart, heading].filter(Boolean).join('.\n\n');

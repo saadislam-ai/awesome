@@ -79,9 +79,10 @@
   if stated < real * 0.85 { real / 100pt * 1em } else { "cap-height" }
 }
 
-// Small capitals for a face that has none of its own: the lower case letters become smaller capitals.
+// Small capitals for a face that has none of its own: the lower case letters become smaller capitals,
+// never smaller than 7 pt (the spine of a thin book is set close to that size).
 #let scaled-caps(body) = {
-  show regex("\p{Ll}+"): m => text(size: 0.8em, upper(m))
+  show regex("\p{Ll}+"): m => context text(size: calc.max(7pt, 0.8em.to-absolute()), upper(m))
   body
 }
 
@@ -233,8 +234,14 @@
   let long = r.h * 1in
   let across = s.w * 1in
   // Capital letters fill about two thirds of the type size; they are centred across the spine.
-  let largest = calc.min(15pt, across * 1.05)
-  if largest >= 5pt and long > 0pt {
+  // The app works the size out (geometry.ts, spineTypeSize) and gives the smallest size allowed: the
+  // platform's minimum, or 7 pt. No part of the row is ever set smaller than that.
+  let largest = sp.at("largest", default: 0) * 1pt
+  if largest <= 0pt { largest = calc.min(15pt, across * 1.05) }
+  let floor = sp.at("minSize", default: 7) * 1pt
+  let author-share = sp.at("authorShare", default: 0.8)
+  let imprint-share = sp.at("imprintShare", default: 0.7)
+  if largest >= floor and long > 0pt {
     let colour = col(spec, spec.colors.backText)
     let cell(body, where) = align(where + horizon, body)
     // A little air at both ends of the row. At the foot end the gap before the logo already gives it.
@@ -243,18 +250,30 @@
     // Each part of the row keeps the direction of the book's language.
     let dir = if spec.dir == "rtl" { rtl } else { ltr }
     let set-in(size, body) = text(font: spec.fonts.title, size: size, fill: colour, top-edge: line-top(spec.fonts.title), bottom-edge: "baseline", hyphenate: false, dir: dir, body)
-    let author(size) = set-in(size * 0.8, text(tracking: 0.05em, upper(sp.author)))
+    let author(size) = set-in(size * author-share, text(tracking: 0.05em, upper(sp.author)))
     let title(size) = set-in(size, title-text(spec, sp.title))
-    let imprint(size) = set-in(size * 0.7, text(tracking: 0.05em, upper(sp.imprint)))
+    let imprint(size) = set-in(size * imprint-share, text(tracking: 0.05em, upper(sp.imprint)))
     context {
       // The title stands in the middle, so each side has half of what the title leaves. When the
       // longer side does not fit, the whole row is set smaller until it does: text never wraps,
-      // and never runs into the logo.
-      let needed(size) = measure(title(size)).width + 2 * size + 2 * calc.max(measure(author(size)).width, measure(imprint(size)).width)
+      // and never runs into the logo. A part that would become smaller than the floor is left off
+      // instead (the imprint first, then the author); when the title alone does not fit at the
+      // floor, the spine stays blank.
+      let with-author = sp.author != "" and largest * author-share >= floor
+      let with-imprint = sp.imprint != "" and largest * imprint-share >= floor
+      let side(size, a, i) = calc.max(if a { measure(author(size)).width } else { 0pt }, if i { measure(imprint(size)).width } else { 0pt })
+      let needed(size, a, i) = measure(title(size)).width + 2 * size + 2 * side(size, a, i)
+      let room = long - head - foot
       let size = largest
       let n = 0
-      while needed(size) > long - head - foot and size > 5pt and n < 60 {
-        size = size * 0.97
+      let fits = needed(size, with-author, with-imprint) <= room
+      while not fits and n < 200 {
+        let next = size * 0.97
+        if with-imprint and next * imprint-share < floor { with-imprint = false }
+        else if with-author and next * author-share < floor { with-author = false }
+        else if size > floor { size = calc.max(floor, next) }
+        else { break }
+        fits = needed(size, with-author, with-imprint) <= room
         n += 1
       }
       // The row is turned a quarter turn. Clockwise (90), the left end of the row goes to the head of
@@ -262,8 +281,10 @@
       // language books). Counter-clockwise (-90, books read from right to left), the right end goes to
       // the head. Either way the author stands at the head and the imprint at the foot, by the logo.
       let cw = spec.spine.turn > 0
-      let (first, last) = if cw { (author(size), imprint(size)) } else { (imprint(size), author(size)) }
-      at(r.x, r.y, rotate(spec.spine.turn * 1deg, reflow: true, box(width: long, height: across, inset: if cw { (left: head, right: foot) } else { (left: foot, right: head) }, {
+      let a-part = if with-author { author(size) } else { [] }
+      let i-part = if with-imprint { imprint(size) } else { [] }
+      let (first, last) = if cw { (a-part, i-part) } else { (i-part, a-part) }
+      if fits { at(r.x, r.y, rotate(spec.spine.turn * 1deg, reflow: true, box(width: long, height: across, inset: if cw { (left: head, right: foot) } else { (left: foot, right: head) }, {
         // The three parts are placed from left to right as listed, whatever the direction of the text.
         set text(dir: ltr)
         grid(columns: (1fr, auto, 1fr), column-gutter: size, rows: across,
@@ -271,7 +292,7 @@
           cell(title(size), center),
           cell(last, right),
         )
-      })))
+      }))) }
     }
   }
   logo(spec, mark)
@@ -303,7 +324,7 @@
       v(size * 1.5, weak: false)
       line(length: tw * 0.12, stroke: 0.6pt + col(spec, spec.colors.accent))
       v(size * 0.9, weak: false)
-      set text(size: size * 0.9)
+      set text(size: calc.max(7pt, size * 0.9))
       paragraphs(b.bio)
     }
   })

@@ -76,10 +76,20 @@ export function ImportWizard(props: { onClose: () => void; into?: Project }) {
   // Closing the window stops a PDF that is still being read.
   const reading = useRef<AbortController | null>(null);
   useEffect(() => () => reading.current?.abort(), []);
+  // "Choose a file" is disabled while the file is read, which drops the keyboard to the page; it gets it back
+  // once the file is read, so Tab goes on to what was found and to Create the book.
+  const chooseButton = useRef<HTMLButtonElement | null>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    if (!document.activeElement || document.activeElement === document.body) chooseButton.current?.focus();
+  }, [busy]);
 
   const choose = async () => {
     const file = await host.ui?.pickFile('Choose a manuscript: Word (.docx), PDF, Markdown, text, EPUB, or the .scrivx file inside a Scrivener project', [{ name: 'Manuscripts', extensions: IMPORT_EXTENSIONS }]);
     if (!file) return;
+    refocus.current = true;
     setBusy(true);
     setError(null);
     setFound(null);
@@ -189,7 +199,7 @@ export function ImportWizard(props: { onClose: () => void; into?: Project }) {
         {' '}A PDF works too: the app rebuilds the chapters, paragraphs, italics and footnotes from the look of the pages, and tells you what to check. If the author has the Word file, use that instead: it is always more exact. A scanned PDF has no text to import.
       </p>
       <div className="row">
-        <button className="btn" disabled={busy} onClick={() => void choose()}><FileUp size={15} /> Choose a file</button>
+        <button ref={chooseButton} className="btn" disabled={busy} onClick={() => void choose()}><FileUp size={15} /> Choose a file</button>
         {source && <span className="small dim selectable import-source">{source}</span>}
         {busy && !found && !progress && <Loader2 size={15} className="spin" />}
       </div>

@@ -607,7 +607,9 @@ export class Project {
     }
     const parent = this.restorePlace(rec);
     parent.children = parent.children ?? [];
-    const at = rec.index >= 0 ? Math.min(rec.index, parent.children.length) : parent.children.length;
+    // The old position only means something in the old parent; anywhere else the item goes at the end.
+    const sameParent = Boolean(rec.parentId) && parent.id === rec.parentId;
+    const at = sameParent && rec.index >= 0 ? Math.min(rec.index, parent.children.length) : parent.children.length;
     parent.children.splice(at, 0, node);
     await this.saveBinder();
     await this.host.remove(this.path(LAYOUT.trashDir, basename(id)));

@@ -135,6 +135,26 @@ export function typedDashes(text: string, policy: DashPolicy): string {
   return text.replace(/(^|[^-])---(?!-)/g, `$1${CH.emDash}`).replace(/(^|[^-])--(?!-)/g, `$1${CH.enDash}`);
 }
 
+/**
+ * Long dashes under "Replace them": each em or en dash (and "--" or "---" typed for one, when the policy says so)
+ * becomes what the policy asks for, with the spaces around it set as the Typography "Fix all" sets them. `before`
+ * is the character in front of this run of text, for a dash at its very start.
+ */
+export function replaceDashes(text: string, policy: DashPolicy, before = ''): string {
+  if (policy.mode !== 'replace') return text;
+  const re = policy.includeTypedHyphens ? /([ \u00A0]*)([\u2013\u2014]|(?<!-)-{2,3}(?!-))([ \u00A0]*)/g : /([ \u00A0]*)([\u2013\u2014])([ \u00A0]*)/g;
+  return text.replace(re, (_m, pre: string, dash: string, post: string, offset: number, s: string) => {
+    const prev = (s.slice(0, offset).trimEnd() || before.trimEnd()).slice(-1);
+    const next = s.slice(offset + pre.length + dash.length + post.length).slice(0, 1);
+    const rep = dashReplacement(dash, policy, prev, next);
+    const keepBefore = rep.startsWith(',') || rep.startsWith(':') || rep.startsWith(CH.ellipsis) || rep.startsWith(' ') ? '' : pre;
+    const keepAfter = rep.endsWith(' ') ? '' : post;
+    // A dash at the very start of a line (dialogue) keeps no space in front of it.
+    const lead = offset === 0 && !before.trim() && rep.startsWith(' ') ? rep.trimStart() : rep;
+    return `${keepBefore}${lead}${keepAfter}`;
+  });
+}
+
 /** Replacement for one dash according to the policy. `rangeContext` is true between two digits. */
 export function dashReplacement(dash: string, policy: DashPolicy, prev: string, next: string): string {
   const between = /\d/.test(prev) && /\d/.test(next);
@@ -194,6 +214,7 @@ export function smartenText(text: string, style: LocalTextStyle, before = '', st
   let t = text;
   t = fixEllipses(t, style.ellipsis);
   t = typedDashes(t, style.dashPolicy);
+  t = replaceDashes(t, style.dashPolicy, before);
   const lang = style.language ? languageInfo(style.language) : null;
   if (style.smartQuotes) {
     t = smartQuotes(t, before, style.quoteStyle === 'single');

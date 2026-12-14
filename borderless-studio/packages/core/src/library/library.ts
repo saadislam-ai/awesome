@@ -15,7 +15,7 @@
 import type { Host } from '../host';
 import { readJson, writeJson } from '../host';
 import { emptyRegister, type IsbnRegister } from '../isbn';
-import { BookSchema, primaryAuthor, textNodes, type Book } from '../model/book';
+import { BookSchema, isRestoredCopyTitle, primaryAuthor, textNodes, type Book } from '../model/book';
 import { LAYOUT } from '../project/layout';
 import { createBook, openBook, type NewBookOptions, type Project } from '../project/store';
 import { bundledSpecsDir, loadSpecs, type SpecSet } from '../specs';
@@ -147,8 +147,6 @@ export const DAMAGED_BOOK_MESSAGE = "This book's settings file is damaged, so th
 const UNREADABLE_BOOK_MESSAGE = "This book's settings file could not be read, so the book cannot open. Your chapters are safe in its folder.";
 const MISSING_BOOK_MESSAGE = "This book's folder was not found. It may have been moved or renamed, or its drive is not connected. Connect the drive, or remove the book from the library and add its folder again.";
 
-/** A title in a restored copy: "The Salt Road (restored copy, 14 Dec 2026)". */
-export const isRestoredCopyTitle = (title: string): boolean => /\(restored copy\b/i.test(title);
 
 interface LibraryFile {
   schema: 1;

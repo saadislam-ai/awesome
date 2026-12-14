@@ -20,7 +20,7 @@ import { child, children, descendants, parseXml, textOf, type XmlNode } from './
 
 export * from './model';
 export { importDocx } from './docx';
-export { htmlToMarkdown, importMarkdown, importPlainText, rtfToMarkdown } from './text';
+export { htmlToMarkdown, importMarkdown, importPlainText, plainTextAsManuscript, rtfToMarkdown } from './text';
 export { parseXml } from './xml';
 export { importPdf, pdfNotes, pdfErrorMessage, configurePdfJs, PdfOpenError, PDF_MESSAGES, PDF_SCAN_MESSAGE, PDF_EMPTY_MESSAGE, PDF_CMAP_MESSAGE } from './pdf';
 export type { ImportPdfOptions, PdfImportResult, PdfImportReport, PdfJsSetup, PdfOpenFailure } from './pdf';
@@ -47,16 +47,16 @@ export function importEpub(bytes: Uint8Array, fileName = ''): ImportedBook {
   try {
     zip = unzipSync(bytes);
   } catch {
-    throw new Error('This file could not be opened as an EPUB.');
+    throw new Error('This file could not be opened as an EPUB: it may be damaged, or it is not an EPUB. Export it again from the program that made it, or bring in the Word file instead.');
   }
   const container = zip['META-INF/container.xml'];
-  if (!container) throw new Error('This file is not an EPUB: it has no META-INF/container.xml inside.');
+  if (!container) throw new Error('This EPUB looks damaged: a part that every EPUB has (the list of what is inside) is missing. Export it again from the program that made it, or bring in the Word file instead.');
   if (zip['META-INF/encryption.xml'] && /EncryptedData/.test(strFromU8(zip['META-INF/encryption.xml'])) && zip['META-INF/rights.xml']) {
     throw new Error('This EPUB is copy protected (DRM) and cannot be imported.');
   }
   const opfPath = descendants(parseXml(strFromU8(container)), 'rootfile')[0]?.attrs['full-path'] ?? '';
   const opfBytes = zip[opfPath];
-  if (!opfBytes) throw new Error('The EPUB has no package file.');
+  if (!opfBytes) throw new Error('This EPUB looks damaged: the part that lists its chapters is missing. Export it again from the program that made it, or bring in the Word file instead.');
   const opf = parseXml(strFromU8(opfBytes));
   const base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/')) : '';
   const meta = (name: string) => descendants(opf, name).map(textOf).join(' ').trim();
@@ -330,7 +330,7 @@ export async function addChaptersToBook(project: Project, imported: ImportedBook
 export async function fillNewBookFromImport(project: Project, imported: ImportedBook): Promise<ImportSummary> {
   const body = project.binder.roots.find((r) => r.role === 'body');
   if (body && imported.items.some((i) => i.kind === 'chapter' || i.kind === 'part')) {
-    for (const child of [...(body.children ?? [])]) await project.removeNode(child.id);
+    for (const child of [...(body.children ?? [])]) await project.deleteFromTrash(await project.removeNode(child.id));
   }
   return addImportToProject(project, imported);
 }

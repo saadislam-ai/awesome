@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  BookSchema, PricingSettingsSchema, applyEnding, bestKdpPlan, buildReachPlan, ceilMoney, convert, kdpEbookRoyalty, kdpLowestPrice,
+  BookSchema, PRICING_FILE_VERSION, PricingSettingsSchema, pricingFromFile, applyEnding, bestKdpPlan, buildReachPlan, ceilMoney, convert, kdpEbookRoyalty, kdpLowestPrice,
   kdpMinimumPrice, minimumListPrice, parseCurrencyTable, parsePlatformSpec, printCost, printEarnings, rateAt, roundMoney, shelfPrice,
   type PlatformSpec, type PrintTerms, type SpecSet,
 } from '../src/index';
@@ -215,7 +215,14 @@ describe('Reach First plan', () => {
     expect(au.price).toBe(11.99);
     expect(au.notes.join(' ')).toMatch(/below the published minimum of 35% for Australia.*lowest price becomes 12\.99/);
     expect(thirty.warnings.join(' ')).toMatch(/below every minimum IngramSpark publishes/);
+    expect(thirty.warnings.join(' ')).toMatch(/35% in Australia, 40% in the United States, 35% in the United Kingdom, 35% in the European Union\)/);
     expect(thirty.notes.join(' ')).toMatch(/Expanded Distribution switched off/);
+  });
+
+  it('names a country with "the" where English needs it in the note on a low discount', () => {
+    const thirty = buildReachPlan({ book, specs, settings: PricingSettingsSchema.parse({ ingramDiscountPercent: 30 }), pages, ebookFileSizeMB: 0.3 });
+    const us = thirty.rows.find((r) => r.key === 'paperback/ingramspark/US')!;
+    expect(us.notes.join(' ')).toMatch(/below the published minimum of 40% for the United States\./);
   });
 
   it('uses the lowest IngramSpark discount of each market when none is typed in', () => {
@@ -374,5 +381,21 @@ describe('price tables that cannot be worked out, in words', () => {
     expect(plan.rows.some((r) => r.platform === 'kdp')).toBe(false);
     expect(plan.leftOut).toEqual(['Amazon KDP does not accept paperbacks in Bangla, so it is not listed here.']);
     expect(plan.rows.some((r) => r.platform === 'ingramspark')).toBe(true);
+  });
+});
+
+describe('a pricing file saved by an older version', () => {
+  it('takes the 30% IngramSpark discount those versions saved on their own as not chosen', () => {
+    // Older versions wrote 30 into every book whose prices were touched; it is below every IngramSpark minimum.
+    const old = pricingFromFile({ schema: 1, publisherMargin: 1, authorMargin: 1, ingramDiscountPercent: 30 });
+    expect(old.ingramDiscountPercent).toBeNull();
+    expect(old.publisherMargin).toBe(1);
+    expect(old.schema).toBe(PRICING_FILE_VERSION);
+    expect(pricingFromFile({ ingramDiscountPercent: 30 }).ingramDiscountPercent).toBeNull();
+    // Another discount in an old file was typed in by the publisher, and stays.
+    expect(pricingFromFile({ schema: 1, ingramDiscountPercent: 45 }).ingramDiscountPercent).toBe(45);
+    // A 30% chosen and saved by this version stays as well.
+    expect(pricingFromFile({ schema: PRICING_FILE_VERSION, ingramDiscountPercent: 30 }).ingramDiscountPercent).toBe(30);
+    expect(pricingFromFile(null).ingramDiscountPercent).toBeNull();
   });
 });

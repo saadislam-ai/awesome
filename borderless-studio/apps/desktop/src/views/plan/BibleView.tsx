@@ -87,7 +87,7 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
   return (
     <div className="plan bible">
       <div className="bible-list">
-        <input className="input" placeholder="Find in the story bible" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input className="input" dir="auto" aria-label="Find in the story bible" placeholder="Find in the story bible" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <div className="row wrap" style={{ gap: 4, margin: '8px 0' }}>
           {BIBLE_TYPES.map((t) => <button key={t} className="btn small" onClick={() => add(t)} title={`Add a ${BIBLE_TYPE_LABEL[t].one.toLowerCase()}`}><Plus size={12} /> {BIBLE_TYPE_LABEL[t].one}</button>)}
         </div>
@@ -124,10 +124,10 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
         {!showTimeline && entry && (
           <div className="card" key={entry.id}>
             <div className="row">
-              <select className="select" style={{ width: 150 }} value={entry.type} onChange={(e) => change((x) => { x.type = e.target.value as BibleType; })}>
+              <select className="select" aria-label="Kind of entry" style={{ width: 150 }} value={entry.type} onChange={(e) => change((x) => { x.type = e.target.value as BibleType; })}>
                 {BIBLE_TYPES.map((t) => <option key={t} value={t}>{BIBLE_TYPE_LABEL[t].one}</option>)}
               </select>
-              <input className="input grow" style={{ fontWeight: 600 }} placeholder="Name" autoFocus={!entry.name} defaultValue={entry.name} onBlur={(e) => change((x) => { x.name = e.target.value.trim(); })} />
+              <input className="input grow" dir="auto" aria-label="Name" style={{ fontWeight: 600 }} placeholder="Name" autoFocus={!entry.name} defaultValue={entry.name} onBlur={(e) => change((x) => { x.name = e.target.value.trim(); })} />
               <button aria-label="Delete this entry" className="btn ghost icon" title="Delete this entry" onClick={remove}><Trash2 size={15} /></button>
             </div>
             <div className="grid2" style={{ marginTop: 12 }}>
@@ -142,8 +142,8 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
               </Field>
               <Field label="When" hint="A date or story day for the timeline: 1971-03-26, or Day 3. Leave empty if it does not apply.">
                 <div className="row">
-                  <input className="input" placeholder="1971-03-26" defaultValue={entry.when} onBlur={(e) => change((x) => { x.when = e.target.value.trim(); })} />
-                  <input className="input" placeholder="Shown as (optional)" defaultValue={entry.whenLabel} onBlur={(e) => change((x) => { x.whenLabel = e.target.value.trim(); })} />
+                  <input className="input" aria-label="When: a date or story day" placeholder="1971-03-26" defaultValue={entry.when} onBlur={(e) => change((x) => { x.when = e.target.value.trim(); })} />
+                  <input className="input" dir="auto" aria-label="When, shown as (optional)" placeholder="Shown as (optional)" defaultValue={entry.whenLabel} onBlur={(e) => change((x) => { x.whenLabel = e.target.value.trim(); })} />
                 </div>
               </Field>
             </div>
@@ -154,8 +154,8 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
               <div className="small dim" style={{ marginBottom: 4 }}>Facts (age, eye colour, role, anything you need to keep straight)</div>
               {Object.entries(entry.fields).map(([key, value]) => (
                 <div className="row" key={key} style={{ marginBottom: 4 }}>
-                  <input className="input" style={{ width: 170 }} defaultValue={key} onBlur={(e) => { const k = e.target.value.trim(); if (k && k !== key) change((x) => { const next: Record<string, string> = {}; for (const [a, b] of Object.entries(x.fields)) next[a === key ? k : a] = b; x.fields = next; }); }} />
-                  <input className="input grow" defaultValue={value} onBlur={(e) => change((x) => { x.fields[key] = e.target.value; })} />
+                  <input className="input" dir="auto" aria-label={`Name of the fact "${key}"`} style={{ width: 170 }} defaultValue={key} onBlur={(e) => { const k = e.target.value.trim(); if (k && k !== key) change((x) => { const next: Record<string, string> = {}; for (const [a, b] of Object.entries(x.fields)) next[a === key ? k : a] = b; x.fields = next; }); }} />
+                  <input className="input grow" dir="auto" aria-label={key} defaultValue={value} onBlur={(e) => change((x) => { x.fields[key] = e.target.value; })} />
                   <button aria-label="Remove this fact" className="btn ghost icon" title="Remove this fact" onClick={() => change((x) => { delete x.fields[key]; })}><Trash2 size={13} /></button>
                 </div>
               ))}

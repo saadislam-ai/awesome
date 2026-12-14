@@ -14,6 +14,7 @@ import {
   type BuildContext, type CoverExport, type EpubExport, type InteriorExport, type PdfReport,
 } from '@borderless/core';
 import { NodeHost, REPO_ROOT } from '../src/nodeHost';
+import { readPdfText } from '../../core/src/import/pdf-text';
 
 const host = new NodeHost();
 const sampleDir = path.join(REPO_ROOT, 'sample-book').replace(/\\/g, '/');
@@ -95,6 +96,20 @@ describe('print interior of the sample book', () => {
     const avg = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
     expect(avg(recto.map((m) => m.inside))).toBeGreaterThan(avg(recto.map((m) => m.outside)) + 0.1);
     expect(avg(verso.map((m) => m.inside))).toBeGreaterThan(avg(verso.map((m) => m.outside)) + 0.1);
+  });
+
+  it('starts every chapter title in the contents at the same place, after one and two figure numbers', async () => {
+    if (!haveTypst) return;
+    const { res } = built.get('paperback/kdp')!;
+    const text = await readPdfText(new Uint8Array(fs.readFileSync(res.pdfPath!)));
+    const startOf = (title: string): number => {
+      const frag = text.pages.slice(0, 20).flatMap((p) => p.frags).find((f) => f.str.trim().startsWith(title));
+      if (!frag) throw new Error(`"${title}" is not on the contents pages`);
+      return frag.x;
+    };
+    // Chapter 9 and chapter 10 are on the same contents page.
+    expect(Math.abs(startOf('Letters Home') - startOf('The Night Market'))).toBeLessThan(0.5);
+    expect(Math.abs(startOf('The River') - startOf('Borders'))).toBeLessThan(0.5);
   });
 
   it.each(cases)('$formatId for $platform: all fonts are embedded and text is pure black ink', (c) => {

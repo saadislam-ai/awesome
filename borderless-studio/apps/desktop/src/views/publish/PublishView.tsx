@@ -2,6 +2,7 @@
 import { BookTitle } from '../../App';
 import { useStore } from '../../state/store';
 import { SaveSign } from '../../ui/SaveSign';
+import { TabRow, tabPanel } from '../../ui/Tabs';
 import { PricingTab } from './PricingTab';
 import { ListingTab } from './ListingTab';
 import { IsbnTab } from './IsbnTab';
@@ -32,12 +33,11 @@ export function PublishView() {
       <div className="topbar">
         <BookTitle />
         <div className="grow" />
-        <div className="tabs" role="tablist">
-          {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>)}
-        </div>
+        <TabRow label="Publish" name="publish" tabs={TABS} value={tab} onChange={setTab} />
         <SaveSign />
       </div>
-      <div className="page">
+      {/* A tab opens at its top (unless a link goes to a field further down): each tab has its own scrolling page. */}
+      <div className="page" key={tab} {...tabPanel('publish', tab)}>
         {tab === 'ready' && <ReadyTab />}
         {tab === 'prices' && <PricingTab />}
         {tab === 'listing' && <ListingTab />}

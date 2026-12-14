@@ -23,6 +23,10 @@ import { descriptionPlain, type Listing } from '../metadata/listing';
 import { docLabel, findParent, primaryAuthor, textNodes, type Book } from '../model/book';
 import { LAYOUT } from '../project/layout';
 import { joinPath, slugify } from '../util/paths';
+import { dateInWords } from '../util/text';
+
+/** Sentences joined by one space, leaving out the empty ones. */
+const sentences = (...parts: string[]): string => parts.map((p) => p.trim()).filter(Boolean).join(' ');
 
 export interface Quote {
   text: string;
@@ -156,7 +160,8 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
     imprint: book.imprint,
     place: [book.publisherCity, book.publisherCountry].filter(Boolean).join(', '),
     website: book.publisherWebsite || publisher?.website || '',
-    publicationDate: book.publicationDate,
+    // In words, as readers write it: the drafts around it are in English, so the date is too.
+    publicationDate: book.publicationDate ? dateInWords(book.publicationDate, /^en\b/i.test(book.language) ? book.language : 'en-AU') : '',
     language: LANGUAGE_NAME[book.language.split('-')[0]] ?? book.language,
     short: listing.shortDescription.trim() || (description[0] ? firstSentence(description[0]) : ''),
     description,
@@ -199,8 +204,9 @@ export function marketingCopy(f: MarketingFacts): string {
   const name = f.subtitle ? `${f.title}: ${f.subtitle}` : f.title;
   const where = f.website ? ` More at ${f.website}.` : '';
   const drafts = [
-    `**Announcement, short.** ${name} by ${f.author} is out${f.publicationDate ? ` on ${f.publicationDate}` : ' now'}. ${f.short}${where}`.trim(),
-    `**Announcement, longer.** ${name} is ${f.publicationDate ? `published on ${f.publicationDate}` : 'now published'}${f.imprint ? ` by ${f.imprint}` : ''}. ${f.description[0] ?? f.short} ${f.order.join(' ')}`.trim(),
+    // Only the parts that have something in them, so an empty summary leaves no double space.
+    sentences(`**Announcement, short.** ${name} by ${f.author} is out${f.publicationDate ? ` on ${f.publicationDate}` : ' now'}.`, f.short, where),
+    sentences(`**Announcement, longer.** ${name} is ${f.publicationDate ? `published on ${f.publicationDate}` : 'now published'}${f.imprint ? ` by ${f.imprint}` : ''}.`, f.description[0] ?? f.short, ...f.order),
     f.quotes[0] ? `**A quotation to share.** "${f.quotes[0].text}" From ${f.title} by ${f.author}.` : '',
   ].filter(Boolean);
   section('Drafts to edit', drafts);
