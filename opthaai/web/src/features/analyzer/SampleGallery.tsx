@@ -2,17 +2,20 @@
  * "Try a sample" gallery, driven by `manifest.samples`.
  * Each sample is a button that adds the image to the analyzer.
  *
- * Layouts: "grid" (thumbnails with caption and credit) and "compact" (small
- * tiles that wrap onto as many rows as needed, so every sample stays visible
- * and reachable; the credits are listed once under the tiles). Both show the
- * caption without the modality (it is on the image badge) or the source in
- * brackets (the credit names it), so the diagnosis fits on narrow tiles.
+ * Layouts: "grid" (lettered figures: the image on black, then the letter,
+ * the caption and the credit under it, four in a row on wide screens and
+ * two on phones) and "compact" (small tiles that wrap onto as many rows as
+ * needed, so every sample stays visible and reachable; the credits are
+ * listed once under the tiles). The grid caption is the manifest caption
+ * without the source in brackets (the credit names it); the compact one
+ * also leaves out the modality, so the diagnosis fits on narrow tiles.
+ * No boxes or shadows: hovering underlines the caption, and keyboard focus
+ * draws the ink outline around the whole figure.
  * By Dr. Saad Islam
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { publicUrl, type SampleSpec } from '../../lib/manifest.ts'
 import { cn } from '../../lib/cn.ts'
-import { MODALITY_NOUN } from './model.ts'
 import { compactCaption, creditsByModality } from './samples.ts'
 
 export interface SampleGalleryProps {
@@ -23,15 +26,34 @@ export interface SampleGalleryProps {
    * reveals the rest (so every sample stays reachable).
    */
   limit?: number
-  /** "grid": thumbnails with captions and credits; "compact": small wrapping tiles, credits listed once. */
+  /** "grid": lettered figures with captions and credits; "compact": small wrapping tiles, credits listed once. */
   layout?: 'grid' | 'compact'
   title?: string
+  /** Classes for the title in place of the default (Home sets it as a plain sentence). */
+  titleClassName?: string
+  /** Line under the title; null for none. */
+  intro?: string | null
   headingLevel?: 'h2' | 'h3'
   className?: string
   disabled?: boolean
-  /** Fixed number of grid columns (grid layout only). */
-  columns?: 2 | 3
+  /** Number of grid columns on wide screens (grid layout only; phones always show two). */
+  columns?: 2 | 3 | 4
 }
+
+/** Sample letters: a, b, c, ... */
+const letter = (i: number) => String.fromCharCode(97 + (i % 26))
+
+/** The manifest caption without a trailing source in brackets: "Fundus photo, moderate diabetic retinopathy". */
+function figureCaption(caption: string): string {
+  const text = caption.trim()
+  return text.replace(/\s*\([^()]*\)\s*$/, '') || text
+}
+
+const GRID_COLUMNS = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-2 sm:grid-cols-3',
+  4: 'grid-cols-2 sm:grid-cols-4',
+} as const
 
 export function SampleGallery({
   samples,
@@ -39,10 +61,12 @@ export function SampleGallery({
   limit,
   layout = 'grid',
   title = 'No image at hand? Try a sample',
+  titleClassName,
+  intro = 'Public research images. Select one to analyze it.',
   headingLevel = 'h2',
   className,
   disabled,
-  columns,
+  columns = 4,
 }: SampleGalleryProps) {
   const headingId = useId()
   const Heading = headingLevel
@@ -65,65 +89,51 @@ export function SampleGallery({
   const credits = compact ? creditsByModality(shown) : ''
   return (
     <section aria-labelledby={headingId} className={className}>
-      <Heading id={headingId} className="text-base font-semibold tracking-tight">
+      <Heading id={headingId} className={titleClassName ?? 'font-serif text-[1.125rem] leading-snug font-semibold'}>
         {title}
       </Heading>
-      <p className="mt-1 text-sm text-navy-600">Public research images. Select one to analyze it.</p>
+      {intro ? <p className="mt-1 font-serif text-[0.9375rem] leading-normal text-ink-2">{intro}</p> : null}
       <ul
         ref={listRef}
         className={cn(
           'mt-3',
-          compact
-            ? 'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]'
-            : columns === 3
-              ? 'grid grid-cols-3 gap-2.5 sm:gap-3'
-              : columns === 2
-                ? 'grid grid-cols-2 gap-3'
-                : 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3',
+          compact ? 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-4' : cn('grid gap-x-4 gap-y-6', GRID_COLUMNS[columns]),
         )}
       >
-        {shown.map((s) => (
-          <li key={s.file}>
+        {shown.map((s, i) => (
+          <li key={s.file} className="min-w-0">
             <button
               type="button"
               disabled={disabled}
               onClick={() => onSample(s)}
               data-testid="sample-button"
               data-sample={s.file}
-              className="group relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-navy-100 bg-white text-left shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="group block w-full cursor-pointer text-left text-ink disabled:cursor-not-allowed disabled:opacity-60"
             >
               {/* No aria-label: the name is built from the visible text (WCAG 2.5.3 Label in Name). */}
               <span className="sr-only">Analyze sample: </span>
-              <span className={cn('relative block w-full overflow-hidden bg-navy-950', compact ? 'aspect-[16/10]' : 'aspect-[4/3]')}>
-                <img
-                  src={publicUrl(s.file)}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-                <span
-                  className={cn(
-                    'absolute rounded-md bg-navy-950/80 font-semibold text-white',
-                    compact ? 'top-1 left-1 px-1 py-px text-[0.65rem]' : 'top-1.5 left-1.5 px-1.5 py-0.5 text-[0.7rem]',
-                  )}
-                >
-                  {MODALITY_NOUN[s.modality] ?? s.modality}
-                </span>
+              <img
+                src={publicUrl(s.file)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className={cn('block w-full bg-black object-cover', compact ? 'aspect-[16/10]' : 'aspect-[4/3]')}
+              />
+              <span
+                className={cn(
+                  'mt-2 block font-serif leading-[1.35] group-hover:underline group-hover:underline-offset-[0.18em]',
+                  compact ? 'text-[0.8125rem]' : 'text-[0.9375rem]',
+                )}
+              >
+                <b aria-hidden="true" className="mr-1 font-sans text-[0.875rem] font-bold">
+                  {letter(i)}
+                </b>
+                {compact ? compactCaption(s.caption, s.modality) : figureCaption(s.caption)}
               </span>
-              {compact ? (
-                <span className="block px-2 py-1.5">
-                  {/* Padding on the wrapper: on the clamped element it would show part of a third line. */}
-                  <span className="line-clamp-3 text-[0.7rem] leading-snug font-medium break-words hyphens-auto text-navy-900">
-                    {compactCaption(s.caption, s.modality)}
-                  </span>
-                </span>
-              ) : (
-                <span className="flex flex-1 flex-col gap-1 p-2.5">
-                  <span className="line-clamp-3 text-xs leading-snug font-medium break-words hyphens-auto text-navy-900">
-                    {compactCaption(s.caption, s.modality)}
-                  </span>
-                  <span className="mt-auto text-[0.7rem] leading-snug text-navy-500">Credit: {s.credit}</span>
+              {compact ? null : (
+                <span className="mt-0.5 block font-sans text-[0.8125rem] leading-snug text-ink-3">
+                  <span className="sr-only">Credit: </span>
+                  {s.credit}
                 </span>
               )}
             </button>
@@ -138,12 +148,12 @@ export function SampleGallery({
             setFocusIndex(shown.length)
           }}
           data-testid="sample-show-more"
-          className="mt-3 inline-flex min-h-9 items-center rounded-lg px-1 text-sm font-semibold text-brand-700 underline decoration-brand-300 underline-offset-4 hover:decoration-brand-700"
+          className="mt-3 inline-flex min-h-9 items-center font-sans text-[0.9375rem] font-semibold text-link underline underline-offset-[0.18em] hover:text-link-hover hover:decoration-2"
         >
           Show {hiddenCount} more sample{hiddenCount === 1 ? '' : 's'}
         </button>
       ) : null}
-      {credits ? <p className="mt-2 text-[0.7rem] leading-snug text-navy-500">Credits. {credits}.</p> : null}
+      {credits ? <p className="mt-2 font-sans text-[0.8125rem] leading-snug text-ink-3">Credits. {credits}.</p> : null}
     </section>
   )
 }

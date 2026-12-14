@@ -69,6 +69,6 @@ export function conditionEntries(manifest: Manifest | null, kind: ModelKind): Co
 
 /** Human heading for a modality group. */
 export const MODALITY_GROUP_LABEL: Record<ModelKind, string> = {
-  fundus: 'Seen on retinal fundus photos',
-  oct: 'Seen on OCT scans',
+  fundus: 'Color fundus photos',
+  oct: 'OCT B-scans',
 }

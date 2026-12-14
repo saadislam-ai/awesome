@@ -1,6 +1,7 @@
 /**
- * Top banner shown only while the manifest describes stub models
- * (`manifest.stub === true`). Dismissible for the current browser session.
+ * Top strip shown only while the manifest describes stub models
+ * (`manifest.stub === true`), in the caution colors. Dismissible for the
+ * current browser session.
  * Dismissing it removes the focused button, so focus moves to the main
  * content landmark (`#main`, tabIndex -1 in Layout) instead of falling back
  * to the document body.
@@ -8,7 +9,6 @@
  */
 import { useRef, useState } from 'react'
 import { useManifest } from '../../lib/manifest.ts'
-import { IconFlask, IconX } from '../ui/icons.tsx'
 import { Container } from './Container.tsx'
 
 const KEY = 'opthaai.stubBannerDismissed'
@@ -48,20 +48,24 @@ export function StubBanner() {
   }
 
   return (
-    <div ref={regionRef} role="region" aria-label="Demo models notice" className="no-print border-b border-amber-300 bg-amber-50 text-amber-950">
-      <Container size="xl" className="flex items-start gap-3 py-2.5 text-sm sm:items-center">
-        <IconFlask size={18} className="mt-0.5 shrink-0 text-amber-800 sm:mt-0" />
+    <div
+      ref={regionRef}
+      role="region"
+      aria-label="Demo models notice"
+      className="no-print border-b border-risk-possible bg-risk-possible-bg text-ink"
+    >
+      <Container className="flex items-start gap-3 py-2.5 font-sans text-[0.9375rem] leading-normal sm:items-center">
         <p className="flex-1">
-          <strong className="font-semibold">Demo models: predictions are random.</strong> The trained models are not
+          <strong className="font-bold">Demo models: predictions are random.</strong> The trained models are not
           installed yet, so results on this site are placeholders. Do not use them for any decision.
         </p>
         <button
           type="button"
           onClick={dismiss}
-          className="-my-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-amber-900 hover:bg-amber-100"
+          className="-my-1 inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-ctl text-[1.25rem] leading-none text-ink hover:bg-paper"
           aria-label="Dismiss demo models notice for this session"
         >
-          <IconX size={18} />
+          <span aria-hidden="true">×</span>
         </button>
       </Container>
     </div>

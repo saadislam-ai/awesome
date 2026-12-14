@@ -6,17 +6,16 @@
  */
 import { Link } from 'react-router-dom'
 import { Callout } from '../ui/Callout.tsx'
-import { IconLock, IconPhone } from '../ui/icons.tsx'
 import { cn } from '../../lib/cn.ts'
 import { DISCLAIMER_SHORT, EMERGENCY_SYMPTOMS, EMERGENCY_TEXT } from '../../content/safety.ts'
 
 // Plain-text wording lives in content/safety.ts (also used by the analyzer report).
 export { DISCLAIMER_SHORT, EMERGENCY_SYMPTOMS, EMERGENCY_TEXT }
 
-/** Emergency warning (red). */
+/** Emergency warning: the red-bordered emergency callout, no icon. */
 export function EmergencyNotice({ compact = false, className }: { compact?: boolean; className?: string }) {
   return (
-    <Callout tone="danger" title="Eye emergency? Get care now." className={className} icon={<IconPhone />}>
+    <Callout tone="danger" title="Eye emergency? Get care now." className={className}>
       {compact ? (
         <p>{EMERGENCY_TEXT}</p>
       ) : (
@@ -34,7 +33,7 @@ export function EmergencyNotice({ compact = false, className }: { compact?: bool
   )
 }
 
-/** "Not a diagnosis" notice (amber). */
+/** "Not a diagnosis" notice: the amber caution callout. */
 export function MedicalDisclaimer({ className, linkToTerms = true }: { className?: string; linkToTerms?: boolean }) {
   return (
     <Callout tone="warning" title="Screening aid, not a diagnosis" className={className}>
@@ -51,17 +50,16 @@ export function MedicalDisclaimer({ className, linkToTerms = true }: { className
   )
 }
 
-/** Privacy promise line. */
-export function OnDeviceNote({ className, inverted = false }: { className?: string; inverted?: boolean }) {
+/** Privacy promise line: a plain note in the sans, no icon. `inverted` is ignored (no dark surfaces). */
+export function OnDeviceNote({ className }: { className?: string; inverted?: boolean }) {
   return (
-    <p className={cn('inline-flex items-center gap-2 text-sm font-medium', inverted ? 'text-brand-200' : 'text-brand-800', className)}>
-      <IconLock size={16} />
+    <p className={cn('font-sans text-[0.9375rem] leading-normal text-ink-2', className)}>
       Images are analyzed on your device and never uploaded.
     </p>
   )
 }
 
-/** "By Dr. Saad Islam" byline. */
+/** "By Dr. Saad Islam" byline (serif italic, as under every page title). */
 export function Byline({ className }: { className?: string }) {
-  return <p className={cn('text-sm font-medium text-navy-600', className)}>By Dr. Saad Islam</p>
+  return <p className={cn('font-serif text-[1.0625rem] text-ink-2 italic', className)}>By Dr. Saad Islam</p>
 }

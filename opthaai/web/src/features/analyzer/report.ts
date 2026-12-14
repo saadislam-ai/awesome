@@ -62,8 +62,8 @@ export interface ReportOverall {
   /**
    * The title at the top of the card (advice.ts overallMessageFor): the
    * band's, such as "No strong signs of eye disease were found", or one that
-   * says one finding needs attention ("Overall result Low, but one borderline
-   * finding needs attention") when that finding makes the next step more
+   * says one finding needs attention ("Low overall, but one borderline finding
+   * needs attention") when that finding makes the next step more
    * urgent than the advice of the overall band.
    */
   message: string

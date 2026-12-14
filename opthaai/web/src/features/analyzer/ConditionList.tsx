@@ -23,13 +23,19 @@
  * sentences about a Low result); a condition without an image limit shows
  * nothing extra. A Low row of a task with DR severity results (dr) says how
  * often mild DR was missed.
+ *
+ * Layout: a 1.5px ink rule above the list and thin rules between rows, no
+ * boxes. Low rows are compact (the value and its band on one line, no tick
+ * labels under the bar); flagged rows put the band under the value. A key
+ * under the heading says what the three glyphs mean. The row whose heatmap is
+ * on the image has an ink bar on its left.
  * By Dr. Saad Islam
  */
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../../components/ui/Badge.tsx'
-import { RiskBadge } from '../../components/ui/RiskBadge.tsx'
-import { IconCheckCircle, IconChevronDown, IconFlask } from '../../components/ui/icons.tsx'
+import { Button } from '../../components/ui/Button.tsx'
+import { BandIcon, BAND_STYLES, RiskBadge } from '../../components/ui/RiskBadge.tsx'
 import type { GradeResult, ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
 import { conditionContent, conditionHref } from '../../content/conditions.ts'
 import {
@@ -45,11 +51,10 @@ import {
   type SeveritySplit,
 } from '../../components/content/modelCard.ts'
 import { formatCI, formatMetric, type ModelKind, type ModelSpec, type TaskSpec } from '../../lib/manifest.ts'
-import { formatPercent } from '../../lib/math.ts'
+import { BAND_LABEL, formatPercent, type Band } from '../../lib/math.ts'
 import { cn } from '../../lib/cn.ts'
 import { imageLimitFor, PROBABILITY_NOTE } from './advice.ts'
 import { GradeDistribution } from './GradeDistribution.tsx'
-import { IconLayers } from './icons.tsx'
 import { ProbabilityBar } from './ProbabilityBar.tsx'
 
 /** Task that carries the DR grade distribution (MODEL_INTERFACE: supporting detail of the `dr` task). */
@@ -67,6 +72,22 @@ export interface ConditionListProps {
   heatmapAvailable: boolean
 }
 
+/** A band word with its glyph, in the band colour (the key under the heading). */
+function KeyBand({ band }: { band: Band }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1 font-bold whitespace-nowrap', BAND_STYLES[band].text)}>
+      <BandIcon band={band} />
+      {BAND_LABEL[band]}
+    </span>
+  )
+}
+
+const Dot = () => (
+  <span aria-hidden="true" className="px-1.5 text-ink-3">
+    ·
+  </span>
+)
+
 export function ConditionList({ result, diseases, spec, heatmapKey, onShowHeatmap, heatmapAvailable }: ConditionListProps) {
   const headingId = useId()
   const heatmapHintId = useId()
@@ -74,31 +95,36 @@ export function ConditionList({ result, diseases, spec, heatmapKey, onShowHeatma
   const hasGradeRow = rows.some((t) => t.key === GRADE_TASK_KEY)
   return (
     <section aria-labelledby={headingId} data-testid="condition-list-section">
-      <h4 id={headingId} className="text-base font-semibold">
-        Conditions checked <span className="font-normal text-navy-600">({rows.length})</span>
+      <h4 id={headingId} className="font-serif text-[1.5rem] leading-[1.25] font-semibold">
+        Conditions checked <span className="font-sans text-base font-normal text-ink-3">({rows.length})</span>
       </h4>
-      <p className="mt-1 text-sm leading-6 text-navy-600">{PROBABILITY_NOTE}</p>
+      <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">{PROBABILITY_NOTE}</p>
+      <p className="mt-2 font-sans text-[0.875rem] leading-[1.6] text-ink-2">
+        <KeyBand band="low" /> below its Possible cut-off
+        <Dot /> <KeyBand band="possible" /> from Possible up to Likely
+        <Dot /> <KeyBand band="likely" /> at or above Likely
+      </p>
       {heatmapAvailable ? (
         <p id={heatmapHintId} hidden>
           Shows this condition&apos;s heatmap on the image. One heatmap is shown at a time.
         </p>
       ) : null}
-      <ul className="mt-3 divide-y divide-navy-100 rounded-xl border border-navy-100" data-testid="condition-list">
+      <ul className="mt-4 border-t-[1.5px] border-ink" data-testid="condition-list">
         {rows.map((t) => {
           const taskSpec = spec?.tasks.find((s) => s.key === t.key)
           return (
-          <ConditionRow
-            key={t.key}
-            kind={result.kind}
-            task={t}
-            spec={taskSpec}
-            severity={taskSpec ? headlineSeveritySplit(taskSpec, Array.isArray(spec?.datasets) ? spec.datasets : []) : null}
-            grade={t.key === GRADE_TASK_KEY ? result.grade : null}
-            qwk={spec?.grade?.metrics?.qwk ?? null}
-            shown={heatmapKey === t.key}
-            onShowHeatmap={heatmapAvailable ? () => onShowHeatmap(t.key) : undefined}
-            heatmapHintId={heatmapHintId}
-          />
+            <ConditionRow
+              key={t.key}
+              kind={result.kind}
+              task={t}
+              spec={taskSpec}
+              severity={taskSpec ? headlineSeveritySplit(taskSpec, Array.isArray(spec?.datasets) ? spec.datasets : []) : null}
+              grade={t.key === GRADE_TASK_KEY ? result.grade : null}
+              qwk={spec?.grade?.metrics?.qwk ?? null}
+              shown={heatmapKey === t.key}
+              onShowHeatmap={heatmapAvailable ? () => onShowHeatmap(t.key) : undefined}
+              heatmapHintId={heatmapHintId}
+            />
           )
         })}
       </ul>
@@ -139,137 +165,146 @@ function ConditionRow({ kind, task, spec, severity, grade, qwk, shown, onShowHea
   const acrossAll = !!spec && task.experimental && reasonQuotesDatasetSensitivity(spec)
   const details = modelsHref(kind, task.key)
   const flagged = task.band !== 'low'
+  // Low rows are compact: value and band on one line, no tick labels.
+  const compact = !flagged
   // What one image cannot show (e.g. glaucoma needs pressure, visual field and OCT tests), in the row when
   // flagged, without sentences about a Low result (they do not fit a Possible or Likely row).
   const limit = flagged ? imageLimitFor(conditionContent(kind, task.key)?.imageLimit, task.band) : null
   return (
-    <li className="print-avoid-break p-3 sm:p-4" data-testid="condition-row" data-key={task.key} data-band={task.band}>
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-navy-950">
-            <span className="mr-1.5">{task.name}</span>
-            {task.experimental ? (
-              <Badge tone="experimental" icon={<IconFlask size={12} />} title="Less reliable: see why" className="align-[0.1em]">
+    <li
+      className={cn(
+        'print-avoid-break border-b border-rule',
+        compact ? 'py-3' : 'py-4',
+        shown && 'pl-3 shadow-[inset_3px_0_0_var(--color-ink)]',
+      )}
+      data-testid="condition-row"
+      data-key={task.key}
+      data-band={task.band}
+    >
+      <div className="flex items-baseline justify-between gap-4">
+        <p className={cn('min-w-0 font-serif leading-[1.35] font-semibold', compact ? 'text-[1.0625rem]' : 'text-[1.125rem]')}>
+          {task.name}
+          {task.experimental ? (
+            <>
+              {' '}
+              <Badge tone="experimental" title="Less reliable: see why" className="ml-1">
                 Experimental
               </Badge>
-            ) : null}
-          </p>
-          {task.experimental ? (
-            // In the row itself (and in print), not only in the collapsed panel.
-            <p className="mt-0.5 text-xs leading-5 text-violet-900" data-testid="experimental-why">
-              Experimental: treat with extra caution.{' '}
-              {reason ? `Why: ${reason}.` : 'The data for this condition are limited or less reliable.'}
-            </p>
+            </>
           ) : null}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-lg font-bold text-navy-950 tabular-nums" data-testid="condition-p">
+        </p>
+        <p className={cn('shrink-0 text-right font-sans', compact && 'whitespace-nowrap')}>
+          <span
+            className={cn('font-bold tabular-nums', compact ? 'mr-2 text-[1.125rem]' : 'block text-[1.375rem] leading-[1.1]')}
+            data-testid="condition-p"
+          >
             {formatPercent(task.p, task.thresholds)}
           </span>
           <RiskBadge band={task.band} size="sm" />
-        </div>
+        </p>
       </div>
-      <ProbabilityBar p={task.p} band={task.band} thresholds={task.thresholds} className="mt-2" />
+      {task.experimental ? (
+        // In the row itself (and in print), not only in the collapsed panel.
+        <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-exp" data-testid="experimental-why">
+          Experimental: treat with extra caution.{' '}
+          {reason ? `Why: ${reason}.` : 'The data for this condition are limited or less reliable.'}
+        </p>
+      ) : null}
+      <ProbabilityBar p={task.p} band={task.band} thresholds={task.thresholds} showLabels={!compact} className="mt-2" />
       {limit ? (
-        <p className="mt-1 text-xs leading-5 text-navy-700" data-testid="image-limit">
-          <span className="font-semibold text-navy-900">Keep in mind:</span> {limit}
+        <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2" data-testid="image-limit">
+          <strong className="font-[650] text-ink">Keep in mind:</strong> {limit}
         </p>
       ) : null}
       {!flagged && severity ? (
-        <p className="mt-1 text-xs leading-5 text-navy-700" data-testid="severity-caveat">
+        <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2" data-testid="severity-caveat">
           {severityCaveat(severity)}
         </p>
       ) : null}
-      <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-navy-600">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {/* Short: test AUC and sensitivity; everything else is on the Models page (link). */}
-          <span data-testid="condition-metrics">
-            <span className="max-sm:hidden">Test </span>AUC: <span className={cn('font-medium', auc === 'pending' ? 'text-navy-500 italic' : 'text-navy-800')}>{auc}</span>
-            {sensitivity !== 'pending' ? (
-              <>
-                , sensitivity{acrossAll ? ' across all test images' : ''}:{' '}
-                <span className="font-medium text-navy-800">{sensitivity}</span>
-                {counted ? (
-                  <>
-                    {' '}
-                    ({formatCount(counted.found)} of {formatCount(counted.withCondition)}
-                    {acrossAll ? ' with the condition' : ' test images with the condition'})
-                  </>
-                ) : sensRange ? (
-                  <> (95% range {sensRange})</>
-                ) : null}
-              </>
-            ) : null}
-          </span>
-          <Link to={details} className="no-print inline-flex min-h-8 items-center font-semibold text-brand-700 underline underline-offset-2 hover:text-brand-900">
-            Accuracy<span className="max-sm:hidden">&nbsp;details</span>
-            <span className="sr-only"> for {task.name} on the Models page</span>
-          </Link>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((o) => !o)}
-            className="no-print inline-flex min-h-8 items-center gap-0.5 rounded-lg font-semibold text-brand-700 hover:text-brand-900"
-          >
-            About<span className="max-sm:hidden"> this condition</span>
-            <IconChevronDown size={14} className={cn('transition-transform', open && 'rotate-180')} />
-            <span className="sr-only">: {task.name}</span>
-          </button>
-        </div>
+      {/* Short: test AUC and sensitivity; everything else is on the Models page (the link right after it). */}
+      <p className="mt-2 font-sans text-[0.875rem] leading-normal text-ink-3 [text-wrap:wrap]">
+        <span data-testid="condition-metrics">
+          Test AUC: <span className={auc === 'pending' ? 'italic' : undefined}>{auc}</span>
+          {sensitivity !== 'pending' ? (
+            <>
+              , sensitivity{acrossAll ? ' across all test images' : ''}: {sensitivity}
+              {counted ? (
+                <>
+                  {' '}
+                  ({formatCount(counted.found)} of {formatCount(counted.withCondition)}
+                  {acrossAll ? ' with the condition' : ' test images with the condition'})
+                </>
+              ) : sensRange ? (
+                <> (95% range {sensRange})</>
+              ) : null}
+            </>
+          ) : null}
+          {/* A break opportunity before the link (it does not wrap inside), so only the link moves to the next line. */}{' '}
+        </span>
+        <Link to={details} className="no-print ml-1 font-semibold whitespace-nowrap">
+          Accuracy details
+          <span className="sr-only"> for {task.name} on the Models page</span>
+        </Link>
+      </p>
+      <div className="no-print mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((o) => !o)}
+          className="disclose inline-flex min-h-8 items-center"
+        >
+          About this condition
+          <span className="sr-only">: {task.name}</span>
+        </button>
         {onShowHeatmap ? (
           // One of a set: the condition whose heatmap is drawn on the image is
-          // pressed; in the "Image only" and "Original" views none is. The label
-          // stays the same in both states (the pressed state carries the
-          // meaning). Pressing any of them selects that heatmap, switches the
-          // viewer back to the heatmap view and brings it into view, so a
-          // pressed button stays pressed (one heatmap is always chosen).
-          <button
-            type="button"
+          // pressed (filled blue); in the "Image only" and "Original" views none
+          // is. The accessible name stays the same in both states (aria-pressed
+          // carries the state); the pressed one adds a visible "(shown)" so it
+          // does not read as an action still to take. Pressing any of them
+          // selects that heatmap, switches the viewer back to the heatmap view
+          // and brings it into view, so a pressed button stays pressed (one
+          // heatmap is always chosen).
+          <Button
+            size="sm"
+            variant="outline"
             onClick={onShowHeatmap}
             aria-pressed={shown}
             aria-describedby={heatmapHintId}
             data-testid="show-heatmap"
-            className={cn(
-              'no-print inline-flex min-h-8 items-center gap-1 rounded-lg px-2 font-semibold transition-colors',
-              shown
-                ? 'bg-brand-700 text-white shadow-sm hover:bg-brand-800'
-                : 'text-brand-700 ring-1 ring-brand-200 ring-inset hover:bg-brand-50',
-            )}
           >
-            {shown ? <IconCheckCircle size={14} /> : <IconLayers size={14} />}
             Show heatmap
             <span className="sr-only"> for {task.name}</span>
-          </button>
+            {shown ? <span aria-hidden="true">(shown)</span> : null}
+          </Button>
         ) : null}
       </div>
-      <div id={panelId} hidden={!open} className="no-print mt-1 space-y-2 rounded-lg bg-navy-50/70 p-3 text-sm leading-6 text-navy-700">
+      <div id={panelId} hidden={!open} className="no-print mt-2 space-y-2 border-l-2 border-rule pl-3 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
         {spec?.description ? <p>{spec.description}</p> : null}
         {task.experimental ? (
-          <p className="text-violet-900">
+          <p className="text-exp">
             Because it is experimental, this condition is never shown as the main finding unless nothing else is
             flagged.
           </p>
         ) : null}
-        <p className="text-xs text-navy-600">
+        <p className="font-sans text-[0.8125rem] leading-normal text-ink-3">
           On test images: AUC {auc}
           {hasCI ? ` (95% range ${formatCI(m?.auc_ci ?? null)})` : ''}, sensitivity {sensitivity}, specificity{' '}
           {formatMetric(m?.specificity ?? null, 'percent')}
           {m?.test_sets && m.test_sets.length > 0 ? ` (${m.test_sets.join(', ')})` : ''}. Cut-offs, chosen on validation
           images: Possible from {thresholdPercent(task.thresholds.screen)}, Likely from {thresholdPercent(task.thresholds.high)}.
         </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          <Link to={conditionHref(kind, task.key)} className="font-semibold text-brand-700 underline underline-offset-2">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 font-sans text-[0.875rem]">
+          <Link to={conditionHref(kind, task.key)} className="font-semibold">
             Read more in the conditions guide
           </Link>
-          <Link to={details} className="text-brand-700 underline underline-offset-2">
-            How accurate is this?
-          </Link>
+          <Link to={details}>How accurate is this?</Link>
         </p>
       </div>
       {grade && flagged ? <GradeDistribution grade={grade} qwk={qwk} className="mt-3" /> : null}
       {grade && !flagged ? (
-        <p className="mt-2 text-xs leading-5 text-navy-600" data-testid="dr-grade-hidden">
+        <p className="mt-2 font-serif text-[0.875rem] leading-normal text-ink-2" data-testid="dr-grade-hidden">
           Severity grade not shown: it is only meaningful when diabetic retinopathy is flagged.
         </p>
       ) : null}

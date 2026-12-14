@@ -19,8 +19,18 @@ device**.
 Vite, React 19, TypeScript (strict), Tailwind CSS v4 (`@tailwindcss/vite`),
 react-router-dom, onnxruntime-web (WASM execution provider, multithreaded when the page
 is cross-origin isolated), vitest. Everything is self-hosted (fonts via
-`@fontsource-variable/inter`, ONNX runtime in `public/ort/`), because the site is
-served with `Cross-Origin-Embedder-Policy: require-corp`.
+`@fontsource-variable/literata` and `@fontsource-variable/atkinson-hyperlegible-next`,
+bundled into `dist/assets` as `.woff2`; ONNX runtime in `public/ort/`), because the
+site is served with `Cross-Origin-Embedder-Policy: require-corp`.
+
+Design: ink on white, one 40rem reading column with a 16rem margin column for notes,
+Literata for text and Atkinson Hyperlegible Next for numbers and controls (both SIL
+Open Font License 1.1). Tokens, the type scale and the table and list styles are in
+`src/index.css`; page structure primitives in `src/components/layout/` (Container,
+PageIntro, Chapter, Noted) and `src/components/ui/` (Button, Callout, Table).
+Brand images (favicons, icons, `og-image.jpg`) are rendered by
+`node scripts/make-brand-assets.mjs` from `public/favicon.svg` and
+`scripts/brand/og-image.html`.
 
 ## Develop
 

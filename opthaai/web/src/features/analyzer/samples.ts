@@ -45,3 +45,18 @@ export function creditsByModality(samples: readonly { modality: string; credit: 
   }
   return parts.join('; ')
 }
+
+/**
+ * The samples shown first (Home, and the analyzer before any image): the
+ * first three fundus photos and the first OCT scan of the manifest, so both
+ * modalities are represented.
+ */
+export function featuredSamples<T extends { modality: string }>(samples: readonly T[]): T[] {
+  return [...samples.filter((s) => s.modality === 'fundus').slice(0, 3), ...samples.filter((s) => s.modality === 'oct').slice(0, 1)]
+}
+
+/** Every sample once: the featured ones first, then the rest in manifest order. */
+export function featuredFirst<T extends { modality: string }>(samples: readonly T[]): T[] {
+  const first = featuredSamples(samples)
+  return [...first, ...samples.filter((s) => !first.includes(s))]
+}

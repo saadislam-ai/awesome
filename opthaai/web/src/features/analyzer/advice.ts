@@ -348,7 +348,7 @@ export function nextStepFor(
  * Likely result keeps its own title, which is not reassuring.
  */
 export const ATTENTION_TITLE: Record<Band, string> = {
-  low: 'Overall result Low, but one borderline finding needs attention',
+  low: 'Low overall, but one borderline finding needs attention',
   possible: 'Uncertain overall result, but one borderline finding needs attention',
   likely: OVERALL_MESSAGE.likely.title,
 }

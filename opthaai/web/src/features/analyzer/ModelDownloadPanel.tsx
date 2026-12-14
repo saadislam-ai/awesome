@@ -7,8 +7,6 @@
  * By Dr. Saad Islam
  */
 import { Button } from '../../components/ui/Button.tsx'
-import { Card } from '../../components/ui/Card.tsx'
-import { IconCpu } from '../../components/ui/icons.tsx'
 import { ProgressBar } from '../../components/ui/ProgressBar.tsx'
 import { Spinner } from '../../components/ui/Spinner.tsx'
 import type { DownloadKind } from '../../lib/inference-protocol.ts'
@@ -35,57 +33,42 @@ export function ModelDownloadPanel({ manifest }: { manifest: Manifest | null }) 
   const all = manifest ? totalDownloadBytes(manifest) : 0
 
   return (
-    <Card padding="sm" className="animate-fade-in border-brand-100 sm:p-5" data-testid="model-download">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-          <IconCpu size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold">Downloading the AI models (first time only)</h2>
-          <p className="mt-0.5 text-sm text-navy-700">
-            OpthaAI runs entirely in your browser, so it needs the AI engine and models on this device
-            {all > 0 ? ` (about ${formatBytes(all)} for the engine and all three models)` : ''}. They are downloaded
-            once and then reused from your browser cache. Only these files are downloaded: your images are never
-            uploaded.
-          </p>
-          <div className="mt-3 space-y-3">
-            {downloading.length > 0 ? (
-              <ProgressBar
-                label="Downloading AI models"
-                value={total > 0 ? loaded / total : undefined}
-                detail={mbPair(loaded, total)}
-              />
-            ) : null}
-            <ul className="space-y-1 text-sm text-navy-700">
-              {entries.map((d) => (
-                <li key={d.model} className="flex items-center justify-between gap-3">
-                  <span>{MODEL_LABEL[d.model]}</span>
-                  <span className="inline-flex items-center gap-1.5 tabular-nums text-navy-600">
-                    {d.stage === 'download' ? mbPair(d.loaded, d.total) : null}
-                    {d.stage === 'compile' ? (
-                      <>
-                        <Spinner size={14} label="" /> Preparing
-                      </>
-                    ) : null}
-                    {d.stage === 'ready' ? 'Ready' : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => analyzerStore.cancelDownloads()}
-                data-testid="cancel-download"
-              >
-                Cancel download
-              </Button>
-              <p className="text-xs leading-5 text-navy-600">You can start it again later with Try again.</p>
-            </div>
-          </div>
+    <div className="border-[1.5px] border-rule-strong p-4 sm:p-5" data-testid="model-download">
+      <h2 className="font-sans text-base leading-snug font-bold">
+        Downloading the AI models (first time only)
+      </h2>
+      <p className="mt-1 max-w-[40rem] font-serif text-[0.9375rem] leading-normal text-ink-2">
+        OpthaAI runs entirely in your browser, so it needs the AI engine and models on this device
+        {all > 0 ? ` (about ${formatBytes(all)} for the engine and all three models)` : ''}. They are downloaded once and
+        then reused from your browser cache. Only these files are downloaded: your images are never uploaded.
+      </p>
+      <div className="mt-3 max-w-[40rem] space-y-3">
+        {downloading.length > 0 ? (
+          <ProgressBar label="Downloading AI models" value={total > 0 ? loaded / total : undefined} detail={mbPair(loaded, total)} />
+        ) : null}
+        <ul className="font-sans text-[0.875rem] leading-normal text-ink-2">
+          {entries.map((d) => (
+            <li key={d.model} className="flex items-center justify-between gap-3 border-t border-rule py-1">
+              <span>{MODEL_LABEL[d.model]}</span>
+              <span className="inline-flex items-center gap-1.5 text-ink-3 tabular-nums">
+                {d.stage === 'download' ? mbPair(d.loaded, d.total) : null}
+                {d.stage === 'compile' ? (
+                  <>
+                    <Spinner size={14} label="" /> Preparing
+                  </>
+                ) : null}
+                {d.stage === 'ready' ? 'Ready' : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button size="sm" variant="outline" onClick={() => analyzerStore.cancelDownloads()} data-testid="cancel-download">
+            Cancel download
+          </Button>
+          <p className="font-sans text-[0.8125rem] leading-normal text-ink-3">You can start it again later with Try again.</p>
         </div>
       </div>
-    </Card>
+    </div>
   )
 }

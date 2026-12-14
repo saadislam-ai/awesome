@@ -13,11 +13,15 @@
  * With `pageWide`, files dropped anywhere on the page and images pasted with
  * Ctrl+V / Cmd+V are accepted too (used on the analyzer page).
  *
+ * Look: a grey box with a dashed outline, the title, "Choose images" (the
+ * one primary button) with the first sentence of the hint beside it in
+ * italics, and the rest of the hint (formats) under it. While files are
+ * dragged over the page the outline turns solid ink on white. No icons.
+ *
  * By Dr. Saad Islam
  */
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { Button } from '../../components/ui/Button.tsx'
-import { IconLock, IconUpload } from '../../components/ui/icons.tsx'
 import { cn } from '../../lib/cn.ts'
 import { dropZoneHint } from './dropZoneHint.ts'
 import { FILE_INPUT_ACCEPT } from './files.ts'
@@ -40,6 +44,16 @@ function hasFiles(e: { dataTransfer: DataTransfer | null }): boolean {
   return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
 }
 
+/**
+ * The hint in two parts: its first sentence (how to add images, shown next
+ * to the button) and the rest (formats). The words are those of
+ * dropZoneHint, unchanged.
+ */
+function splitHint(hint: string): [string, string] {
+  const i = hint.indexOf('. ')
+  return i < 0 ? [hint, ''] : [hint.slice(0, i + 1), hint.slice(i + 2)]
+}
+
 function pastedName(file: File, n: number): string {
   const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '')
   const t = new Date()
@@ -55,6 +69,7 @@ export function DropZone({ onFiles, compact = false, pageWide = false, disabled 
   const coarse = useCoarsePointer()
   const titleId = useId()
   const hintId = useId()
+  const formatsId = useId()
   const Heading = headingLevel
 
   // Keep the latest callback for the window listeners without re-binding them.
@@ -154,12 +169,13 @@ export function DropZone({ onFiles, compact = false, pageWide = false, disabled 
   }
 
   const active = over || pageDrag
+  const [ways, formats] = splitHint(dropZoneHint({ coarse, compact, paste: pageWide }))
 
   return (
     <div
       role="group"
       aria-labelledby={titleId}
-      aria-describedby={hintId}
+      aria-describedby={formats ? `${hintId} ${formatsId}` : hintId}
       data-testid="drop-zone"
       data-dragging={active || undefined}
       onDragEnter={onDragEnter}
@@ -171,45 +187,30 @@ export function DropZone({ onFiles, compact = false, pageWide = false, disabled 
         openPicker()
       }}
       className={cn(
-        'relative flex cursor-pointer flex-col items-center justify-center rounded-(--radius-card) border-2 border-dashed text-center transition-colors',
-        compact ? 'gap-3 px-4 py-6 sm:px-6' : 'gap-4 px-5 py-8 sm:px-8 sm:py-12',
-        active ? 'border-brand-500 bg-brand-50' : 'border-navy-200 bg-navy-50/50 hover:border-brand-400 hover:bg-brand-50/40',
+        'relative cursor-pointer border-[1.5px] border-dashed',
+        compact ? 'px-4 pt-4 pb-3 sm:px-5' : 'px-6 pt-6 pb-4 max-sm:px-4 max-sm:pt-4',
+        active ? 'border-solid border-ink bg-paper' : 'border-rule-strong bg-paper-2',
         disabled && 'pointer-events-none opacity-60',
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'inline-flex items-center justify-center rounded-2xl bg-white text-brand-700 shadow-card ring-1 ring-navy-100',
-          compact ? 'h-11 w-11' : 'h-14 w-14',
-        )}
+      <Heading
+        id={titleId}
+        className={cn('font-serif leading-snug font-semibold', compact ? 'text-[1.125rem]' : 'text-[1.25rem]')}
       >
-        <IconUpload size={compact ? 22 : 28} />
-      </span>
-      <div>
-        <Heading id={titleId} className={cn('font-semibold tracking-tight', compact ? 'text-base' : 'text-xl')}>
-          {active ? 'Drop the images to analyze them' : compact ? 'Add more images' : 'Add a fundus photo or OCT scan'}
-        </Heading>
-        <p id={hintId} className={cn('mx-auto mt-1.5 max-w-md text-navy-700', compact ? 'text-sm' : 'text-[0.95rem] leading-6')}>
-          {dropZoneHint({ coarse, compact, paste: pageWide })}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2.5">
-        <Button
-          onClick={openPicker}
-          disabled={disabled}
-          size={compact ? 'md' : 'lg'}
-          leftIcon={<IconUpload size={18} />}
-          data-testid="choose-files"
-        >
+        {active ? 'Drop the images to analyze them' : compact ? 'Add more images' : 'Add a fundus photo or OCT scan'}
+      </Heading>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button onClick={openPicker} disabled={disabled} size={compact ? 'md' : 'lg'} data-testid="choose-files">
           Choose images
         </Button>
+        <p id={hintId} className="font-serif text-[1.0625rem] leading-snug text-ink-2 italic">
+          {ways}
+        </p>
       </div>
-      {!compact ? (
-        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-800">
-          <IconLock size={15} />
-          Your image never leaves this device.
+      {formats ? (
+        <p id={formatsId} className="mt-3 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
+          {formats}
         </p>
       ) : null}
       <input

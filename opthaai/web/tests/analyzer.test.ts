@@ -873,7 +873,7 @@ describe('overall result wording', () => {
     expect(msg.body).toContain(`have it checked ${step.when}.`)
     expect(msg.body).toContain('A Low overall result does not rule out eye disease')
     // A borderline finding is uncertain, and the top says so.
-    expect(msg.title).toBe('Overall result Low, but one borderline finding needs attention')
+    expect(msg.title).toBe('Low overall, but one borderline finding needs attention')
     expect(msg.body).toContain(BORDERLINE_UNCERTAIN)
     expect(msg.body).not.toMatch(/No strong signs/)
     // Every level above routine: the top carries the next step's title and time frame.

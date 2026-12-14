@@ -1,7 +1,8 @@
 /**
  * Diabetic retinopathy severity distribution (fundus model only): the five
  * grades from `manifest.models.fundus.grade.labels`, shown as supporting
- * detail of the diabetic retinopathy estimate.
+ * detail of the diabetic retinopathy estimate. A quiet grey block with an ink
+ * rule on the left; the most likely grade is bold with an ink bar.
  * By Dr. Saad Islam
  */
 import type { GradeResult } from '../../lib/inference-protocol.ts'
@@ -19,36 +20,36 @@ export interface GradeDistributionProps {
 export function GradeDistribution({ grade, qwk, className }: GradeDistributionProps) {
   const top = grade.top
   return (
-    <div
-      data-testid="dr-grade"
-      className={cn('print-avoid-break rounded-xl border border-navy-100 bg-navy-50/60 p-3 sm:p-4', className)}
-    >
-      <p className="text-sm font-semibold text-navy-950">Diabetic retinopathy severity (supporting detail)</p>
-      <p className="mt-0.5 text-sm text-navy-700">
-        Most likely grade: <strong className="font-semibold text-navy-950">{grade.labels[top]}</strong> (
-        {formatPercent(grade.probs[top])})
+    <div data-testid="dr-grade" className={cn('print-exact print-avoid-break border-l-2 border-ink bg-paper-2 px-4 py-3', className)}>
+      <p className="font-sans text-[0.9375rem] leading-snug font-bold text-ink">Diabetic retinopathy severity (supporting detail)</p>
+      <p className="mt-1 font-sans text-[0.875rem] text-ink-2">
+        Most likely grade: <strong className="font-bold text-ink">{grade.labels[top]}</strong> ({formatPercent(grade.probs[top])})
       </p>
-      <ol className="mt-2.5 space-y-1.5">
+      <ol className="mt-2 space-y-1">
         {grade.labels.map((label, i) => {
           const p = grade.probs[i] ?? 0
           const isTop = i === top
           return (
-            <li key={label} className="grid grid-cols-[8.5rem_1fr_2.75rem] items-center gap-2 text-xs sm:grid-cols-[9.5rem_1fr_3rem] sm:text-sm">
-              <span className={cn('truncate', isTop ? 'font-semibold text-navy-950' : 'text-navy-700')}>{label}</span>
-              <span aria-hidden="true" className="print-exact relative h-2 overflow-hidden rounded-full bg-navy-100">
+            <li
+              key={label}
+              className={cn(
+                'grid grid-cols-[8.5rem_1fr_3rem] items-center gap-3 font-sans text-[0.875rem] sm:grid-cols-[9.5rem_1fr_3rem]',
+                isTop ? 'font-bold text-ink' : 'text-ink-2',
+              )}
+            >
+              <span className="truncate">{label}</span>
+              <span aria-hidden="true" className="relative h-2">
                 <span
-                  className={cn('absolute inset-y-0 left-0 rounded-full', isTop ? 'bg-navy-700' : 'bg-navy-400')}
+                  className={cn('absolute inset-y-0 left-0 min-w-0.5', isTop ? 'bg-ink' : 'bg-ink-3')}
                   style={{ width: `${Math.max(0, Math.min(1, p)) * 100}%` }}
                 />
               </span>
-              <span className={cn('text-right tabular-nums', isTop ? 'font-semibold text-navy-950' : 'text-navy-700')}>
-                {formatPercent(p)}
-              </span>
+              <span className="text-right tabular-nums">{formatPercent(p)}</span>
             </li>
           )
         })}
       </ol>
-      <p className="mt-2.5 text-xs leading-5 text-navy-600">
+      <p className="mt-2 font-serif text-[0.875rem] leading-normal text-ink-2">
         Estimated distribution over the five standard grades (they add up to 100%). It supports, but does not replace,
         the diabetic retinopathy estimate above. The grade was learned only from photos graded for diabetic
         retinopathy, so it is unreliable for other eye diseases. Grading agreement with experts on test images (quadratic weighted kappa):{' '}

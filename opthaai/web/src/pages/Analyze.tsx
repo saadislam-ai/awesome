@@ -1,21 +1,31 @@
 /**
  * Analyzer page: add fundus photos or OCT scans (drop, pick, paste or a
  * sample), see model download progress and analysis status, and read one
- * result card per image. Print / Save as PDF and JSON download produce a
+ * result per image. "Print or save as PDF" and the JSON download produce a
  * report. Everything runs on the device; state lives in memory only
  * (src/features/analyzer/store.ts).
+ *
+ * Layout before any image: page intro, the "not a diagnosis" caution box
+ * (wide screens; phones get a one-line note under the title), the drop zone
+ * with the privacy line under it, the children limit, four lettered sample
+ * images (three fundus photos and one OCT scan, the rest behind "Show more"),
+ * then tips and the emergency box, all in the 40rem reading column except
+ * the sample grid. Once images are added, the results follow the intro
+ * directly, one after another, divided by an ink rule ("Add images" in the
+ * toolbar opens the file picker); the drop zone and every sample sit under
+ * the results as small tiles. The result cards carry their own "not a
+ * diagnosis", children and emergency lines, so the boxes of the empty page
+ * are not repeated above them.
  *
  * By Dr. Saad Islam
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { EmergencyNotice, MedicalDisclaimer } from '../components/common/SafetyNotices.tsx'
-import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
+import { EmergencyNotice, MedicalDisclaimer, OnDeviceNote } from '../components/common/SafetyNotices.tsx'
+import { Container, PageIntro } from '../components/layout/Container.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Callout } from '../components/ui/Callout.tsx'
-import { Card } from '../components/ui/Card.tsx'
 import { Spinner } from '../components/ui/Spinner.tsx'
-import { IconAlertTriangle, IconCheckCircle, IconInfo, IconLock } from '../components/ui/icons.tsx'
 import { CHILDREN_LIMIT_SHORT, CHILDREN_LIMIT_TITLE } from '../content/site.ts'
 import { DropZone } from '../features/analyzer/DropZone.tsx'
 import { ImageCard } from '../features/analyzer/ImageCard.tsx'
@@ -25,6 +35,7 @@ import { PrintFooter, PrintHeader } from '../features/analyzer/PrintReport.tsx'
 import { RejectedFiles } from '../features/analyzer/RejectedFiles.tsx'
 import { ReportToolbar } from '../features/analyzer/ReportToolbar.tsx'
 import { SampleGallery } from '../features/analyzer/SampleGallery.tsx'
+import { featuredFirst, featuredSamples } from '../features/analyzer/samples.ts'
 import { analyzerStore, useAnalyzer } from '../features/analyzer/store.ts'
 import { UnsupportedBrowser } from '../features/analyzer/UnsupportedBrowser.tsx'
 import '../features/analyzer/analyzer.css'
@@ -74,9 +85,9 @@ function ManifestError({ error, onRetry }: { error: Error; onRetry: () => void }
     >
       <div data-testid="manifest-error" data-kind={kind}>
         <p>{MANIFEST_ERROR_TEXT[kind]}</p>
-        <details className="mt-2 text-xs text-navy-700">
-          <summary className="cursor-pointer font-medium text-navy-800 select-none">Technical details</summary>
-          <p className="mt-1 font-mono break-words">{manifestErrorDetail(error)}</p>
+        <details className="mt-2 font-sans text-[0.875rem] text-ink-2">
+          <summary className="cursor-pointer font-semibold text-ink select-none">Technical details</summary>
+          <p className="mt-1 break-words">{manifestErrorDetail(error)}</p>
         </details>
       </div>
     </Callout>
@@ -89,6 +100,7 @@ export default function Analyze() {
   const items = useAnalyzer((s) => s.items)
   const announcement = useAnalyzer((s) => s.announcement)
   const scrollRequest = useAnalyzer((s) => s.scrollRequest)
+  const rejected = useAnalyzer((s) => s.rejected)
   const [printOnly, setPrintOnly] = useState<string | null>(null)
   const resultsHeadingId = useId()
   const printTimer = useRef<number | null>(null)
@@ -102,12 +114,12 @@ export default function Analyze() {
 
   // Bring newly added images into view (deferred so the layout's own
   // scroll-to-top on navigation runs first). The page above the card is still
-  // changing at that point (compact drop zone, compact samples, download panel),
-  // so the card is scrolled into place without animation and held there for a
-  // moment unless the reader scrolls (a smooth scroll would aim at a stale
-  // position and leave the card under the sticky header). Keyboard focus moves
-  // to the card too (it has tabIndex -1), so the next Tab continues from the
-  // result instead of jumping back to the button that added the image.
+  // changing at that point (the empty page gives way to the results, the
+  // download panel appears), so the card is scrolled into place without
+  // animation and held there for a moment unless the reader scrolls (a smooth
+  // scroll would aim at a stale position). Keyboard focus moves to the card
+  // too (it has tabIndex -1), so the next Tab continues from the result
+  // instead of jumping back to the button that added the image.
   useEffect(() => {
     if (!scrollRequest || scrollRequest.seq <= handledScrollSeq) return
     const find = () => document.getElementById(`item-${scrollRequest.id}`)
@@ -157,103 +169,117 @@ export default function Analyze() {
   const support = browserSupport()
   const hasItems = items.length > 0
   const doneCount = items.filter((i) => i.status === 'done').length
+  // Before any image: three fundus photos and one OCT scan, as on Home; the rest behind "Show more".
+  const samples = useMemo(() => (manifest ? featuredFirst(manifest.samples) : []), [manifest])
+  const featuredCount = useMemo(() => (manifest ? featuredSamples(manifest.samples).length : 0), [manifest])
+  const addImages = useCallback(() => {
+    document.querySelector<HTMLInputElement>('[data-testid="file-input"]')?.click()
+  }, [])
+
+  // With results on the page, files that could not be added are listed above
+  // the results. When nothing else was added (so there is no new card to
+  // scroll to), bring that list into view if it is off screen, for example
+  // after a drop on the drop zone under the results.
+  const seen = useRef({ rejected, count: items.length })
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { rejected, count: items.length }
+    if (rejected === before.rejected || rejected.length === 0 || items.length === 0 || items.length > before.count) return
+    const t = window.setTimeout(() => {
+      const el = document.querySelector('[data-testid="rejected-files"]')
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center' })
+    }, 50)
+    return () => window.clearTimeout(t)
+  }, [rejected, items.length])
+
+  const uploader = (
+    <div className={hasItems ? undefined : 'max-w-[40rem]'}>
+      <DropZone onFiles={onFiles} pageWide compact={hasItems} disabled={!manifest && !error && loading} />
+      <OnDeviceNote className="mt-2" />
+    </div>
+  )
+  const gallery = manifest ? (
+    <SampleGallery
+      samples={samples}
+      onSample={onSample}
+      layout={hasItems ? 'compact' : 'grid'}
+      limit={hasItems || featuredCount === 0 ? undefined : featuredCount}
+      columns={4}
+    />
+  ) : loading ? (
+    <p className="flex items-center gap-2 font-sans text-[0.9375rem] text-ink-2">
+      <Spinner label="Loading sample images" /> <span aria-hidden="true">Loading sample images</span>
+    </p>
+  ) : null
 
   return (
     <div data-analyzer-report="">
-      <div className="print:hidden">
-        {/* On phones the lead, the privacy pill (repeated in the drop zone) and
-            the full disclaimer box would push "Choose images" below the fold:
-            a one-line safety note stays above it and the full box follows the
-            drop zone. */}
-        <PageHeader
-          size="xl"
-          eyebrow="Analyzer"
-          title="Analyze an eye image"
-          lead="Add a retinal fundus photograph or an OCT B-scan. OpthaAI gives an AI estimate (a percentage and a Low, Possible or Likely band) for common eye conditions right here in your browser."
-          leadClassName="hidden sm:block"
-        >
-          <p className="hidden items-center gap-2 rounded-full bg-brand-50 px-3.5 py-1.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 sm:inline-flex">
-            <IconLock size={16} />
-            Your image never leaves this device.
+      <Container className="print:max-w-none print:px-0">
+        <div className="print:hidden">
+          {/* On phones the lead and the full disclaimer box would push "Choose
+              images" below the fold: a one-line safety note stays under the
+              title instead (the footer carries the full text). With results,
+              the toolbar follows the title directly. */}
+          <PageIntro
+            title="Analyze an eye image"
+            lead={
+              hasItems
+                ? undefined
+                : 'Add a color fundus photo or an OCT B-scan of the retina. The models give each condition a percentage and a band (Low, Possible or Likely), here in your browser.'
+            }
+            leadClassName="max-sm:hidden"
+          />
+          <p className="mt-4 font-serif text-[0.9375rem] leading-normal text-ink-2 sm:hidden" data-testid="mobile-disclaimer">
+            <strong className="font-semibold text-ink">Screening aid, not a diagnosis.</strong> Results can be wrong.{' '}
+            <Link to="/disclaimer">Read the disclaimer</Link>
           </p>
-          <p
-            className="flex items-start gap-2 rounded-lg border border-risk-possible-border bg-risk-possible-bg px-3 py-2 text-sm leading-6 text-navy-900 sm:hidden"
-            data-testid="mobile-disclaimer"
-          >
-            <IconAlertTriangle size={18} className="mt-0.5 shrink-0 text-risk-possible" />
-            <span>
-              <strong className="font-semibold">Screening aid, not a diagnosis.</strong> Results can be wrong.{' '}
-              <Link to="/disclaimer" className="font-semibold underline underline-offset-2">
-                Read the disclaimer
-              </Link>
-            </span>
-          </p>
-        </PageHeader>
-      </div>
+        </div>
 
-      <Section className="print:py-0">
-        <Container size="xl" className="space-y-8 print:max-w-none print:px-0">
-          <PrintHeader manifest={manifest} />
+        <PrintHeader manifest={manifest} />
 
-          <div className="space-y-6 print:hidden">
-            <div className="hidden sm:block">
-              <MedicalDisclaimer />
+        <div className="mt-8 space-y-6 print:hidden">
+          {hasItems ? null : <MedicalDisclaimer className="max-w-[40rem] max-sm:hidden" />}
+
+          {error ? <ManifestError error={error} onRetry={reload} /> : null}
+
+          {!support.ok ? <UnsupportedBrowser support={support} /> : hasItems ? null : uploader}
+
+          <RejectedFiles />
+          <ModelDownloadPanel manifest={manifest} />
+
+          {hasItems ? null : (
+            <div className="max-w-[40rem]" data-testid="children-limit">
+              <Callout tone="warning" title={CHILDREN_LIMIT_TITLE}>
+                <p>{CHILDREN_LIMIT_SHORT}</p>
+              </Callout>
             </div>
+          )}
 
-            {error ? <ManifestError error={error} onRetry={reload} /> : null}
+          {support.ok && !hasItems ? <div className="pt-4">{gallery}</div> : null}
+        </div>
 
-            {!support.ok ? (
-              <UnsupportedBrowser support={support} />
-            ) : (
-              <div
-                className={
-                  hasItems
-                    ? 'grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'
-                    : 'grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'
-                }
-              >
-                <DropZone onFiles={onFiles} pageWide compact={hasItems} disabled={!manifest && !error && loading} />
-                {manifest ? (
-                  <Card padding="sm" className="sm:p-5">
-                    <SampleGallery
-                      samples={manifest.samples}
-                      onSample={onSample}
-                      layout={hasItems ? 'compact' : 'grid'}
-                      limit={hasItems ? undefined : 6}
-                    />
-                  </Card>
-                ) : loading ? (
-                  <Card className="flex items-center justify-center">
-                    <Spinner label="Loading sample images" />
-                  </Card>
-                ) : null}
-              </div>
-            )}
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="status">
+          {announcement.text}
+        </div>
 
-            <p className="flex items-start gap-2 text-sm leading-6 text-navy-700" data-testid="children-limit">
-              <IconInfo size={18} className="mt-0.5 shrink-0 text-navy-500" />
-              <span>
-                <strong className="font-semibold text-navy-900">{CHILDREN_LIMIT_TITLE}</strong> {CHILDREN_LIMIT_SHORT}
-              </span>
-            </p>
-
-            <div className="sm:hidden">
-              <MedicalDisclaimer />
-            </div>
-            <RejectedFiles />
-            <ModelDownloadPanel manifest={manifest} />
-          </div>
-
-          <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="status">
-            {announcement.text}
-          </div>
-
-          {hasItems ? (
-            <section aria-labelledby={resultsHeadingId} className="space-y-6" data-testid="results">
-              <ReportToolbar items={items} manifest={manifest} headingId={resultsHeadingId} onPrint={printAll} />
-              <ol className="space-y-8 print:space-y-0">
+        {hasItems ? (
+          <>
+            <section aria-labelledby={resultsHeadingId} className="mt-12 print:mt-4" data-testid="results">
+              <ReportToolbar
+                items={items}
+                manifest={manifest}
+                headingId={resultsHeadingId}
+                onPrint={printAll}
+                onAddImages={support.ok ? addImages : undefined}
+              />
+              <ol className="mt-8 print:mt-0">
                 {items.map((item, i) => (
-                  <li key={item.id}>
+                  <li
+                    key={item.id}
+                    className={i > 0 ? 'mt-12 border-t-[1.5px] border-ink pt-8 print:mt-0 print:border-0 print:pt-0' : undefined}
+                  >
                     <ImageCard
                       item={item}
                       manifest={manifest}
@@ -266,28 +292,29 @@ export default function Analyze() {
                   </li>
                 ))}
               </ol>
-              {doneCount > 0 ? <EmergencyNotice className="print:hidden" /> : null}
+              {doneCount > 0 ? <EmergencyNotice className="mt-12 max-w-[40rem] print:hidden" /> : null}
             </section>
-          ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 print:hidden lg:grid-cols-2">
-              <Card>
-                <h2 className="text-lg font-semibold">Tips for a useful result</h2>
-                <ul className="mt-3 space-y-2.5">
-                  {TIPS.map((t) => (
-                    <li key={t} className="flex gap-2.5 text-[0.95rem] leading-6 text-navy-800">
-                      <IconCheckCircle size={18} className="mt-1 shrink-0 text-brand-700" />
-                      <span>{t}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-              <EmergencyNotice />
-            </div>
-          )}
+            {support.ok ? (
+              <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-8 print:hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10">
+                {uploader}
+                {gallery}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="mt-12 max-w-[40rem] print:hidden">
+            <h2 className="type-h2">Tips for a useful result</h2>
+            <ul className="bullets mt-4">
+              {TIPS.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+            <EmergencyNotice className="mt-8" />
+          </div>
+        )}
 
-          <PrintFooter />
-        </Container>
-      </Section>
+        <PrintFooter />
+      </Container>
     </div>
   )
 }

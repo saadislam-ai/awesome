@@ -430,12 +430,12 @@ async function addSampleThroughUi(page, file) {
   return name
 }
 
-/** Background of a Low summary box (index.css --color-risk-low-bg, #ecfdf3). */
-const LOW_GREEN_BG = 'rgb(236, 253, 243)'
+/** Background of a Low summary box (index.css --color-risk-low-bg, #eef5ef). */
+const LOW_GREEN_BG = 'rgb(238, 245, 239)'
 
 /** Title at the top of a card whose next step is more urgent than the band advice because of one finding (advice.ts ATTENTION_TITLE). */
 const ATTENTION_TITLE = {
-  low: 'Overall result Low, but one borderline finding needs attention',
+  low: 'Low overall, but one borderline finding needs attention',
   possible: 'Uncertain overall result, but one borderline finding needs attention',
   likely: 'Features suggesting an eye condition were found',
 }

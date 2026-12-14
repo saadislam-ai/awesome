@@ -4,7 +4,7 @@ export interface NavItem {
   label: string
 }
 
-/** Primary navigation, in header order. "/analyze" is rendered as the call to action. */
+/** Primary navigation, in header order (one line of plain links). */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/analyze', label: 'Analyze' },
   { to: '/how-it-works', label: 'How it works' },
@@ -15,6 +15,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/about', label: 'About' },
 ]
 
+/** Footer links, in order (the footer shows them as one flat list). */
 export const FOOTER_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Use OpthaAI',

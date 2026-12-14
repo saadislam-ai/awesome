@@ -1,146 +1,154 @@
 /**
- * About OpthaAI: mission, creator credit, principles, data acknowledgements
- * with citations and the open source software it is built with. The dataset
- * credits (names, licenses, image counts, pretrained weights) are read from
- * the model manifest, with the hand-written citations of content/site.ts
- * added and used on their own until the manifest lists datasets.
+ * About OpthaAI: what it is for (with the one sentence about its maker), how
+ * it is built, who it is for, data acknowledgements with citations and the
+ * open source software it is built with. The dataset credits (names,
+ * licenses, image counts, pretrained weights) are read from the model
+ * manifest, with the hand-written citations of content/site.ts added and
+ * used on their own until the manifest lists datasets.
+ * Layout: plain headings in the 40rem column, a definition list for how it is
+ * built, a booktabs table for the software. No cards, icons or dark band.
  * By Dr. Saad Islam
  */
+import { Link } from 'react-router-dom'
 import { DataCreditList } from '../components/content/DataCreditList.tsx'
 import { creditsSourceText, dataCredits } from '../components/content/dataCredits.ts'
 import { ExternalLink } from '../components/content/ExternalLink.tsx'
-import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
-import { ButtonLink } from '../components/ui/Button.tsx'
-import { IconArrowRight, IconEye, IconHeartPulse, IconLock, IconStethoscope } from '../components/ui/icons.tsx'
-import { SOFTWARE_CREDITS } from '../content/site.ts'
+import { Container, PageIntro } from '../components/layout/Container.tsx'
+import { Table } from '../components/ui/Table.tsx'
+import { AUDIENCE_FOR, SOFTWARE_CREDITS } from '../content/site.ts'
 import { useManifest } from '../lib/manifest.ts'
 import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
-
-const PRINCIPLES = [
-  {
-    icon: <IconLock size={22} />,
-    title: 'Private by design',
-    text: 'Images are analyzed on the device and never uploaded. There are no accounts, cookies or analytics.',
-  },
-  {
-    icon: <IconEye size={22} />,
-    title: 'Transparent',
-    text: 'Test results, cut-offs, datasets and limitations are published on the Models page, including results that are not good.',
-  },
-  {
-    icon: <IconStethoscope size={22} />,
-    title: 'Safety first',
-    text: 'OpthaAI is a learning aid, not a diagnosis. Every result points people toward qualified eye care.',
-  },
-  {
-    icon: <IconHeartPulse size={22} />,
-    title: 'Free and open',
-    text: 'Built on public research data and open source software, and free for anyone to use.',
-  },
-]
 
 export default function About() {
   usePageMeta(ROUTE_META['/about'])
   const { manifest } = useManifest()
   const credits = dataCredits(manifest)
   return (
-    <>
-      <PageHeader eyebrow="About" title="About OpthaAI" lead="By Dr. Saad Islam" />
+    <Container className="pb-20">
+      <PageIntro title="About OpthaAI" />
 
-      <Section className="pb-0 sm:pb-0">
-        <Container>
-          <div className="prose-opthaai">
-            <h2 className="!mt-0">Our mission</h2>
-            <p>
-              Many eye diseases that cause permanent vision loss, such as diabetic retinopathy, glaucoma and
-              age-related macular degeneration, develop silently and are treatable when they are found early. Retinal
-              images hold a great deal of information, and AI research has shown that computers can learn to recognize
-              many of these conditions in them.
-            </p>
-            <p>
-              OpthaAI brings that research to anyone with a retinal fundus photo or an OCT scan, for free, while
-              keeping every image on the user's own device. Its goal is to help people learn about their eyes and about
-              eye disease, and to encourage timely visits to qualified eye care professionals, never to replace them.
-            </p>
-            <p>
-              <strong>OpthaAI was created by Dr. Saad Islam.</strong>
-            </p>
+      <section aria-labelledby="purpose-title" className="prose-opthaai mt-10">
+        <h2 id="purpose-title" className="!mt-0">
+          What it is for
+        </h2>
+        <p>
+          Many eye diseases that cause permanent vision loss, such as diabetic retinopathy, glaucoma and age-related
+          macular degeneration, develop silently and are treatable when they are found early. Retinal images hold a
+          great deal of information, and research has shown that computer models can learn to recognize many of these
+          conditions in them.
+        </p>
+        <p>
+          OpthaAI brings that research to anyone with a retinal fundus photo or an OCT scan, for free, and keeps every
+          image on the user's own device. Its goal is to help people learn about their eyes and about eye disease, and
+          to encourage timely visits to qualified eye care professionals, never to replace them.
+        </p>
+        <p>
+          <strong>OpthaAI is made by Dr. Saad Islam.</strong>
+        </p>
+      </section>
+
+      <section aria-labelledby="built-title" className="mt-16 max-w-[40rem]">
+        <h2 id="built-title" className="type-h2">
+          How it is built
+        </h2>
+        <dl className="mt-5 border-t-[1.5px] border-b-[1.5px] border-ink">
+          <div className="border-t border-rule py-3 first:border-t-0">
+            <dt className="inline font-serif font-[650]">Private. </dt>
+            <dd className="inline">
+              Images are analyzed on the device and never uploaded. There are no accounts, cookies or analytics.
+            </dd>
           </div>
+          <div className="border-t border-rule py-3">
+            <dt className="inline font-serif font-[650]">Open about accuracy. </dt>
+            <dd className="inline">
+              Test results, cut-offs, datasets and limitations are published on the{' '}
+              <Link to="/models">Models page</Link>, including results that are not good.
+            </dd>
+          </div>
+          <div className="border-t border-rule py-3">
+            <dt className="inline font-serif font-[650]">Careful with safety. </dt>
+            <dd className="inline">
+              OpthaAI is a learning aid, not a diagnosis. Every result points people toward qualified eye care.
+            </dd>
+          </div>
+          <div className="border-t border-rule py-3">
+            <dt className="inline font-serif font-[650]">Free. </dt>
+            <dd className="inline">
+              Built on public research data and open source software, and free for anyone to use.
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-          <h2 className="mt-12 text-2xl font-bold tracking-tight">Principles</h2>
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-            {PRINCIPLES.map((p) => (
-              <li key={p.title} className="flex gap-4 rounded-(--radius-card) border border-navy-100 bg-white p-5 shadow-card">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">{p.icon}</span>
-                <span>
-                  <span className="block font-semibold text-navy-950">{p.title}</span>
-                  <span className="mt-1 block text-sm leading-6 text-navy-700">{p.text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Container>
-      </Section>
+      <section aria-labelledby="audience-title" className="mt-16 max-w-[40rem]">
+        <h2 id="audience-title" className="type-h2">
+          Who it is for
+        </h2>
+        <ul className="bullets mt-5">
+          {AUDIENCE_FOR.map((a) => (
+            <li key={a}>{a}.</li>
+          ))}
+        </ul>
+        <p className="mt-5">
+          It is not for emergencies or for children, and it does not replace an eye examination. The home page lists{' '}
+          <Link to="/#limits">what it cannot do</Link>.
+        </p>
+      </section>
 
-      <Section id="data" aria-labelledby="data-title" className="pb-0 sm:pb-0">
-        <Container>
-          <h2 id="data-title" className="text-2xl font-bold tracking-tight">
-            Open data acknowledgement
-          </h2>
-          <p className="mt-2 max-w-3xl text-navy-700">
-            OpthaAI would not exist without the researchers, clinicians and patients who made these retinal image
-            datasets publicly available. The models were trained and tested on them.{' '}
-            {creditsSourceText(credits, manifest?.version ?? null)}{' '}
-            Listing a dataset does not imply that its authors endorse OpthaAI.
-          </p>
+      <section id="data" aria-labelledby="data-title" className="mt-16">
+        <h2 id="data-title" className="type-h2 max-w-[40rem]">
+          Open data acknowledgement
+        </h2>
+        <p className="mt-4 max-w-[40rem]">
+          OpthaAI would not exist without the researchers, clinicians and patients who made these retinal image datasets
+          publicly available. The models were trained and tested on them.{' '}
+          {creditsSourceText(credits, manifest?.version ?? null)} Listing a dataset does not imply that its authors
+          endorse OpthaAI.
+        </p>
+        <div className="max-w-[40rem]">
           <DataCreditList credits={credits} />
-          <p className="mt-6 max-w-3xl text-sm leading-6 text-navy-600">
-            The Models page lists the same datasets next to the test results of each model. The image type check also
-            learned from everyday photos (Imagenette), chest X-rays and photos of the front of the eye so that it can
-            recognize images that are not of the retina.
-          </p>
-        </Container>
-      </Section>
+        </div>
+        <p className="mt-6 max-w-[40rem] type-small">
+          The <Link to="/models">Models page</Link> lists the same datasets next to the test results of each model. The
+          image type check also learned from everyday photos (Imagenette), chest X-rays and photos of the front of the
+          eye so that it can recognize images that are not of the retina.
+        </p>
+      </section>
 
-      <Section id="software" aria-labelledby="software-title" className="pb-0 sm:pb-0">
-        <Container>
-          <h2 id="software-title" className="text-2xl font-bold tracking-tight">
-            Open source software
-          </h2>
-          <p className="mt-2 max-w-3xl text-navy-700">OpthaAI is built with these open source projects. Thank you to their maintainers.</p>
-          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+      <section id="software" aria-labelledby="software-title" className="mt-16">
+        <h2 id="software-title" className="type-h2 max-w-[40rem]">
+          Open source software
+        </h2>
+        <p className="mt-4 max-w-[40rem]">
+          OpthaAI is built with these open source projects. Thank you to their maintainers.
+        </p>
+        <Table caption="Open source software used by OpthaAI" className="mt-6" tableClassName="min-w-[36rem]" scrollHint>
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col">Used for</th>
+              <th scope="col">License</th>
+            </tr>
+          </thead>
+          <tbody>
             {SOFTWARE_CREDITS.map((s) => (
-              <li key={s.name} className="rounded-xl border border-navy-100 bg-white p-4 shadow-card">
-                <ExternalLink href={s.url}>{s.name}</ExternalLink>
-                <p className="mt-1 text-sm text-navy-700">{s.role}</p>
-                <p className="mt-1 text-xs text-navy-600">License: {s.license}</p>
-              </li>
+              <tr key={s.name}>
+                <th scope="row">
+                  <ExternalLink href={s.url}>{s.name}</ExternalLink>
+                </th>
+                <td>{s.role}</td>
+                <td className="font-sans text-[0.875rem] text-ink-2">{s.license}</td>
+              </tr>
             ))}
-          </ul>
-        </Container>
-      </Section>
+          </tbody>
+        </Table>
+      </section>
 
-      <Section>
-        <Container>
-          <div className="rounded-(--radius-card) bg-navy-950 p-6 text-navy-100 sm:p-8">
-            <h2 className="text-2xl font-bold tracking-tight text-white">Try OpthaAI</h2>
-            <p className="mt-2 max-w-2xl text-navy-200">
-              Analyze a retinal fundus photo or OCT scan privately in your browser, or start with one of the sample
-              images.
-            </p>
-            <p className="mt-1 text-sm font-medium text-brand-200">By Dr. Saad Islam</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <ButtonLink to="/analyze" rightIcon={<IconArrowRight size={16} />}>
-                Analyze an image
-              </ButtonLink>
-              <ButtonLink to="/how-it-works" variant="outline">
-                How it works
-              </ButtonLink>
-            </div>
-          </div>
-        </Container>
-      </Section>
-    </>
+      <p className="mt-12 max-w-[40rem]">
+        <Link to="/analyze">Analyze an image</Link> or read <Link to="/how-it-works">how it works</Link>.
+      </p>
+      <p className="mt-4 max-w-[40rem]">OpthaAI. By Dr. Saad Islam.</p>
+    </Container>
   )
 }

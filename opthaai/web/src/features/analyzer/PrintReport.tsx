@@ -1,12 +1,14 @@
 /**
  * Print-only header and footer of the analyzer report (hidden on screen).
- * The header shows the brand, "By Dr. Saad Islam", the date and time the
- * report was printed and the model version; the footer repeats the
- * disclaimers and that the models are not for children.
+ * The header shows the mark, "OpthaAI" and "By Dr. Saad Islam" on one line,
+ * then the date and time the report was printed and the model version,
+ * under a 1.5px ink rule; the footer repeats the disclaimers and that the
+ * models are not for children. The site's running footer adds the byline at
+ * the bottom of every printed page.
  * By Dr. Saad Islam
  */
 import { useEffect, useRef } from 'react'
-import { LogoMark } from '../../components/layout/Logo.tsx'
+import { Logo } from '../../components/layout/Logo.tsx'
 import type { Manifest } from '../../lib/manifest.ts'
 import { CHILDREN_LINE, DISCLAIMER_TEXT, EMERGENCY_LINE, PRIVACY_LINE } from './copy.ts'
 
@@ -29,29 +31,22 @@ export function PrintHeader({ manifest }: { manifest: Manifest | null }) {
 
   return (
     <div className="hidden print:block" data-testid="print-header">
-      <div className="flex items-start justify-between gap-6 border-b-2 border-navy-900 pb-3">
-        <div className="flex items-center gap-3">
-          <LogoMark size={40} />
-          <div>
-            <p className="text-xl font-bold text-navy-950">OpthaAI screening report</p>
-            <p className="text-sm font-semibold text-navy-800">By Dr. Saad Islam</p>
-          </div>
-        </div>
-        <div className="text-right text-xs leading-5 text-navy-800">
-          <p>
-            Printed: <span ref={timeRef} />
-          </p>
-          <p>Model version: {manifest?.version ?? 'unknown'}</p>
-          <p>opthaai.com</p>
-        </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b-[1.5px] border-ink pb-2">
+        <p>
+          <Logo byline size={22} />
+        </p>
+        <p className="font-sans text-[0.8125rem] leading-snug text-ink-2">
+          Screening report · Printed: <span ref={timeRef} /> · Model version: {manifest?.version ?? 'unknown'} ·
+          opthaai.com
+        </p>
       </div>
       {manifest?.stub ? (
-        <p className="mt-2 rounded border border-amber-400 px-2 py-1 text-xs font-semibold text-amber-950">
+        <p className="print-exact mt-2 border-l-[3px] border-risk-possible bg-risk-possible-bg px-3 py-1.5 font-sans text-[0.8125rem] font-semibold text-ink">
           Demo models: predictions are random placeholders. Do not use them for any decision.
         </p>
       ) : null}
-      <p className="mt-2 text-xs leading-5 text-navy-800">
-        <strong>Screening aid, not a diagnosis.</strong> {DISCLAIMER_TEXT}
+      <p className="mt-2 font-serif text-[0.875rem] leading-normal text-ink-2">
+        <strong className="text-ink">Screening aid, not a diagnosis.</strong> {DISCLAIMER_TEXT}
       </p>
     </div>
   )
@@ -59,18 +54,21 @@ export function PrintHeader({ manifest }: { manifest: Manifest | null }) {
 
 export function PrintFooter() {
   return (
-    <div className="hidden border-t border-navy-300 pt-3 text-xs leading-5 text-navy-800 print:block" data-testid="print-footer">
+    <div
+      className="hidden border-t-[1.5px] border-ink pt-3 font-serif text-[0.875rem] leading-normal text-ink-2 print:block"
+      data-testid="print-footer"
+    >
       <p>
-        <strong>Emergency:</strong> {EMERGENCY_LINE}
+        <strong className="text-ink">Emergency:</strong> {EMERGENCY_LINE}
       </p>
       <p className="mt-1">
-        <strong>Not a medical device. Not a diagnosis.</strong> {DISCLAIMER_TEXT} Probabilities are independent
-        estimates per condition and do not add up to 100%. {PRIVACY_LINE}
+        <strong className="text-ink">Not a medical device. Not a diagnosis.</strong> {DISCLAIMER_TEXT} Probabilities are
+        independent estimates per condition and do not add up to 100%. {PRIVACY_LINE}
       </p>
       <p className="mt-1" data-testid="print-children">
         {CHILDREN_LINE}
       </p>
-      <p className="mt-1 font-semibold">OpthaAI (opthaai.com). By Dr. Saad Islam.</p>
+      <p className="mt-1 font-semibold text-ink">OpthaAI (opthaai.com). By Dr. Saad Islam.</p>
     </div>
   )
 }

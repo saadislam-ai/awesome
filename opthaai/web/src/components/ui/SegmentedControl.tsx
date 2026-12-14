@@ -1,5 +1,6 @@
 /**
- * Segmented control: a radio group styled as connected buttons.
+ * Segmented control: a radio group styled as connected buttons (one
+ * outlined strip, thin dividers, the selected option filled with ink).
  * Keyboard: Tab focuses the selected option, arrow keys move and select.
  * Disabled options use aria-disabled (not the disabled attribute) so a
  * focused option keeps focus when the group becomes disabled, for example
@@ -84,7 +85,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div className={className}>
       {showLabel ? (
-        <div id={labelId} className="mb-1.5 text-sm font-medium text-navy-900">
+        <div id={labelId} className="mb-1.5 font-sans text-[0.875rem] leading-snug font-bold text-ink">
           {label}
         </div>
       ) : null}
@@ -92,7 +93,7 @@ export function SegmentedControl<T extends string>({
         role="radiogroup"
         aria-label={showLabel ? undefined : label}
         aria-labelledby={showLabel ? labelId : undefined}
-        className="inline-flex flex-wrap gap-1 rounded-xl border border-navy-100 bg-navy-50 p-1"
+        className="inline-flex max-w-full flex-wrap rounded-ctl border-[1.5px] border-rule-strong"
       >
         {options.map((o, i) => {
           const checked = o.value === value
@@ -113,11 +114,10 @@ export function SegmentedControl<T extends string>({
               }}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cn(
-                'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors',
-                size === 'sm' ? 'min-h-8 px-3 text-sm' : 'min-h-10 px-4 text-[0.95rem]',
-                checked
-                  ? 'bg-white text-navy-950 shadow-sm ring-1 ring-navy-200'
-                  : 'text-navy-600 hover:bg-white/70 hover:text-navy-900 aria-disabled:hover:bg-transparent aria-disabled:hover:text-navy-600',
+                'inline-flex items-center justify-center gap-1.5 font-sans leading-tight font-semibold whitespace-nowrap',
+                i > 0 && 'border-l border-rule-strong',
+                size === 'sm' ? 'min-h-9 px-2.5 text-[0.875rem]' : 'min-h-10 px-3 text-[0.9375rem]',
+                checked ? 'bg-ink text-white' : 'bg-paper text-ink hover:bg-paper-2 aria-disabled:hover:bg-paper',
                 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
               )}
             >

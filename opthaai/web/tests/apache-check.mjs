@@ -365,6 +365,8 @@ async function mainChecks(s) {
   const js = assets.find((a) => a.endsWith('.js'))
   const css = assets.find((a) => a.endsWith('.css'))
   const worker = readdirSync(join(DIST, 'assets')).find((f) => /^inference\.worker-.*\.js$/.test(f))
+  const font = readdirSync(join(DIST, 'assets')).find((f) => f.endsWith('.woff2'))
+  check(Boolean(font), 'dist/assets has the self-hosted .woff2 fonts')
   const manifest = JSON.parse(readFileSync(join(DIST, 'models', 'manifest.json'), 'utf8'))
   const models = [manifest.gate.file, manifest.models.fundus.file, manifest.models.oct.file]
   const sample = readdirSync(join(DIST, 'samples'))[0]
@@ -374,6 +376,7 @@ async function mainChecks(s) {
     [js, null, 'text/javascript; charset=utf-8', YEAR],
     [`/assets/${worker}`, null, 'text/javascript; charset=utf-8', YEAR],
     [css, null, 'text/css; charset=utf-8', YEAR],
+    [font && `/assets/${font}`, null, 'font/woff2', YEAR],
     ['/ort/ort-wasm-simd-threaded.mjs', null, 'text/javascript; charset=utf-8', YEAR],
     ['/ort/ort-wasm-simd-threaded.wasm', null, 'application/wasm', YEAR],
     ...models.map((f) => [`/models/${f}`, null, 'application/octet-stream', /-[0-9a-f]{8}\.onnx$/.test(f) ? YEAR : SHORT]),

@@ -42,37 +42,37 @@ export const ROUTE_META = {
   '/analyze': {
     title: 'Analyze an eye image',
     description:
-      'Upload a retinal fundus photo or OCT scan and get AI estimates for common eye conditions, computed privately on your device. Not a diagnosis.',
+      'Add a retinal fundus photo or an OCT B-scan and see an estimate for each condition the models check. The analysis runs in your browser and the image is not uploaded. Not a diagnosis.',
   },
   '/how-it-works': {
     title: 'How it works',
     description:
-      'How OpthaAI analyzes retinal fundus photos and OCT scans in your browser: image type check, preprocessing, EfficientNet models, calibrated probabilities, risk bands and heatmaps.',
+      'How OpthaAI reads a fundus photo or OCT scan in your browser: the image type check, how the image is prepared, the models, what the percentages and bands mean, and the heatmaps.',
   },
   '/models': {
     title: 'Models and accuracy',
     description:
-      'OpthaAI model card: test results for each condition (AUC, sensitivity, specificity, results per dataset), how the percentages and cut-offs were set, datasets, file sizes and known limitations of the fundus and OCT models.',
+      'Test results for each condition the OpthaAI models check (AUC, sensitivity and specificity, results per dataset), how the cut-offs were set, the datasets, file sizes and known limits.',
   },
   '/conditions': {
     title: 'Eye conditions guide',
     description:
-      'Plain-language guide to the eye conditions OpthaAI screens for: diabetic retinopathy, glaucoma, AMD, cataract, macular edema and more. Symptoms, risk factors, treatment and urgency.',
+      'The eye conditions OpthaAI checks for, in plain language: diabetic retinopathy, glaucoma, macular degeneration and others, with symptoms, risk factors, treatment and how soon to get them checked.',
   },
   '/privacy': {
     title: 'Privacy',
     description:
-      'OpthaAI analyzes your eye images on your own device. Images are never uploaded, stored or shared. No cookies, no accounts, no analytics.',
+      'OpthaAI analyzes eye images in your own browser. Images are never uploaded, stored or shared, and the site uses no cookies, accounts or analytics.',
   },
   '/disclaimer': {
     title: 'Terms and medical disclaimer',
     description:
-      'Terms of use and medical disclaimer for OpthaAI: an educational screening aid for retinal images, not a medical device and not a diagnosis.',
+      'Terms of use and medical disclaimer for OpthaAI, an educational screening aid for retinal photos and OCT scans. It is not a medical device and not a diagnosis.',
   },
   '/about': {
     title: 'About',
     description:
-      'About OpthaAI, a free in-browser AI screening aid for retinal fundus photos and OCT scans, created by Dr. Saad Islam. Mission, data sources and open source credits.',
+      'What OpthaAI is for, how it is built, who it is for, and the research datasets and open source software it uses. OpthaAI is made by Dr. Saad Islam.',
   },
 } as const satisfies Record<string, PageMeta & { description: string }>
 

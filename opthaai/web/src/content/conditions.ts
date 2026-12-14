@@ -130,7 +130,7 @@ const fundus: ConditionContent[] = [
     aiLooksFor:
       'Microaneurysms (tiny red dots), dot and blot hemorrhages, hard exudates (bright yellow deposits), cotton wool spots (pale fluffy patches), beaded veins and abnormal new vessels. The fundus model also estimates the severity grade on the five-step international scale: no DR, mild, moderate or severe non-proliferative, and proliferative.',
     imageLimit:
-      'A single photo of the central retina can miss changes in the periphery, and it cannot measure retinal swelling the way an OCT scan can. The AI also often misses mild (early) diabetic retinopathy, which shows only a few tiny changes, so a Low result does not rule it out: keep up your regular diabetic eye screening.',
+      'A single photo of the central retina can miss changes in the periphery, and it cannot measure retinal swelling the way an OCT scan can. The model also often misses mild (early) diabetic retinopathy, which shows only a few tiny changes, so a Low result does not rule it out: keep up your regular diabetic eye screening.',
     sources: [
       { publisher: 'National Eye Institute (US)', title: 'Diabetic retinopathy', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/diabetic-retinopathy' },
       { publisher: 'NHS (UK)', title: 'Diabetic retinopathy', url: 'https://www.nhs.uk/conditions/diabetic-retinopathy/' },
@@ -694,7 +694,7 @@ const oct: ConditionContent[] = [
     aiLooksFor:
       'A thickened retina, dark cyst-like pockets of fluid within the retina, fluid under the retina, and small bright spots (exudates).',
     imageLimit:
-      'A single B-scan shows one slice through the macula, so swelling away from that slice can be missed, and the AI does not measure retinal thickness the way the thickness map of an OCT device does. It also cannot tell swelling caused by diabetes from swelling with other causes, such as a vein occlusion. A Low result does not rule out diabetic macular edema: keep up your diabetic eye checks.',
+      'A single B-scan shows one slice through the macula, so swelling away from that slice can be missed, and the model does not measure retinal thickness the way the thickness map of an OCT device does. It also cannot tell swelling caused by diabetes from swelling with other causes, such as a vein occlusion. A Low result does not rule out diabetic macular edema: keep up your diabetic eye checks.',
     sources: [
       { publisher: 'National Eye Institute (US)', title: 'Macular edema', url: 'https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/macular-edema' },
       { publisher: 'American Academy of Ophthalmology', title: 'What is macular edema?', url: 'https://www.aao.org/eye-health/diseases/what-is-macular-edema' },

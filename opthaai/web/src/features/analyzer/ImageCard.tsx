@@ -3,15 +3,17 @@
  * an Auto / Fundus photo / OCT scan override, analysis status and, when done,
  * the full result (summary, heatmap, conditions, DR severity, quality hints,
  * next steps, timing).
+ *
+ * No card box: the head row (thumbnail, file name, what it was analyzed as,
+ * the image type control, Print and Remove as text buttons), then the
+ * result. The page puts a 1.5px ink rule between images.
  * By Dr. Saad Islam
  */
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Badge } from '../../components/ui/Badge.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { Callout } from '../../components/ui/Callout.tsx'
 import { ProgressBar } from '../../components/ui/ProgressBar.tsx'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx'
-import { IconAlertTriangle, IconFlask, IconInfo, IconLock, IconPrinter, IconRefresh, IconTrash } from '../../components/ui/icons.tsx'
 import type { GateResult, ModelResult } from '../../lib/inference-protocol.ts'
 import { overallOutcomes } from '../../components/content/modelCard.ts'
 import { formatBytes, modalityLabel, type Manifest } from '../../lib/manifest.ts'
@@ -21,11 +23,10 @@ import { cn } from '../../lib/cn.ts'
 import { shortName } from './files.ts'
 import { ConditionList } from './ConditionList.tsx'
 import { HeatmapViewer } from './HeatmapViewer.tsx'
-import { heatmapShownFor, type HeatmapView } from './heatmapView.ts'
+import { heatmapShownFor, modalityInSentence, type HeatmapView } from './heatmapView.ts'
 import {
   BUSY_STATUSES,
   CHOICE_LABEL,
-  MODALITY_NOUN,
   MODALITY_PHRASE,
   MODEL_PHRASE,
   type AnalyzerItem,
@@ -128,15 +129,12 @@ export const ImageCard = memo(function ImageCard({ item, manifest, index, total,
       data-gate-suggested={item.gate?.suggested ?? ''}
       aria-busy={busy || undefined}
       tabIndex={-1}
-      className={cn(
-        'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
-        'report-card rounded-(--radius-card) border border-navy-100 bg-white shadow-card print:rounded-none print:border-0 print:shadow-none',
-        (printExcluded || !done) && 'print:hidden',
-        printBreak && 'print-break-before',
-      )}
+      // Focused by script when the image is added (so Tab continues from it): no outline around the whole result.
+      data-focus-target=""
+      className={cn('report-card', (printExcluded || !done) && 'print:hidden', printBreak && 'print-break-before')}
     >
       <CardHeader item={item} titleId={titleId} index={index} total={total} busy={busy} onPrint={onPrint} />
-      <div className="border-t border-navy-100 p-4 sm:p-6 print:border-0 print:p-0 print:pt-3">
+      <div className="mt-6 print:mt-3">
         {busy ? <BusyState item={item} /> : null}
         {item.status === 'needs-modality' ? <NeedsModality item={item} /> : null}
         {item.status === 'error' ? <ErrorState item={item} /> : null}
@@ -170,119 +168,104 @@ function CardHeader({
   const r = item.result
   const done = item.status === 'done' && !!r
   const dims = item.dims
+  const size = `${formatBytes(item.size)}${dims ? `, ${dims.naturalWidth} × ${dims.naturalHeight} pixels` : ''}${dims?.downscaled ? ' (reduced for analysis)' : ''}.`
   return (
-    <header className="flex flex-col gap-4 p-4 sm:p-6 print:p-0 print:pb-2">
-      <div className="flex items-start gap-3 sm:gap-4">
-        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-navy-950 ring-1 ring-navy-200 sm:h-20 sm:w-20">
-          {thumbOk ? (
-            <img
-              src={item.previewUrl}
-              alt={`Thumbnail of ${item.name}`}
-              className="h-full w-full object-cover"
-              onError={() => setThumbOk(false)}
-            />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center text-navy-300">
-              <IconAlertTriangle size={22} />
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-navy-500 print:hidden">
-            Image {index + 1} of {total}
-            {item.source === 'sample' ? ' (sample)' : ''}
-          </p>
-          <h3 id={titleId} className="truncate text-base font-semibold sm:text-lg" title={item.name}>
-            {shortName(item.name, 60)}
-          </h3>
-          <p className="mt-0.5 text-xs text-navy-600">
-            {formatBytes(item.size)}
-            {dims ? `, ${dims.naturalWidth} x ${dims.naturalHeight} pixels` : ''}
-            {dims?.downscaled ? ' (reduced for analysis)' : ''}
-          </p>
-          {dims?.transparencyLost ? (
-            <p className="mt-0.5 text-xs text-amber-900" data-testid="transparency-note">
-              This image has transparent areas that this browser read as black, which can change the result. A JPG or a
-              PNG without transparency is more reliable.
-            </p>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1 print:hidden">
-          {done && onPrint ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              leftIcon={<IconPrinter size={16} />}
-              onClick={() => onPrint(item.id)}
-              className="max-sm:hidden"
-            >
-              Print
-              <span className="sr-only"> the result for {item.name}</span>
-            </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="ghost"
-            leftIcon={<IconTrash size={16} />}
-            onClick={() => removeAndRefocus(item.id)}
-            data-testid="remove-image"
-          >
-            <span className="max-sm:sr-only">Remove</span>
-            <span className="sr-only"> {item.name}</span>
-          </Button>
-        </div>
-      </div>
-      <div className="-mt-1 flex flex-wrap items-center gap-2 empty:hidden">
-        {done ? (
-          <span className="inline-flex flex-wrap items-baseline gap-x-1 rounded-2xl bg-navy-50 px-2.5 py-0.5 text-xs font-semibold text-navy-900 ring-1 ring-navy-200 ring-inset">
-            <span>Analyzed as {MODALITY_NOUN[r.kind]}</span>
-            <span className="font-normal text-navy-700">({sourceText(item.resultSource, gate)})</span>
+    <header className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 border-b border-rule pb-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] print:pb-2">
+      <div className="row-span-2 h-16 w-16 shrink-0 overflow-hidden bg-black sm:row-span-1 sm:h-20 sm:w-20">
+        {thumbOk ? (
+          <img
+            src={item.previewUrl}
+            alt={`Thumbnail of ${item.name}`}
+            className="h-full w-full object-cover"
+            onError={() => setThumbOk(false)}
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center p-1 text-center font-sans text-[0.75rem] leading-tight text-white">
+            No preview
           </span>
-        ) : null}
-        {gate && !done ? (
-          gate.suggested ? (
-            <Badge tone="brand" title={gateSummary(gate)}>
-              Detected: {modalityLabel(gate.suggested)} ({formatPercent(gate.top.p, [gate.minConfidence])})
-            </Badge>
-          ) : (
-            <Badge tone="warning" icon={<IconAlertTriangle size={12} />} title={gateSummary(gate)}>
-              Image type unclear
-            </Badge>
-          )
-        ) : null}
-        {!gate && busy ? <Badge tone="neutral">Checking image type</Badge> : null}
+        )}
       </div>
-      <ModalityControl item={item} busy={busy} />
+      <div className="min-w-0">
+        <p className="font-sans text-[0.875rem] text-ink-3 print:hidden">
+          Image {index + 1} of {total}
+          {item.source === 'sample' ? ' (sample)' : ''}
+        </p>
+        <h3 id={titleId} className="truncate font-sans text-base leading-snug font-bold" title={item.name}>
+          {shortName(item.name, 60)}
+        </h3>
+        <p className="mt-0.5 font-serif text-[0.9375rem] leading-normal text-ink-2">
+          {done ? (
+            <>
+              Analyzed as {r.kind === 'oct' ? 'an' : 'a'} <strong className="font-semibold text-ink">{modalityInSentence(r.kind)}</strong> (
+              {sourceText(item.resultSource, gate)}).{' '}
+            </>
+          ) : gate ? (
+            gate.suggested ? (
+              <span title={gateSummary(gate)}>
+                Detected: <strong className="font-semibold text-ink">{modalityLabel(gate.suggested)}</strong> (
+                {formatPercent(gate.top.p, [gate.minConfidence])}).{' '}
+              </span>
+            ) : (
+              <span title={gateSummary(gate)}>
+                <strong className="font-sans text-[0.875rem] font-bold text-risk-possible">Image type unclear.</strong>{' '}
+              </span>
+            )
+          ) : busy ? (
+            <>Checking image type. </>
+          ) : null}
+          {size}
+        </p>
+        {dims?.transparencyLost ? (
+          <p className="mt-1 font-serif text-[0.875rem] leading-normal text-risk-possible" data-testid="transparency-note">
+            This image has transparent areas that this browser read as black, which can change the result. A JPG or a
+            PNG without transparency is more reliable.
+          </p>
+        ) : null}
+        <ModalityControl item={item} busy={busy} />
+      </div>
+      <div className="col-start-2 mt-2 flex items-center gap-x-4 sm:col-start-3 sm:row-start-1 sm:mt-0 print:hidden">
+        {done && onPrint ? (
+          <Button size="sm" variant="ghost" onClick={() => onPrint(item.id)}>
+            Print
+            <span className="sr-only"> the result for {item.name}</span>
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" onClick={() => removeAndRefocus(item.id)} data-testid="remove-image">
+          Remove
+          <span className="sr-only"> {item.name}</span>
+        </Button>
+      </div>
     </header>
   )
 }
 
 function ModalityControl({ item, busy }: { item: AnalyzerItem; busy: boolean }) {
   const gate = item.gate
-  const hintId = useId()
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-navy-50/70 p-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-navy-900">Image type</p>
-        <p id={hintId} className="text-xs leading-5 text-navy-600">
-          {gate
-            ? `Image type check: ${gateSummary(gate)}.`
-            : 'Auto uses the image type check. You can always choose the type yourself.'}
+    <div className="mt-2 print:hidden">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <p className="font-sans text-[0.875rem] font-semibold text-ink">
+          Image type
         </p>
+        <SegmentedControl<ModalityChoice>
+          label={`Image type for ${item.name}`}
+          size="sm"
+          value={item.choice}
+          onChange={(v) => analyzerStore.setChoice(item.id, v)}
+          options={CHOICES.map((c) => ({
+            value: c,
+            label: CHOICE_LABEL[c],
+            disabled: busy,
+            description:
+              c === 'auto' ? 'Use the automatic image type check' : `Analyze as ${MODALITY_PHRASE[c as 'fundus' | 'oct']}`,
+          }))}
+        />
       </div>
-      <SegmentedControl<ModalityChoice>
-        label={`Image type for ${item.name}`}
-        size="sm"
-        value={item.choice}
-        onChange={(v) => analyzerStore.setChoice(item.id, v)}
-        options={CHOICES.map((c) => ({
-          value: c,
-          label: CHOICE_LABEL[c],
-          disabled: busy,
-          description:
-            c === 'auto' ? 'Use the automatic image type check' : `Analyze as ${MODALITY_PHRASE[c as 'fundus' | 'oct']}`,
-        }))}
-      />
+      <p className="mt-1 font-sans text-[0.8125rem] leading-normal text-ink-3">
+        {gate
+          ? `Image type check: ${gateSummary(gate)}.`
+          : 'Auto uses the image type check. You can always choose the type yourself.'}
+      </p>
     </div>
   )
 }
@@ -317,7 +300,7 @@ function BusyState({ item }: { item: AnalyzerItem }) {
   const downloading = dl && dl.stage === 'download'
   const compiling = dl && dl.stage === 'compile'
   return (
-    <div className="space-y-2" data-testid="item-busy">
+    <div className="max-w-[40rem] space-y-2" data-testid="item-busy">
       <ProgressBar
         label={
           downloading
@@ -333,9 +316,7 @@ function BusyState({ item }: { item: AnalyzerItem }) {
             : undefined
         }
       />
-      <p className="inline-flex items-center gap-1.5 text-xs text-navy-600">
-        <IconLock size={13} /> Running on this device. Nothing is uploaded.
-      </p>
+      <p className="font-sans text-[0.875rem] text-ink-3">Running on this device. Nothing is uploaded.</p>
     </div>
   )
 }
@@ -343,7 +324,7 @@ function BusyState({ item }: { item: AnalyzerItem }) {
 function NeedsModality({ item }: { item: AnalyzerItem }) {
   const gate = item.gate
   return (
-    <div data-testid="needs-modality">
+    <div className="max-w-[40rem]" data-testid="needs-modality">
       <Callout tone="warning" title="This does not look like a retinal photo or OCT scan">
         <p>
           {gate?.top.label === 'other'
@@ -353,14 +334,14 @@ function NeedsModality({ item }: { item: AnalyzerItem }) {
           retina. Photos of the outside of the eye, faces or other images give meaningless results.
         </p>
         <p className="mt-2">If you are sure this is one of them, choose the type to continue. Otherwise remove the image.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => chooseAndKeepFocus(item.id, 'fundus')} data-testid="choose-fundus">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button size="sm" variant="outline" onClick={() => chooseAndKeepFocus(item.id, 'fundus')} data-testid="choose-fundus">
             Analyze as fundus photo
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => chooseAndKeepFocus(item.id, 'oct')} data-testid="choose-oct">
+          <Button size="sm" variant="outline" onClick={() => chooseAndKeepFocus(item.id, 'oct')} data-testid="choose-oct">
             Analyze as OCT scan
           </Button>
-          <Button size="sm" variant="outline" leftIcon={<IconTrash size={16} />} onClick={() => removeAndRefocus(item.id)}>
+          <Button size="sm" variant="ghost" onClick={() => removeAndRefocus(item.id)}>
             Remove image
           </Button>
         </div>
@@ -371,21 +352,21 @@ function NeedsModality({ item }: { item: AnalyzerItem }) {
 
 function ErrorState({ item }: { item: AnalyzerItem }) {
   return (
-    <Callout tone="danger" title="This image could not be analyzed">
+    <Callout tone="warning" title="This image could not be analyzed" className="max-w-[40rem]">
       <p data-testid="item-error">{item.error}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         {needsReload(item.error) ? (
           // The site was (or may have been) updated since this page was opened: the message asks to reload, so offer it (results are kept until then).
-          <Button size="sm" variant="secondary" leftIcon={<IconRefresh size={16} />} onClick={() => window.location.reload()} data-testid="reload-page">
+          <Button size="sm" variant="outline" onClick={() => window.location.reload()} data-testid="reload-page">
             Reload page
           </Button>
         ) : null}
         {item.retryable ? (
-          <Button size="sm" variant="secondary" leftIcon={<IconRefresh size={16} />} onClick={() => retryAndKeepFocus(item.id)}>
+          <Button size="sm" variant="outline" onClick={() => retryAndKeepFocus(item.id)}>
             Try again
           </Button>
         ) : null}
-        <Button size="sm" variant="outline" leftIcon={<IconTrash size={16} />} onClick={() => removeAndRefocus(item.id)}>
+        <Button size="sm" variant="ghost" onClick={() => removeAndRefocus(item.id)}>
           Remove image
         </Button>
       </div>
@@ -435,32 +416,48 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
   const t = result.timing
   const gateMs = gate?.timing.totalMs ?? 0
 
+  const quality =
+    result.quality.warnings.length > 0 ? (
+      <div data-testid="quality-warnings" className="mt-4">
+        <Callout tone="info" title="Image quality">
+          <ul className="list-disc space-y-1 pl-5 text-[0.9375rem]">
+            {result.quality.warnings.map((w) => (
+              <li key={w.code}>{w.message}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[0.9375rem] text-ink-2">These are hints only; the analysis still ran.</p>
+        </Callout>
+      </div>
+    ) : (
+      <p className="mt-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
+        <strong className="font-[650] text-ink">Image quality.</strong> No obvious problems detected (very dark, low
+        contrast or blurry images reduce reliability).
+      </p>
+    )
+
   return (
-    <div className="space-y-6" data-testid="model-result">
+    <div data-testid="model-result">
       {result.stub ? (
-        <p className="print-exact inline-flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">
-          <IconFlask size={16} className="mt-0.5 shrink-0 text-amber-800" />
-          <span>
-            <strong className="font-semibold">Demo models, predictions are random.</strong> The trained models are not
-            installed yet, so these numbers are placeholders.
-          </span>
+        <p className="print-exact mb-6 max-w-[40rem] border-l-[3px] border-risk-possible bg-risk-possible-bg px-4 py-3 font-sans text-[0.9375rem] leading-normal text-ink">
+          <strong className="font-bold">Demo models, predictions are random.</strong> The trained models are not
+          installed yet, so these numbers are placeholders.
         </p>
       ) : null}
 
       {userOverrodeUnsure ? (
-        <Callout tone="warning" icon={<IconAlertTriangle />}>
+        <Callout tone="warning" className="mb-6 max-w-[40rem]">
           You chose to analyze this image as {MODALITY_PHRASE[result.kind]}, but the image type check was not confident
           that it is one. If it is not, these results are meaningless.
         </Callout>
       ) : null}
       {userContradicts && gate?.suggested ? (
-        <Callout tone="warning" icon={<IconAlertTriangle />}>
+        <Callout tone="warning" className="mb-6 max-w-[40rem]">
           You chose {MODALITY_PHRASE[result.kind]}, but the image type check suggested {MODALITY_PHRASE[gate.suggested]} (
           {formatPercent(gate.top.p, [gate.minConfidence])}). Check that the image type is right.
         </Callout>
       ) : null}
       {sampleUnsure ? (
-        <Callout tone="neutral" icon={<IconInfo />}>
+        <Callout tone="neutral" className="mb-6 max-w-[40rem]">
           The image type check was unsure about this sample, so it was analyzed as {MODALITY_PHRASE[result.kind]}, the
           known type of the sample.
         </Callout>
@@ -474,8 +471,12 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
         overall={overall}
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8 print:grid print:grid-cols-[16rem_minmax(0,1fr)] print:gap-5">
-        <div ref={heatmapRef} className="lg:sticky lg:top-24 lg:self-start print:static">
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 print:grid-cols-[62mm_minmax(0,1fr)] print:gap-[6mm]">
+        {/* Sticky only when the window is tall enough to show the whole viewer column. */}
+        <div
+          ref={heatmapRef}
+          className="min-w-0 self-start [@media(min-width:64rem)_and_(min-height:56rem)]:sticky [@media(min-width:64rem)_and_(min-height:56rem)]:top-4 print:static"
+        >
           <HeatmapViewer
             result={result}
             tasks={camTasks}
@@ -485,9 +486,11 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
             onViewChange={setView}
             previewUrl={item.previewUrl}
             fileName={item.name}
-          />
+          >
+            {quality}
+          </HeatmapViewer>
         </div>
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0">
           <ConditionList
             result={result}
             diseases={summary.diseases}
@@ -496,39 +499,17 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
             onShowHeatmap={showHeatmap}
             heatmapAvailable={!!result.cam}
           />
-          {result.quality.warnings.length > 0 ? (
-            <div data-testid="quality-warnings">
-              <Callout tone="info" title="Image quality">
-                <ul className="list-disc space-y-1 pl-5">
-                  {result.quality.warnings.map((w) => (
-                    <li key={w.code}>{w.message}</li>
-                  ))}
-                </ul>
-                <p className="mt-1.5 text-xs">These are hints only; the analysis still ran.</p>
-              </Callout>
-            </div>
-          ) : (
-            <p className="text-sm text-navy-600">
-              <span className="font-medium text-navy-800">Image quality:</span> no obvious problems detected (very dark,
-              low contrast or blurry images reduce reliability).
-            </p>
-          )}
         </div>
       </div>
 
       <NextSteps step={step} />
 
-      <p className="text-xs leading-5 text-navy-600" data-testid="timing">
-        <IconLock size={14} className="mr-1.5 inline-block align-[-2px] text-brand-700" />
-        <span>
-          Processed on your device in {((t.totalMs + gateMs) / 1000).toFixed(1)} s (image type check{' '}
-          {Math.round(gateMs)} ms, preprocessing {Math.round(t.preprocessMs)} ms, AI model {Math.round(t.inferenceMs)} ms
-          {t.loadMs > 50 ? `, model loading ${(t.loadMs / 1000).toFixed(1)} s` : ''}). Your image was not uploaded.
-        </span>
-        <span className="text-navy-500">
-          {' '}Model version {result.manifestVersion}
-          {item.completedAt ? `, analyzed ${new Date(item.completedAt).toLocaleString()}` : ''}.
-        </span>
+      <p className="mt-3 font-sans text-[0.875rem] leading-normal text-ink-3" data-testid="timing">
+        Processed on your device in {((t.totalMs + gateMs) / 1000).toFixed(1)} s (image type check{' '}
+        {Math.round(gateMs)} ms, preprocessing {Math.round(t.preprocessMs)} ms, AI model {Math.round(t.inferenceMs)} ms
+        {t.loadMs > 50 ? `, model loading ${(t.loadMs / 1000).toFixed(1)} s` : ''}). Your image was not uploaded. Model
+        version {result.manifestVersion}
+        {item.completedAt ? `, analyzed ${new Date(item.completedAt).toLocaleString()}` : ''}.
       </p>
     </div>
   )

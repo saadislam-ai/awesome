@@ -14,9 +14,9 @@
  * running footer at the scroll offset the page had when printing started,
  * so from a scrolled page it fell off every printed page (and with it the
  * byline). The page scrolls to the top on `beforeprint` and back on
- * `afterprint`, with behavior 'instant' because html has scroll-behavior:
- * smooth (a smooth scroll would not have moved yet when the page is laid out
- * for print).
+ * `afterprint`, with behavior 'instant' so a smooth scroll setting (from a
+ * user style sheet, for example) cannot leave the page unmoved when it is
+ * laid out for print.
  * By Dr. Saad Islam
  */
 import { useEffect, useRef } from 'react'
@@ -80,7 +80,7 @@ export function Layout() {
     <div className="print-page flex min-h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only z-50 rounded-lg bg-navy-950 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2.5 focus:shadow-lg"
+        className="sr-only z-50 font-sans font-bold focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:bg-paper focus:px-4 focus:py-2.5 focus:text-ink focus:no-underline focus:[box-shadow:none] focus:outline-3 focus:outline-offset-0 focus:outline-ink focus:outline-solid"
       >
         Skip to main content
       </a>

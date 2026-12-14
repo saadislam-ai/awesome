@@ -1,52 +1,54 @@
 /**
- * OpthaAI logo: inline SVG eye mark plus the wordmark.
+ * OpthaAI logo: a small line drawing of a fundus photo (the circular frame,
+ * the optic disc, two vessel arcades leaving it and the fovea) in one color
+ * (currentColor), plus the "OpthaAI" wordmark in the text serif.
+ * The same drawing is used for the favicons (scripts/make-brand-assets.mjs).
  * By Dr. Saad Islam
  */
 import { cn } from '../../lib/cn.ts'
 
-export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
+export function LogoMark({ size = 24, className }: { size?: number | string; className?: string }) {
   return (
     <svg
+      viewBox="0 0 24 24"
       width={size}
       height={size}
-      viewBox="0 0 40 40"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
       aria-hidden="true"
       focusable="false"
       className={cn('shrink-0', className)}
     >
-      <rect width="40" height="40" rx="11" fill="#152943" />
-      <path d="M5.5 20c3.6-6.2 8.8-9.3 14.5-9.3S30.9 13.8 34.5 20c-3.6 6.2-8.8 9.3-14.5 9.3S9.1 26.2 5.5 20Z" fill="#fff" />
-      <circle cx="20" cy="20" r="6.4" fill="#20a69a" />
-      <circle cx="20" cy="20" r="6.4" fill="none" stroke="#136b65" strokeWidth="1.2" />
-      <circle cx="20" cy="20" r="2.7" fill="#0c1a2e" />
-      <circle cx="22.3" cy="17.8" r="1.2" fill="#fff" />
+      <circle cx="12" cy="12" r="10.2" />
+      <circle cx="15.6" cy="11" r="2.3" fill="currentColor" stroke="none" />
+      <path d="M14 9.4C11 6.3 7.6 5.7 4.7 7.3" />
+      <path d="M14 12.7C11 15.9 7.6 16.7 4.5 15.3" />
+      <path d="M17.5 9.3c1.1-1.5 2.1-2.3 3.2-2.7" />
+      <circle cx="8.6" cy="11.6" r="0.9" fill="currentColor" stroke="none" />
     </svg>
   )
 }
 
 export interface LogoProps {
-  /** Show the "By Dr. Saad Islam" byline under the wordmark. */
+  /** Show the "By Dr. Saad Islam" byline after the wordmark, on the same baseline. */
   byline?: boolean
-  /** Light text for dark backgrounds. */
-  inverted?: boolean
+  /** Size of the mark in pixels (default 24). */
   size?: number
   className?: string
 }
 
-export function Logo({ byline = false, inverted = false, size = 36, className }: LogoProps) {
+/** Mark and wordmark, optionally followed by the byline. One color (ink). */
+export function Logo({ byline = false, size = 24, className }: LogoProps) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <LogoMark size={size} />
-      <span className="flex flex-col leading-none">
-        <span className={cn('text-xl font-bold tracking-tight', inverted ? 'text-white' : 'text-navy-950')}>
-          Optha<span className={inverted ? 'text-brand-300' : 'text-brand-700'}>AI</span>
-        </span>
-        {byline ? (
-          <span className={cn('mt-1 text-[0.7rem] font-medium tracking-wide whitespace-nowrap', inverted ? 'text-navy-200' : 'text-navy-600')}>
-            By Dr. Saad Islam
-          </span>
-        ) : null}
+    <span className={cn('inline-flex flex-wrap items-baseline gap-x-[0.6rem] text-ink', className)}>
+      {/* Baseline aligned: the mark is centred on its own (self-center), so the line's baseline comes from "OpthaAI". */}
+      <span className="inline-flex items-baseline gap-2 font-serif text-[1.375rem] leading-none font-[640] [letter-spacing:-0.01em]">
+        <LogoMark size={size} className="relative top-[0.05em] self-center" />
+        OpthaAI
       </span>
+      {byline ? <span className="font-serif text-base whitespace-nowrap text-ink-2 italic">By Dr. Saad Islam</span> : null}
     </span>
   )
 }

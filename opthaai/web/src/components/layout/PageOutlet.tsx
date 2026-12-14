@@ -21,7 +21,6 @@ import { Component, Suspense, useEffect, useState, type ErrorInfo, type ReactNod
 import { Outlet, useLocation } from 'react-router-dom'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Callout } from '../ui/Callout.tsx'
-import { IconRefresh } from '../ui/icons.tsx'
 import { Spinner } from '../ui/Spinner.tsx'
 import { Container } from './Container.tsx'
 
@@ -38,10 +37,10 @@ export function PageLoading() {
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4 py-16" data-testid="page-loading">
       {/* The status region exists from the start, so adding the text is announced. */}
-      <p role="status" className="flex items-center gap-3 text-base text-navy-700">
+      <p role="status" className="flex items-center gap-3 font-sans text-base text-ink-2">
         {visible ? (
           <>
-            <Spinner size={22} label="" className="text-brand-700" />
+            <Spinner label="" />
             <span>Loading the page...</span>
           </>
         ) : null}
@@ -102,14 +101,14 @@ export class PageErrorBoundary extends Component<BoundaryProps, BoundaryState> {
     const note = this.props.reloadNote?.() ?? null
     // reloadNote is set only while the analyzer holds images or results.
     const backToResults = note ? (
-      <ButtonLink to="/analyze" size="sm" variant={this.state.online ? 'outline' : 'secondary'} className="no-underline!">
+      <ButtonLink to="/analyze" size="sm" variant={this.state.online ? 'outline' : 'primary'}>
         Back to your results
       </ButtonLink>
     ) : null
     if (!this.state.online) {
       return (
-        <Container size="md" className="py-14 sm:py-20">
-          <Callout tone="warning" role="alert" title="You appear to be offline">
+        <Container className="py-14 sm:py-20">
+          <Callout tone="warning" role="alert" title="You appear to be offline" className="max-w-[40rem]">
             <div data-testid="page-offline">
               <p>
                 This page could not be downloaded because the connection is not working. Nothing was uploaded: your
@@ -124,15 +123,15 @@ export class PageErrorBoundary extends Component<BoundaryProps, BoundaryState> {
       )
     }
     return (
-      <Container size="md" className="py-14 sm:py-20">
-        <Callout tone="warning" role="alert" title="This page could not be loaded">
+      <Container className="py-14 sm:py-20">
+        <Callout tone="warning" role="alert" title="This page could not be loaded" className="max-w-[40rem]">
           <p>
             The site may have been updated since this tab was opened, or the connection dropped. Check your internet
             connection, then reload the page.
           </p>
           {note ? <p className="mt-2">{note}</p> : null}
           <div className="mt-4 flex flex-wrap gap-3">
-            <Button size="sm" variant="secondary" leftIcon={<IconRefresh size={16} />} onClick={() => window.location.reload()}>
+            <Button size="sm" onClick={() => window.location.reload()}>
               Reload the page
             </Button>
             {backToResults}

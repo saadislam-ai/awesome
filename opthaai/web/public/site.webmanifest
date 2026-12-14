@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#152943",
+  "theme_color": "#ffffff",
   "lang": "en",
   "dir": "ltr",
   "categories": ["health", "medical", "education"],

@@ -7,6 +7,9 @@
  * borderline findings) with how often it was Low on test images without a
  * condition (from the manifest), heatmaps, on-device inference and limits.
  * Sizes, labels, task counts and the example thresholds come from the manifest.
+ * Layout: a contents list, then one plain section per step (h2 with the step
+ * number for screen readers) in the 40rem column with margin notes, a lettered
+ * figure of prepared images and a plain band scale. No step circles or icons.
  * By Dr. Saad Islam
  */
 import type { ReactNode } from 'react'
@@ -23,21 +26,12 @@ import {
   specificityFloorConditions,
   thresholdPercent,
 } from '../components/content/modelCard.ts'
-import { Container, PageHeader, Section } from '../components/layout/Container.tsx'
-import { ButtonLink } from '../components/ui/Button.tsx'
+import { Container, PageIntro } from '../components/layout/Container.tsx'
+import { Noted } from '../components/layout/Noted.tsx'
+import { Note } from '../components/ui/Callout.tsx'
 import { Disclosure } from '../components/ui/Disclosure.tsx'
-import { BandIcon, BAND_STYLES } from '../components/ui/RiskBadge.tsx'
-import {
-  IconArrowRight,
-  IconCpu,
-  IconEye,
-  IconFlask,
-  IconImage,
-  IconLock,
-  IconShield,
-  IconStethoscope,
-  IconUpload,
-} from '../components/ui/icons.tsx'
+import { BandIcon, BAND_STYLES, RiskBadge } from '../components/ui/RiskBadge.tsx'
+import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import {
   ABNORMAL_KEY,
   diseaseTasks,
@@ -51,55 +45,42 @@ import { BAND_ADVICE, BAND_LABEL, type Band } from '../lib/math.ts'
 import { cn } from '../lib/cn.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 
-const PIPELINE = [
-  { id: 'reading', icon: <IconUpload size={20} />, title: 'Read the image', text: 'Decoded by your browser' },
-  { id: 'image-check', icon: <IconShield size={20} />, title: 'Check the type', text: 'Fundus, OCT or other' },
-  { id: 'preprocessing', icon: <IconImage size={20} />, title: 'Prepare', text: 'Crop and resize' },
-  { id: 'models', icon: <IconCpu size={20} />, title: 'Run the model', text: 'One score per condition' },
-  { id: 'probabilities', icon: <IconStethoscope size={20} />, title: 'Calibrate', text: 'Estimate and band' },
-  { id: 'heatmaps', icon: <IconEye size={20} />, title: 'Explain', text: 'Heatmap overlay' },
-]
+/** The sections of the page, in order (the contents list at the top links to them). */
+const STEPS = [
+  { id: 'reading', title: 'Reading your image, on your device' },
+  { id: 'image-check', title: 'Checking the image type' },
+  { id: 'preprocessing', title: 'Preparing the image exactly as in training' },
+  { id: 'models', title: 'The models' },
+  { id: 'probabilities', title: 'What the percentage means, and the risk bands' },
+  { id: 'heatmaps', title: 'Heatmaps: where the model looked' },
+  { id: 'on-device', title: 'Running on your device' },
+  { id: 'limitations', title: 'Limitations' },
+] as const
+
+type StepId = (typeof STEPS)[number]['id']
 
 export default function HowItWorks() {
-  usePageMeta({
-    title: 'How it works',
-    description:
-      'How OpthaAI analyzes retinal fundus photos and OCT scans in your browser: image type check, preprocessing, EfficientNet models, calibrated probabilities, risk bands and heatmaps.',
-  })
+  usePageMeta(ROUTE_META['/how-it-works'])
   const { manifest } = useManifest()
 
   return (
-    <>
-      <PageHeader
-        eyebrow="How it works"
-        title="From image to result, entirely in your browser"
-        lead="OpthaAI runs a short pipeline of AI models on your own device. Here is what happens to your image at each step, and what the numbers you see mean."
-      />
-
-      <Section className="pb-0 sm:pb-0">
-        <Container>
-          <h2 className="sr-only">The steps at a glance</h2>
-          <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {PIPELINE.map((s, i) => (
-              <li key={s.id}>
-                <a
-                  href={`#${s.id}`}
-                  className="flex h-full flex-col rounded-xl border border-navy-100 bg-white p-4 shadow-card transition-shadow hover:shadow-card-hover"
-                >
-                  <span className="flex items-center justify-between">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700">{s.icon}</span>
-                    <span className="text-xs font-semibold text-navy-500">{i + 1}</span>
-                  </span>
-                  <span className="mt-3 font-semibold text-navy-950">{s.title}</span>
-                  <span className="mt-0.5 text-sm text-navy-600">{s.text}</span>
-                </a>
+    <Container>
+      <PageIntro title="How OpthaAI reads an image" lead="OpthaAI runs a short pipeline of models on your own device.">
+        <nav aria-labelledby="steps-title">
+          <h2 id="steps-title" className="sr-only">
+            The steps at a glance
+          </h2>
+          <ol className="list-decimal space-y-1 pl-6 text-base marker:font-sans marker:font-bold marker:text-ink-3">
+            {STEPS.map((s) => (
+              <li key={s.id} className="pl-1">
+                <a href={`#${s.id}`}>{s.title}</a>
               </li>
             ))}
           </ol>
-        </Container>
-      </Section>
+        </nav>
+      </PageIntro>
 
-      <Step id="reading" n={1} title="Reading your image, on your device">
+      <Step id="reading">
         <p>
           When you choose an image, your browser opens it locally, the same way it would display a photo. The file is
           never sent anywhere. Orientation information from the camera is applied, and very large images are scaled
@@ -107,7 +88,7 @@ export default function HowItWorks() {
         </p>
       </Step>
 
-      <Step id="image-check" n={2} title="Checking the image type">
+      <Step id="image-check">
         <p>
           A small, fast classifier looks at a {manifest ? `${manifest.gate.size} x ${manifest.gate.size}` : 'small'}{' '}
           pixel version of the image and estimates whether it is a retinal fundus photo, an OCT scan or something else.
@@ -122,11 +103,13 @@ export default function HowItWorks() {
         </p>
       </Step>
 
-      <Step id="preprocessing" n={3} title="Preparing the image exactly as in training">
+      <Step
+        id="preprocessing"
+        note="Automated tests check that the browser version gives the same numbers as the training code."
+      >
         <p>
-          AI models are sensitive to how an image is framed and scaled, so OpthaAI prepares every image with exactly
-          the same steps that were used to train the models. Automated tests check that the browser version gives the
-          same numbers as the training code.
+          The models are sensitive to how an image is framed and scaled, so OpthaAI prepares every image with exactly
+          the same steps that were used to train them.
         </p>
         <ul>
           <li>
@@ -138,9 +121,7 @@ export default function HowItWorks() {
             <strong>OCT scans:</strong> the image is converted to grayscale and resized to{' '}
             {manifest ? `${manifest.models.oct.size} x ${manifest.models.oct.size}` : 'a fixed square of'} pixels.
           </li>
-          <li>
-            The pixel values are then normalized (shifted and scaled) the same way as during training.
-          </li>
+          <li>The pixel values are then normalized (shifted and scaled) the same way as during training.</li>
         </ul>
         {manifest ? <PreprocessFigure manifest={manifest} /> : null}
         <p>
@@ -149,9 +130,9 @@ export default function HowItWorks() {
         </p>
       </Step>
 
-      <Step id="models" n={4} title="The AI models">
+      <Step id="models">
         <p>
-          Each model is a convolutional neural network (EfficientNet-B0), a type of AI that learns visual patterns
+          Each model is a convolutional neural network (EfficientNet-B0), a type of model that learns visual patterns
           from many example images labeled by experts. There is one model for fundus photos
           {manifest ? ` (${diseaseTasks(manifest.models.fundus).length} conditions)` : ''} and one for OCT scans
           {manifest ? ` (${diseaseTasks(manifest.models.oct).length} conditions)` : ''}.
@@ -179,31 +160,30 @@ export default function HowItWorks() {
             </li>
           ) : null}
           <li>
-            <strong>Experimental conditions</strong> <IconFlask size={14} className="inline align-[-2px] text-violet-700" />{' '}
-            are those whose data are thin (few training or test images with the condition, or a single data source),
-            whose measured accuracy is lower, or that do clearly worse on any one test dataset, for example by missing
-            more cases there. They are labeled as experimental, with the reason, and are never shown as the main
-            finding when a better-supported condition is flagged.
+            <strong>Experimental conditions</strong> are those whose data are thin (few training or test images with
+            the condition, or a single data source), whose measured accuracy is lower, or that do clearly worse on any
+            one test dataset, for example by missing more cases there. They are labeled as experimental, with the
+            reason, and are never shown as the main finding when a better-supported condition is flagged.
           </li>
         </ul>
         <p>
           The models were trained on public research datasets and tested on images they never saw during training.
           The headline accuracy of each condition uses only test datasets that contain images both with and without
-          that condition. See the <Link to="/models">Models page</Link> for the results per condition and per dataset,
+          that condition. The <Link to="/models">Models page</Link> has the results per condition and per dataset,
           and the datasets used.
         </p>
       </Step>
 
-      <Step id="probabilities" n={5} title="What the percentage means, and the risk bands">
+      <Step id="probabilities">
         <p>
-          A network's raw output is a score, not a probability. For most conditions OpthaAI converts the score into a
-          percentage with a calibration fitted on separate validation images, so that, on images like the validation
-          set, a 30 percent estimate means that roughly 30 in 100 similar images had the condition. When there were too
-          few validation images with the condition (or without it) to fit a calibration, or the fit was unreliable,
-          the score is converted to a percentage without that correction. This mostly affects experimental
+          A network&apos;s raw output is a score, not a probability. For most conditions OpthaAI converts the score
+          into a percentage with a calibration fitted on separate validation images, so that, on images like the
+          validation set, a 30 percent estimate means that roughly 30 in 100 similar images had the condition. When
+          there were too few validation images with the condition (or without it) to fit a calibration, or the fit was
+          unreliable, the score is converted to a percentage without that correction. This mostly affects experimental
           conditions, whose percentages may be less well calibrated.
         </p>
-        <div className="my-5 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-[0.95rem] leading-7 text-navy-900">
+        <Note className="my-6">
           <p className="m-0">
             <strong>The percentage is not your chance of having the disease.</strong> It is the model&apos;s estimate,
             calibrated on validation images whose mix of healthy and diseased eyes comes from research datasets and is
@@ -211,7 +191,7 @@ export default function HowItWorks() {
             the true chance is usually lower; in an eye clinic it can be higher. Go by the band and the advice, not
             the exact number.
           </p>
-        </div>
+        </Note>
         <p>
           Each percentage is then placed in one of three bands, using two cut-offs (thresholds) chosen separately for
           each condition on the same validation images:
@@ -265,11 +245,11 @@ export default function HowItWorks() {
           Low result is then not shown as reassuring. Its
           warning signs, listed with the next steps, still apply: symptoms such as a sudden loss of vision need
           same-day or emergency care whatever the result says.
-          <OverallNumbers manifest={manifest} />
         </p>
+        <OverallNumbers manifest={manifest} />
       </Step>
 
-      <Step id="heatmaps" n={6} title="Heatmaps: where the model looked">
+      <Step id="heatmaps">
         <p>
           For each condition the model also produces a coarse map (
           {manifest
@@ -285,7 +265,7 @@ export default function HowItWorks() {
         </p>
       </Step>
 
-      <Step id="on-device" n={7} title="Running on your device">
+      <Step id="on-device" note="Because the analysis happens on your device, there is nothing to store, sell or leak.">
         <p>
           The models run in your browser with ONNX Runtime Web, compiled to WebAssembly, in a background thread so the
           page stays responsive. When your browser allows it, several processor cores are used at once.
@@ -296,15 +276,11 @@ export default function HowItWorks() {
             ? ` (image type check ${formatBytes(manifest.gate.bytes)}, fundus ${formatBytes(manifest.models.fundus.bytes)}, OCT ${formatBytes(manifest.models.oct.bytes)})`
             : ''}
           . Your browser caches the files, so later analyses start much faster. No image, result or personal
-          information is sent to a server: <Link to="/privacy">read the privacy page</Link>.
-        </p>
-        <p className="flex items-start gap-2 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-[0.95rem] text-navy-900">
-          <IconLock size={18} className="mt-1 shrink-0 text-brand-700" />
-          <span>Because the analysis happens on your device, there is nothing to store, sell or leak.</span>
+          information is sent to a server: see the <Link to="/privacy">privacy page</Link>.
         </p>
       </Step>
 
-      <Step id="limitations" n={8} title="Limitations">
+      <Step id="limitations">
         <ul>
           <li>Results can be wrong in both directions: missed disease and false alarms both happen.</li>
           <li>Performance was measured on public research images, not in a clinical study. Real-world accuracy is usually lower.</li>
@@ -317,59 +293,45 @@ export default function HowItWorks() {
           </li>
         </ul>
         <p>
-          Read the full list on the <Link to="/models#limitations">Models page</Link>.
+          The full list is on the <Link to="/models#limitations">Models page</Link>.
         </p>
       </Step>
 
-      <Section>
-        <Container className="space-y-6">
-          <MedicalDisclaimer />
-          <div className="flex flex-wrap gap-3">
-            <ButtonLink to="/analyze" rightIcon={<IconArrowRight size={16} />}>
-              Analyze an image
-            </ButtonLink>
-            <ButtonLink to="/conditions" variant="outline">
-              Read the conditions guide
-            </ButtonLink>
-          </div>
-        </Container>
-      </Section>
-    </>
+      <section aria-label="Next" className="mt-18 max-w-[40rem] max-sm:mt-12">
+        <MedicalDisclaimer />
+        <p className="mt-6">
+          <Link to="/analyze">Analyze an image</Link>, or read the <Link to="/conditions">conditions guide</Link>.
+        </p>
+      </section>
+    </Container>
   )
 }
 
-function Step({ id, n, title, children }: { id: string; n: number; title: string; children: ReactNode }) {
+/**
+ * One section of the page: an h2 (with "Step n:" for screen readers, as the
+ * contents list numbers them) and the text in the reading column, with an
+ * optional margin note beside it.
+ */
+function Step({ id, note, children }: { id: StepId; note?: ReactNode; children: ReactNode }) {
+  const n = STEPS.findIndex((s) => s.id === id) + 1
+  const title = STEPS[n - 1].title
   return (
-    <Section id={id} aria-labelledby={`${id}-title`} className="pb-0 sm:pb-0">
-      <Container>
-        <div className="md:grid md:grid-cols-[4rem_1fr] md:gap-4">
-          <span
-            aria-hidden="true"
-            className="hidden h-12 w-12 items-center justify-center rounded-2xl bg-navy-900 text-lg font-bold text-white md:flex"
-          >
-            {n}
-          </span>
-          <div className="min-w-0">
-            <h2 id={`${id}-title`} className="flex items-center gap-3 text-2xl font-bold tracking-tight">
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-base font-bold text-white md:hidden"
-              >
-                {n}
-              </span>
-              <span>
-                <span className="sr-only">Step {n}: </span>
-                {title}
-              </span>
-            </h2>
-            <div className="prose-opthaai mt-2 [&>*:first-child]:mt-2">{children}</div>
-          </div>
-        </div>
-      </Container>
-    </Section>
+    <section id={id} aria-labelledby={`${id}-title`} className="mt-18 max-sm:mt-12">
+      <h2 id={`${id}-title`} className="type-h2 mb-4 max-w-[40rem]">
+        <span className="sr-only">Step {n}: </span>
+        {title}
+      </h2>
+      <Noted note={note}>
+        <div className="prose-opthaai [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">{children}</div>
+      </Noted>
+    </section>
   )
 }
 
+/**
+ * The original and the prepared image for a fundus and an OCT sample, as
+ * lettered figures (a, b for the photo; c, d for the scan).
+ */
 function PreprocessFigure({ manifest }: { manifest: Manifest }) {
   const fundus = manifest.samples.find((s) => s.modality === 'fundus')
   const oct = manifest.samples.find((s) => s.modality === 'oct')
@@ -388,40 +350,39 @@ function PreprocessFigure({ manifest }: { manifest: Manifest }) {
       afterClass: 'object-fill grayscale',
     },
   ].filter((x): x is NonNullable<typeof x> => Boolean(x))
+  const letters = 'abcd'
   return (
-    <figure className="my-6 rounded-(--radius-card) border border-navy-100 bg-white p-4 shadow-card sm:p-5">
-      <div className="grid gap-6 sm:grid-cols-2">
-        {pairs.map((p) => (
-          <div key={p.label}>
-            <div className="text-sm font-semibold text-navy-950">{p.label}</div>
-            <div className="mt-2 flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <img
-                  src={publicUrl(p.sample.file)}
-                  alt={`Original: ${p.sample.caption}`}
-                  loading="lazy"
-                  className="aspect-[4/3] w-full rounded-lg bg-black object-contain"
-                />
-                <div className="mt-1 text-xs text-navy-600">Original</div>
-              </div>
-              <IconArrowRight size={18} className="shrink-0 text-navy-400" />
-              <div className="w-[38%] shrink-0">
-                <img
-                  src={publicUrl(p.sample.file)}
-                  alt={`Prepared for the model: ${p.after}`}
-                  loading="lazy"
-                  className={cn('aspect-square w-full rounded-lg bg-black', p.afterClass)}
-                />
-                <div className="mt-1 text-xs text-navy-600">Prepared</div>
-              </div>
-            </div>
-            <div className="mt-2 text-xs leading-5 text-navy-600">
-              {p.after}. Image: {p.sample.credit}.
-            </div>
-          </div>
-        ))}
+    <figure className="my-8">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4">
+        {pairs.flatMap((p, i) => [
+          <div key={`${p.label}-original`} className="min-w-0">
+            <img
+              src={publicUrl(p.sample.file)}
+              alt={`Original: ${p.sample.caption}`}
+              loading="lazy"
+              className="block aspect-square w-full bg-black object-contain"
+            />
+            <span className="mt-2 block font-serif text-[0.9375rem] leading-[1.35] text-ink">
+              <b className="mr-1 font-sans text-[0.875rem] font-bold">{letters[2 * i]}</b>
+              {p.label}, as added
+            </span>
+            <span className="mt-0.5 block font-sans text-[0.8125rem] leading-snug text-ink-3">{p.sample.credit}</span>
+          </div>,
+          <div key={`${p.label}-prepared`} className="min-w-0">
+            <img
+              src={publicUrl(p.sample.file)}
+              alt={`Prepared for the model: ${p.after}`}
+              loading="lazy"
+              className={cn('block aspect-square w-full bg-black', p.afterClass)}
+            />
+            <span className="mt-2 block font-serif text-[0.9375rem] leading-[1.35] text-ink">
+              <b className="mr-1 font-sans text-[0.875rem] font-bold">{letters[2 * i + 1]}</b>
+              As the model sees it: {p.after}
+            </span>
+          </div>,
+        ])}
       </div>
-      <figcaption className="mt-4 text-xs text-navy-600">
+      <figcaption className="type-caption mt-4">
         Illustration of the preparation step. The analyzer shows the exact prepared image for your own upload.
       </figcaption>
     </figure>
@@ -476,11 +437,10 @@ function OverallNumbers({ manifest }: { manifest: Manifest | null }) {
   })
   if (parts.length === 0) return null
   return (
-    <>
-      {' '}
+    <p>
       {parts.join(' ')} The <Link to="/models#fundus-overall">Models page</Link> gives every overall result, for each
       condition as a borderline finding, and for each test dataset.
-    </>
+    </p>
   )
 }
 
@@ -501,7 +461,7 @@ function ExperimentalSummaryNote({ manifest }: { manifest: Manifest }) {
 function ThresholdRule() {
   return (
     <Disclosure summary="The exact rule (technical details)" className="my-6">
-      <ul className="my-2 list-disc space-y-2 pl-5 text-sm leading-6 text-navy-800">
+      <ul className="bullets text-base leading-[1.6]">
         <li>
           Calibration and cut-offs use the validation images of the datasets that have images both with and without
           the condition (all labelled validation images if there are too few of those). Platt scaling needs at least
@@ -544,28 +504,30 @@ function ThresholdRule() {
 
 const BANDS: Band[] = ['low', 'possible', 'likely']
 
+const BAND_RANGE: Record<Band, string> = {
+  low: 'Below the Possible cut-off.',
+  possible: 'From the Possible cut-off up to the Likely cut-off.',
+  likely: 'At or above the Likely cut-off.',
+}
+
+/** The three bands: glyph and word, where each starts, and the advice that goes with it. */
 function BandLegend() {
   return (
-    <ul className="my-5 grid list-none gap-3 space-y-0 pl-0 sm:grid-cols-3">
-      {BANDS.map((b) => {
-        const s = BAND_STYLES[b]
-        return (
-          <li key={b} className={cn('m-0 rounded-xl border p-4', s.bg, s.border)}>
-            <span className={cn('flex items-center gap-2 font-semibold', s.text)}>
-              <BandIcon band={b} size={18} /> {BAND_LABEL[b]}
-            </span>
-            <span className="mt-1 block text-sm leading-6 text-navy-800">
-              {b === 'low'
-                ? 'Below the Possible cut-off. '
-                : b === 'possible'
-                  ? 'From the Possible cut-off up to the Likely cut-off. '
-                  : 'At or above the Likely cut-off. '}
-              {BAND_ADVICE[b]}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+    <dl className="my-6 border-t-[1.5px] border-ink">
+      {BANDS.map((b) => (
+        <div
+          key={b}
+          className="grid gap-x-6 gap-y-0.5 border-b border-rule py-3 last:border-b-[1.5px] last:border-ink sm:grid-cols-[7rem_minmax(0,1fr)]"
+        >
+          <dt>
+            <RiskBadge band={b} />
+          </dt>
+          <dd className="text-base leading-[1.55]">
+            {BAND_RANGE[b]} {BAND_ADVICE[b]}
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -575,6 +537,21 @@ function exampleTask(manifest: Manifest | null): TaskSpec | null {
   return tasks.find((t) => t.key === 'dr') ?? tasks.find((t) => !t.experimental) ?? tasks[0] ?? null
 }
 
+/** Share of the scale a stretch needs to hold its glyph and band name on a 20rem track. */
+const MIN_STRETCH: Record<Band, number> = { low: 0.14, possible: 0.24, likely: 0.18 }
+
+/** Where a tick label sits: centred on its tick, or against the edge it would run past. */
+function tickAlign(t: number): string {
+  if (t < 0.06) return 'translate-x-0'
+  if (t > 0.94) return '-translate-x-full'
+  return '-translate-x-1/2'
+}
+
+/**
+ * The cut-offs of one condition on a 0 to 100 percent scale: a plain track
+ * with an ink tick at each cut-off (labelled P and L, as on the result bars)
+ * and the band names under the three stretches when there is room for them.
+ */
 function BandScaleExample({ manifest }: { manifest: Manifest | null }) {
   const task = exampleTask(manifest)
   if (!task) return null
@@ -584,34 +561,52 @@ function BandScaleExample({ manifest }: { manifest: Manifest | null }) {
     { band: 'possible', from: screen, to: high },
     { band: 'likely', from: high, to: 1 },
   ]
+  // Band names under the track only when every stretch is wide enough to hold its name on a phone.
+  const roomy = segs.every((s) => s.to - s.from >= MIN_STRETCH[s.band])
   return (
-    <figure className="my-6 rounded-(--radius-card) border border-navy-100 bg-white p-4 shadow-card sm:p-5">
-      <div className="text-sm font-semibold text-navy-950">Example: thresholds for {task.name}</div>
-      <div className="mt-8 mb-1">
-        <div className="relative">
-          <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-            {segs.map((s) =>
-              s.to > s.from ? (
-                <div key={s.band} className={cn('h-full', BAND_STYLES[s.band].bar)} style={{ width: `${(s.to - s.from) * 100}%` }} />
-              ) : null,
-            )}
-          </div>
-          {[screen, high].map((t, i) => (
-            <div key={i} className="absolute -top-7 -translate-x-1/2 text-xs font-semibold text-navy-900 tabular-nums" style={{ left: `${t * 100}%` }}>
-              {thresholdPercent(t)}
-              <span className="mx-auto mt-0.5 block h-5 w-px bg-navy-700" aria-hidden="true" />
-            </div>
+    <figure className="my-8">
+      <p className="m-0 font-sans text-[0.9375rem] font-bold text-ink">Example: cut-offs for {task.name}</p>
+      <div className="mt-7" aria-hidden="true">
+        <div className="relative h-3 border border-rule-strong bg-paper">
+          {[
+            ['P', screen],
+            ['L', high],
+          ].map(([label, t]) => (
+            <span key={label as string} className="absolute -top-px -bottom-px w-0.5 bg-ink" style={{ left: `calc(${(t as number) * 100}% - 1px)` }}>
+              <span
+                className={cn(
+                  'absolute -top-5 left-0 font-sans text-[0.75rem] leading-none font-semibold whitespace-nowrap text-ink-2 tabular-nums',
+                  tickAlign(t as number),
+                )}
+              >
+                {label} {thresholdPercent(t as number)}
+              </span>
+            </span>
           ))}
         </div>
-        <div className="mt-2 flex justify-between text-xs text-navy-600 tabular-nums" aria-hidden="true">
+        {roomy ? (
+          <div className="relative mt-1.5 h-5">
+            {segs.map((s) => (
+              <span
+                key={s.band}
+                className={cn('absolute top-0 inline-flex items-center gap-1 pl-1 font-sans text-[0.8125rem] font-bold whitespace-nowrap', BAND_STYLES[s.band].text)}
+                style={{ left: `${s.from * 100}%` }}
+              >
+                <BandIcon band={s.band} />
+                {BAND_LABEL[s.band]}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        <div className="mt-1 flex justify-between font-sans text-[0.75rem] text-ink-3 tabular-nums">
           <span>0%</span>
           <span>100%</span>
         </div>
       </div>
-      <figcaption className="mt-3 text-sm leading-6 text-navy-700">
+      <figcaption className="type-caption mt-3">
         For this condition, an estimate below {thresholdPercent(screen)} is Low, from {thresholdPercent(screen)} up to{' '}
         {thresholdPercent(high)} is Possible, and {thresholdPercent(high)} or more is Likely. Other conditions have their
-        own cut-offs, listed on the <Link to="/models" className="font-semibold text-brand-700 underline">Models page</Link>.
+        own cut-offs, listed on the <Link to="/models">Models page</Link>.
       </figcaption>
     </figure>
   )

@@ -221,6 +221,7 @@ const RULES = [
   [/^AddType application\/wasm \.wasm$/, '.wasm is application/wasm'],
   [/^AddType application\/octet-stream \.onnx$/, '.onnx is application/octet-stream'],
   [/^AddType application\/manifest\+json \.webmanifest$/, '.webmanifest is application/manifest+json'],
+  [/^AddType font\/woff2 \.woff2$/, '.woff2 (the self-hosted fonts) is font/woff2'],
   [/^ExpiresActive Off$/, 'server-wide Expires rules do not add to the cache headers'],
   [/^AddOutputFilterByType BROTLI_COMPRESS .*\bapplication\/wasm\b/, 'Brotli for the WebAssembly engine and text'],
   [/^AddOutputFilterByType DEFLATE .*\bapplication\/wasm\b/, 'gzip for the WebAssembly engine and text'],
@@ -495,7 +496,7 @@ async function browserChecks() {
     check((await page.locator('link[rel="canonical"]').count()) === 0, 'browser /Analyze: no canonical URL')
 
     // In-app navigation from the 404 page still works (client-side routing).
-    await page.getByRole('link', { name: 'Go to the home page' }).click()
+    await page.locator('main').getByRole('link', { name: 'Home', exact: true }).click()
     await page.waitForURL(`${base}/`)
     const homeH1 = await page
       .waitForFunction((want) => document.querySelector('main h1')?.textContent?.trim() === want, h1s.get('/'), { timeout: 10_000 })

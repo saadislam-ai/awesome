@@ -2,8 +2,9 @@
  * Scrolling helpers for content that renders after navigation (lazy route
  * chunks, manifest-driven sections, new result cards).
  *
- * The sticky header is accounted for by `scroll-padding-top` on <html>
- * (src/index.css), so `scrollIntoView({ block: 'start' })` lands below it.
+ * `scroll-padding-top` on <html> (src/index.css) keeps a small gap above
+ * the target, so `scrollIntoView({ block: 'start' })` does not land flush
+ * with the top edge.
  *
  * By Dr. Saad Islam
  */

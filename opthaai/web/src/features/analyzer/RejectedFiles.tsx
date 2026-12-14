@@ -4,7 +4,6 @@
  * By Dr. Saad Islam
  */
 import { Callout } from '../../components/ui/Callout.tsx'
-import { IconX } from '../../components/ui/icons.tsx'
 import { shortName } from './files.ts'
 import { analyzerStore, useAnalyzer } from './store.ts'
 
@@ -15,15 +14,14 @@ export function RejectedFiles() {
     <Callout
       tone="warning"
       title={rejected.length === 1 ? 'One file could not be added' : `${rejected.length} files could not be added`}
-      className="animate-fade-in"
       action={
         <button
           type="button"
           onClick={() => analyzerStore.dismissRejected()}
-          className="-m-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-navy-700 hover:bg-white/70"
+          className="-m-1 inline-flex h-9 w-9 items-center justify-center font-sans text-[1.5rem] leading-none text-ink-2 hover:text-ink"
           aria-label="Dismiss this message"
         >
-          <IconX size={18} />
+          <span aria-hidden="true">×</span>
         </button>
       }
     >

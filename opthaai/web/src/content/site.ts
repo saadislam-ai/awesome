@@ -193,5 +193,6 @@ export const SOFTWARE_CREDITS: SoftwareCredit[] = [
   { name: 'React Router', role: 'Page navigation', license: 'MIT', url: 'https://reactrouter.com/' },
   { name: 'Vite', role: 'Build tooling', license: 'MIT', url: 'https://vite.dev/' },
   { name: 'Tailwind CSS', role: 'Styling', license: 'MIT', url: 'https://tailwindcss.com/' },
-  { name: 'Inter', role: 'Typeface (self-hosted)', license: 'SIL Open Font License 1.1', url: 'https://rsms.me/inter/' },
+  { name: 'Literata', role: 'Typeface for text, by TypeTogether (self-hosted)', license: 'SIL Open Font License 1.1', url: 'https://fontsource.org/fonts/literata' },
+  { name: 'Atkinson Hyperlegible Next', role: 'Typeface for numbers and controls, by the Braille Institute (self-hosted)', license: 'SIL Open Font License 1.1', url: 'https://fontsource.org/fonts/atkinson-hyperlegible-next' },
 ]

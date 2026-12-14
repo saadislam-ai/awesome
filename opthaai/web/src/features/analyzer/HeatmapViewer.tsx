@@ -10,9 +10,15 @@
  * for fundus photos, the shape of the upload for OCT B-scans (the model saw
  * them squashed to a square), so the two always stay aligned.
  *
+ * Layout: the view switch, the image on black (no frame), an italic caption,
+ * the heatmap controls, the colour key, then the explanation as plain
+ * paragraphs with a bold lead-in. Print keeps the image, the caption and the
+ * explanation only.
+ *
  * By Dr. Saad Islam
  */
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { fieldLabelClass, rangeClass, selectClass } from '../../components/ui/Field.tsx'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx'
 import { camDisplayAspect, camGrid, camToRGBA, turbo } from '../../lib/cam.ts'
 import type { ModelResult, TaskResult } from '../../lib/inference-protocol.ts'
@@ -35,6 +41,8 @@ export interface HeatmapViewerProps {
   previewUrl: string
   fileName: string
   className?: string
+  /** More about the image under the explanation (the image quality line). */
+  children?: ReactNode
 }
 
 function makeCanvas(rgba: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
@@ -68,6 +76,7 @@ export function HeatmapViewer({
   previewUrl,
   fileName,
   className,
+  children,
 }: HeatmapViewerProps) {
   const [opacity, setOpacity] = useState(0.6)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -108,13 +117,13 @@ export function HeatmapViewer({
 
   const noHeatmap = !cam || !task || !overlay
   const viewLabel = heatmapImageLabel({ kind: result.kind, view, fileName, heatmapFor: noHeatmap ? null : (task?.name ?? null) })
-  // At most 26rem wide and 26rem tall on screen (16rem in print): a tall image
-  // gets a narrower box instead of a taller one.
+  // At most 26rem wide and 26rem tall on screen (62mm, the width of the image
+  // column, in print): a tall image gets a narrower box instead of a taller one.
   const frameStyle = { aspectRatio: String(aspect), '--frame-w': String(Math.min(1, aspect)) } as CSSProperties
 
   return (
-    <section className={cn('space-y-3', className)} aria-label="Image and heatmap">
-      <div className="no-print">
+    <section className={className} aria-label="Image and heatmap">
+      <div className="no-print mb-3">
         <SegmentedControl<HeatmapView>
           label="Image view"
           size="sm"
@@ -132,7 +141,7 @@ export function HeatmapViewer({
         <div
           style={frameStyle}
           data-aspect={aspect.toFixed(3)}
-          className="relative mx-auto w-full max-w-[calc(26rem*var(--frame-w))] overflow-hidden rounded-xl bg-black ring-1 ring-navy-200 print:max-w-[calc(16rem*var(--frame-w))]"
+          className="print-exact relative w-full max-w-[calc(26rem*var(--frame-w))] overflow-hidden bg-black print:max-w-[calc(62mm*var(--frame-w))]"
         >
           <canvas
             ref={canvasRef}
@@ -148,24 +157,24 @@ export function HeatmapViewer({
             <img src={previewUrl} alt={viewLabel} className="absolute inset-0 h-full w-full object-contain print:hidden" />
           ) : null}
         </div>
-        <figcaption className="mt-2 text-center text-xs text-navy-600">
+        <figcaption className="mt-2 max-w-[26rem] font-serif text-[0.9375rem] leading-normal text-ink-2 italic">
           {view === 'original' ? (
             <span className="print:hidden">Your original image (shown for reference; it was not uploaded).</span>
           ) : null}
           <span className={cn(view === 'original' && 'hidden print:inline')}>
             {noHeatmap || view === 'image' || !task
               ? result.kind === 'oct'
-                ? 'The scan as the AI model saw it (grayscale and resized), shown at the shape of your scan.'
-                : 'The image as the AI model saw it (cropped and resized).'
-              : `Heatmap for ${task.name} (${formatPercent(task.p, task.thresholds)}) on the image as the AI model saw it.`}
+                ? 'The scan as the model saw it (grayscale and resized), shown at the shape of your scan.'
+                : 'The image as the model saw it (cropped and resized).'
+              : `Heatmap for ${task.name} (${formatPercent(task.p, task.thresholds)}), on the image as the model saw it.`}
           </span>
         </figcaption>
       </figure>
 
       {cam ? (
-        <div className={cn('no-print space-y-3', view !== 'heatmap' && 'opacity-60')}>
+        <div className={cn('no-print mt-4 space-y-3', view !== 'heatmap' && 'opacity-60')}>
           <div>
-            <label htmlFor={selectId} className="mb-1 block text-sm font-medium text-navy-900">
+            <label htmlFor={selectId} className={cn(fieldLabelClass, 'mb-1.5')}>
               Show heatmap for
             </label>
             <select
@@ -174,7 +183,7 @@ export function HeatmapViewer({
               disabled={view !== 'heatmap'}
               onChange={(e) => onCamKeyChange(e.target.value)}
               data-testid="heatmap-select"
-              className="block min-h-11 w-full rounded-xl border border-navy-200 bg-white px-3 text-[0.95rem] text-navy-950 shadow-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed"
+              className={cn(selectClass, 'block disabled:cursor-not-allowed')}
             >
               {tasks.map((t) => (
                 <option key={t.key} value={t.key}>
@@ -184,11 +193,11 @@ export function HeatmapViewer({
             </select>
           </div>
           <div>
-            <div className="mb-1 flex items-baseline justify-between">
-              <label htmlFor={sliderId} className="text-sm font-medium text-navy-900">
+            <div className="flex items-baseline gap-2">
+              <label htmlFor={sliderId} className={fieldLabelClass}>
                 Heatmap opacity
               </label>
-              <span className="text-sm text-navy-600 tabular-nums">{Math.round(opacity * 100)}%</span>
+              <span className="font-sans text-[0.875rem] text-ink-2 tabular-nums">{Math.round(opacity * 100)}%</span>
             </div>
             <input
               id={sliderId}
@@ -200,12 +209,12 @@ export function HeatmapViewer({
               disabled={view !== 'heatmap'}
               onChange={(e) => setOpacity(Number(e.target.value) / 100)}
               aria-valuetext={`${Math.round(opacity * 100)}%`}
-              className="block h-11 w-full cursor-pointer accent-brand-700 disabled:cursor-not-allowed"
+              className={cn(rangeClass, 'block h-9 cursor-pointer disabled:cursor-not-allowed')}
             />
           </div>
           <div aria-hidden="true">
-            <div className="h-2.5 rounded-full" style={{ backgroundImage: TURBO_GRADIENT }} />
-            <div className="mt-1 flex justify-between text-xs text-navy-600">
+            <div className="h-2.5 border border-rule-strong" style={{ backgroundImage: TURBO_GRADIENT }} />
+            <div className="mt-1 flex justify-between font-sans text-[0.8125rem] text-ink-3">
               <span>Less influence</span>
               <span>More influence</span>
             </div>
@@ -213,17 +222,16 @@ export function HeatmapViewer({
         </div>
       ) : null}
 
-      <div id={explainId} className="rounded-xl bg-navy-50/80 p-3 text-xs leading-5 text-navy-700 print:bg-transparent print:p-0">
+      <div id={explainId} className="mt-4 space-y-2 font-serif text-[0.9375rem] leading-[1.55] text-ink-2">
         <p>
-          <strong className="font-semibold text-navy-900">What the heatmap shows:</strong> {HEATMAP_EXPLANATION.means}
+          <strong className="font-[650] text-ink">What it shows.</strong> {HEATMAP_EXPLANATION.means}
         </p>
-        <p className="mt-1">
-          <strong className="font-semibold text-navy-900">What it does not show:</strong> {HEATMAP_EXPLANATION.doesNotMean}
+        <p>
+          <strong className="font-[650] text-ink">What it does not show.</strong> {HEATMAP_EXPLANATION.doesNotMean}
         </p>
-        {noHeatmap && view === 'heatmap' ? (
-          <p className="mt-1 font-medium text-navy-800">No heatmap is available for this condition.</p>
-        ) : null}
+        {noHeatmap && view === 'heatmap' ? <p className="font-[650] text-ink">No heatmap is available for this condition.</p> : null}
       </div>
+      {children}
     </section>
   )
 }

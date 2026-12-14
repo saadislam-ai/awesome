@@ -1,5 +1,5 @@
 /**
- * Frequently asked questions (Home page accordion).
+ * Questions and answers (the Home page "Questions" section).
  * Answers take a few manifest-derived values so nothing about the models is
  * hard coded: the download size, whether the models are demo models, and
  * how often the overall result was Low, Possible or Likely on test images
@@ -162,7 +162,7 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
       answer: (
         <>
           <p>Two kinds of images taken with eye clinic equipment:</p>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+          <ul className="bullets mt-2">
             <li>
               <strong>Color retinal fundus photographs</strong>: a round photo of the back of the eye showing the optic
               disc, the macula and the blood vessels, taken with a fundus (retinal) camera.
@@ -226,7 +226,7 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
           </p>
           <p className="mt-3">
             Technically minded users can confirm this in the browser developer tools: the only network requests are
-            for the website itself and the model files. <Link to="/privacy">Read the privacy page</Link>.
+            for the website itself and the model files. The <Link to="/privacy">privacy page</Link> has the details.
           </p>
         </>
       ),
@@ -236,8 +236,8 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
       question: 'Why does it need a download?',
       answer: (
         <p>
-          Because the AI runs on your device instead of on a server, your browser first downloads the AI engine and
-          the model files{totalDownload ? <> (about {totalDownload} in total)</> : null}. Each model is downloaded only when it is
+          Because the models run on your device instead of on a server, your browser first downloads the engine that
+          runs them and the model files{totalDownload ? <> (about {totalDownload} in total)</> : null}. Each model is downloaded only when it is
           first needed and is then cached by your browser, so later analyses start much faster. This download is what
           makes it possible to keep your image private.
         </p>
@@ -277,7 +277,7 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
       answer: (
         <>
           <p>
-            It is the AI model&apos;s estimate for one condition, calibrated on a set of validation images from
+            It is the model&apos;s estimate for one condition, calibrated on a set of validation images from
             research datasets. Those images have their own mix of healthy and diseased eyes, which is not that of any
             real population. So the percentage is <strong>not the chance that you have the disease</strong>. In
             people without symptoms most of these conditions are much rarer, so the true chance is usually lower.
@@ -290,7 +290,7 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
             5 healthy eyes, Possible was raised so that at least 80 percent of them stay Low, so those conditions catch
             fewer cases; the Models page says which. An estimate of 50 percent or more is never Low, and 90 percent or
             more is always Likely. Go by the band and the advice rather than the exact number.{' '}
-            <Link to="/how-it-works#probabilities">Read how it works</Link>.
+            <Link to="/how-it-works#probabilities">How it works</Link> explains the cut-offs in more detail.
           </p>
         </>
       ),
@@ -368,7 +368,7 @@ export function faqItems({ totalDownload, stub, manifest = null }: FaqContext): 
       answer: (
         <p>
           No. OpthaAI is free to use, with no sign-up. It is an educational project by Dr. Saad Islam.{' '}
-          <Link to="/about">Learn more about OpthaAI</Link>.
+          See the <Link to="/about">About page</Link>.
         </p>
       ),
     },
