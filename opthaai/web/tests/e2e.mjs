@@ -41,8 +41,10 @@
  *  - a laptop window (1366x657): a reader who wheels while a clicked sample
  *    is still downloading (answered 1.5 s late, so no card exists yet) is
  *    not scrolled back to the card: the app makes no scroll call after the
- *    wheel; and a keyboard reader who presses Enter on a sample under the
- *    results and tabs on while it downloads keeps focus where they took it;
+ *    wheel; a reader who starts a sample under the results with Enter and
+ *    clicks the first result's view switch while it downloads keeps focus on
+ *    it, and one who tabs on (to an element the new card pushes far down)
+ *    gets focus on the new card rather than off screen;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -1554,7 +1556,7 @@ async function main() {
       // The sample image is answered 1.5 s late; the reader wheels while it
       // downloads. The card scroll that follows the click must not start: the
       // app makes no scroll call after the reader's wheel.
-      step('1366x657: a reader who scrolls while a clicked sample is still downloading is not scrolled back to the card')
+      step('1366x657: a reader who scrolls, tabs or clicks while a sample is still downloading keeps their place and their focus')
       {
         const ctx = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
         await ctx.addInitScript(() => {
@@ -1608,34 +1610,61 @@ async function main() {
         )
         check(cardBeforeWheel === 0, `early reader scroll: the wheel came while the sample was still downloading (no card yet: ${cardBeforeWheel === 0})`)
 
-        // Keyboard: with a result shown, Enter on a sample in the gallery under
-        // the results (answered 1.5 s late), then Tab on while it downloads.
-        // Focus stays where the reader took it when the new card arrives.
-        const cardsBefore = await rp.locator('[data-testid="image-card"]').count()
-        const next = rp.locator('[data-testid="sample-button"]').nth(1)
-        await next.focus()
+        // With a result shown, a sample in the gallery under the results is
+        // started with Enter (answered 1.5 s late) and the reader acts while
+        // it downloads. Two cases:
+        // - they click the "Image only" view of the first result: focus stays
+        //   on that radio (still on screen) when the new card arrives;
+        // - they press Tab to the next sample, which the new card then pushes
+        //   far down the page: focus moves to the new card instead of being
+        //   left off screen.
+        const allDone = (n) =>
+          rp.waitForFunction(
+            (min) => {
+              const cards = [...document.querySelectorAll('[data-testid="image-card"]')]
+              return cards.length > min && cards.every((c) => ['done', 'error'].includes(c.getAttribute('data-status') ?? ''))
+            },
+            n,
+            { timeout: RESULT_TIMEOUT },
+          )
+        const focusNow = () =>
+          rp.evaluate(() => {
+            const a = document.activeElement
+            const r = a?.getBoundingClientRect()
+            return {
+              marked: !!a?.hasAttribute('data-e2e-mark'),
+              card: a?.getAttribute('data-testid') === 'image-card',
+              onScreen: !!r && r.bottom > 0 && r.top < window.innerHeight,
+              what: a ? `${a.tagName.toLowerCase()} ${(a.getAttribute('data-sample') ?? a.getAttribute('data-filename') ?? a.textContent ?? '').trim().slice(0, 40)}` : 'none',
+            }
+          })
+
+        let cardsBefore = await rp.locator('[data-testid="image-card"]').count()
+        await rp.locator('[data-testid="sample-button"]').nth(1).focus()
+        await rp.keyboard.press('Enter')
+        await rp.waitForTimeout(300)
+        const imageOnly = card(rp, name).getByRole('radio', { name: 'Image only' })
+        await imageOnly.click()
+        await imageOnly.evaluate((el) => el.setAttribute('data-e2e-mark', ''))
+        await allDone(cardsBefore)
+        await rp.waitForTimeout(1500)
+        let f = await focusNow()
+        check(
+          f.marked && f.onScreen,
+          `early reader click: after Enter on a sample and a click on the first result's "Image only" view while it downloads, focus stays on that radio when the new card arrives (focus on ${f.what})`,
+        )
+
+        cardsBefore = await rp.locator('[data-testid="image-card"]').count()
+        await rp.locator('[data-testid="sample-button"]').nth(2).focus()
         await rp.keyboard.press('Enter')
         await rp.waitForTimeout(300)
         await rp.keyboard.press('Tab')
-        const tabbed = await rp.evaluate(() => {
-          const a = document.activeElement
-          if (!a || a === document.body) return null
-          a.setAttribute('data-e2e-tabbed', '')
-          return `${a.tagName.toLowerCase()} ${(a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40)}`
-        })
-        await rp.waitForFunction(
-          (n) => {
-            const cards = [...document.querySelectorAll('[data-testid="image-card"]')]
-            return cards.length > n && cards.every((c) => ['done', 'error'].includes(c.getAttribute('data-status') ?? ''))
-          },
-          cardsBefore,
-          { timeout: RESULT_TIMEOUT },
-        )
+        await allDone(cardsBefore)
         await rp.waitForTimeout(1500)
-        const kept = await rp.evaluate(() => !!document.activeElement?.hasAttribute('data-e2e-tabbed') && document.activeElement?.isConnected)
+        f = await focusNow()
         check(
-          tabbed !== null && kept,
-          `early reader keyboard: after Enter on a sample and Tab while it downloads, focus stays where the reader took it (${tabbed ?? 'no element'}) when the new card arrives`,
+          f.onScreen || f.card,
+          `early reader keyboard: after Enter on a sample and Tab while it downloads, focus is not left off screen when the new card arrives (focus on ${f.what}, on screen: ${f.onScreen})`,
         )
         await ctx.close()
       }

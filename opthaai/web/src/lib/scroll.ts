@@ -20,9 +20,14 @@ const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as 
  * short wait for the layout).
  */
 let lastReaderInputAt = -Infinity
+
+/** Shift, Ctrl, Alt or Meta pressed on its own (a screen reader user may press Ctrl to stop speech): no scroll, no focus move. */
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'OS'])
+const isReaderInput = (e: Event) => !(e.type === 'keydown' && MODIFIER_KEYS.has((e as KeyboardEvent).key))
+
 if (typeof window !== 'undefined') {
   for (const ev of USER_SCROLL_EVENTS) {
-    window.addEventListener(ev, () => (lastReaderInputAt = performance.now()), { passive: true, capture: true })
+    window.addEventListener(ev, (e) => isReaderInput(e) && (lastReaderInputAt = performance.now()), { passive: true, capture: true })
   }
 }
 
@@ -71,9 +76,10 @@ export function scrollWhenReady(
   const stop = () => {
     cancelled = true
     window.clearTimeout(timer)
-    for (const ev of USER_SCROLL_EVENTS) window.removeEventListener(ev, stop)
+    for (const ev of USER_SCROLL_EVENTS) window.removeEventListener(ev, onInput)
   }
-  for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, stop, { passive: true })
+  const onInput = (e: Event) => isReaderInput(e) && stop()
+  for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, onInput, { passive: true })
 
   const tick = () => {
     if (cancelled) return

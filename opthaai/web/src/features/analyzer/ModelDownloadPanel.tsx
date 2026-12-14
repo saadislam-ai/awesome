@@ -6,6 +6,7 @@
  * images then offer Try again.
  * By Dr. Saad Islam
  */
+import { useLayoutEffect, useRef } from 'react'
 import { Button } from '../../components/ui/Button.tsx'
 import { ProgressBar } from '../../components/ui/ProgressBar.tsx'
 import { Spinner } from '../../components/ui/Spinner.tsx'
@@ -27,13 +28,34 @@ export function ModelDownloadPanel({ manifest }: { manifest: Manifest | null }) 
   const active = entries.filter((d) => d.stage !== 'ready')
   if (active.length === 0) return null
 
+  return <Panel manifest={manifest} entries={entries} active={active} />
+}
+
+function Panel({ manifest, entries, active }: { manifest: Manifest | null; entries: DownloadState[]; active: DownloadState[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // The panel goes away when the models are ready. A keyboard reader on its
+  // "Cancel download" button would be left on nothing (the next Tab starts
+  // over at the top of the page): focus moves on to the image being
+  // analyzed, else the first result, as the next thing on the page.
+  useLayoutEffect(() => {
+    const panel = ref.current
+    return () => {
+      if (!panel?.contains(document.activeElement)) return
+      const next =
+        document.querySelector<HTMLElement>('[data-testid="image-card"][aria-busy="true"]') ??
+        document.querySelector<HTMLElement>('[data-testid="image-card"]') ??
+        document.getElementById('main')
+      next?.focus()
+    }
+  }, [])
+
   const downloading = active.filter((d) => d.stage === 'download')
   const loaded = downloading.reduce((s, d) => s + d.loaded, 0)
   const total = downloading.reduce((s, d) => s + d.total, 0)
   const all = manifest ? totalDownloadBytes(manifest) : 0
 
   return (
-    <div className="border-[1.5px] border-rule-strong p-4 sm:p-5" data-testid="model-download">
+    <div ref={ref} className="border-[1.5px] border-rule-strong p-4 sm:p-5" data-testid="model-download">
       <h2 className="font-sans text-base leading-snug font-bold">
         Downloading the AI models (first time only)
       </h2>

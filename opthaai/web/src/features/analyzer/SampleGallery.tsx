@@ -109,7 +109,8 @@ export function SampleGallery({
             <button
               type="button"
               disabled={disabled}
-              onClick={() => onSample(s)}
+              // The second click of a double click would add the same sample again.
+              onClick={(e) => e.detail < 2 && onSample(s)}
               data-testid="sample-button"
               data-sample={s.file}
               className="group block w-full cursor-pointer text-left text-ink disabled:cursor-not-allowed disabled:opacity-60"
