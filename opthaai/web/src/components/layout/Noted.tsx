@@ -2,7 +2,8 @@
  * Margin notes. A block of the reading column with a note beside it: at
  * 64rem and wider the note sits in the 16rem margin column, level with the
  * top of its block; narrower, it follows the block in the flow with a thin
- * rule on its left. Use at most three notes per page.
+ * rule on its left, no wider than the block (the 40rem reading measure).
+ * Use at most three notes per page.
  *
  *   <Noted n={1} note={<>OpthaAI is an educational screening aid... <Link to="/disclaimer">Terms</Link>.</>}>
  *     <p>It is a way to learn about your eyes, not a diagnosis.<NoteRef n={1} /> ...</p>
@@ -38,7 +39,7 @@ export function Noted({ children, note, n, noteId, className, noteClassName }: N
           role="note"
           id={id}
           className={cn(
-            'mt-3 border-l-2 border-rule pl-3 font-serif text-[0.9375rem] leading-normal text-ink-2 [&_p+p]:mt-2',
+            'mt-3 max-w-[40rem] border-l-2 border-rule pl-3 font-serif text-[0.9375rem] leading-normal text-ink-2 [&_p+p]:mt-2',
             'lg:mt-0 lg:border-l-0 lg:pt-1 lg:pl-0',
             noteClassName,
           )}

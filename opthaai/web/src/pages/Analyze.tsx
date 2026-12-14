@@ -194,8 +194,9 @@ export default function Analyze() {
     return () => window.clearTimeout(t)
   }, [rejected, items.length])
 
+  // At most 40rem wide, as the text and the emergency box around it (beside the samples on wide screens).
   const uploader = (
-    <div className={hasItems ? undefined : 'max-w-[40rem]'}>
+    <div className="max-w-[40rem]">
       <DropZone onFiles={onFiles} pageWide compact={hasItems} disabled={!manifest && !error && loading} />
       <OnDeviceNote className="mt-2" />
     </div>

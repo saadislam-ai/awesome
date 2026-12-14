@@ -402,10 +402,12 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
   function showHeatmap(key: string) {
     setCamKey(key)
     setView('heatmap')
+    // Bring the image block into view when the image is not all on screen: above or below a phone list,
+    // or at the end of a long list, where the sticky block has moved up with the end of its column.
     const el = heatmapRef.current
     if (!el) return
-    const rect = el.getBoundingClientRect()
-    if (rect.bottom < 80 || rect.top > window.innerHeight - 120) {
+    const rect = (el.querySelector('figure') ?? el).getBoundingClientRect()
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
       el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
     }
   }
@@ -472,12 +474,13 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
       />
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 print:grid-cols-[62mm_minmax(0,1fr)] print:gap-[6mm]">
-        {/* Sticky only when the window is tall enough to show the whole viewer column. */}
-        <div
-          ref={heatmapRef}
-          className="min-w-0 self-start [@media(min-width:64rem)_and_(min-height:56rem)]:sticky [@media(min-width:64rem)_and_(min-height:56rem)]:top-4 print:static"
-        >
+        {/* The viewer column runs the full height of the row: on windows tall enough to show the image and its
+            heatmap controls (lg-tall), they stay in view beside the condition list and the explanation and image
+            quality text follow at the end of the column (HeatmapViewer.tsx). */}
+        <div className="min-w-0 lg-tall:flex lg-tall:flex-col print:block print:self-start">
           <HeatmapViewer
+            className="lg-tall:flex-1"
+            mediaRef={heatmapRef}
             result={result}
             tasks={camTasks}
             camKey={camKey}
@@ -504,7 +507,10 @@ function ResultView({ item, result, manifest }: { item: AnalyzerItem; result: Mo
 
       <NextSteps step={step} />
 
-      <p className="mt-3 font-sans text-[0.875rem] leading-normal text-ink-3" data-testid="timing">
+      <p
+        className="mt-3 max-w-[40rem] font-sans text-[0.875rem] leading-normal text-ink-3 print:max-w-none"
+        data-testid="timing"
+      >
         Processed on your device in {((t.totalMs + gateMs) / 1000).toFixed(1)} s (image type check{' '}
         {Math.round(gateMs)} ms, preprocessing {Math.round(t.preprocessMs)} ms, AI model {Math.round(t.inferenceMs)} ms
         {t.loadMs > 50 ? `, model loading ${(t.loadMs / 1000).toFixed(1)} s` : ''}). Your image was not uploaded. Model

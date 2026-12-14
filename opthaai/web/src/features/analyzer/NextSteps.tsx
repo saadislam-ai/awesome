@@ -10,8 +10,10 @@
  *
  * Layout: a 1.5px ink rule above; the step (title with the highlighter) on
  * the left, the warning signs and the emergency line beside it on wide
- * screens (under it on phones and in print), and the disclaimer across the
- * full width under both.
+ * screens (under it below 64rem and in print), and the disclaimer under both
+ * with a thin rule across the full width. On screen the text never runs
+ * wider than the 40rem reading measure, also in one column; print keeps the
+ * full width of the page.
  * By Dr. Saad Islam
  */
 import { Link } from 'react-router-dom'
@@ -34,7 +36,7 @@ export function NextSteps({ step }: { step: NextStep }) {
       data-urgency={step.condition?.level ?? ''}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-10 print:block">
-        <div className="min-w-0">
+        <div className="min-w-0 max-w-[40rem] print:max-w-none">
           <p className="font-sans text-[0.9375rem] font-bold text-ink">Next step</p>
           {/* Hanging indent: the glyph (0.8em plus a 0.3em gap) sits in the indent, so a wrapped second line
               starts under the first line's text and the highlighter lines up. */}
@@ -49,7 +51,7 @@ export function NextSteps({ step }: { step: NextStep }) {
             </p>
           ) : null}
         </div>
-        <div className="min-w-0 print:mt-4">
+        <div className="min-w-0 max-w-[40rem] print:mt-4 print:max-w-none">
           {step.warnings.length > 0 ? (
             <div className="print-exact border-l-[3px] border-risk-likely bg-paper-2 px-4 py-3" data-testid="warning-signs">
               <p className="font-sans text-base leading-snug font-bold text-ink">
@@ -76,12 +78,14 @@ export function NextSteps({ step }: { step: NextStep }) {
           </p>
         </div>
       </div>
-      <p className="mt-6 border-t border-rule pt-3 font-serif text-base leading-[1.55]">
-        <strong className="font-[650]">Screening aid, not a diagnosis.</strong> {DISCLAIMER_TEXT}{' '}
-        <Link to="/disclaimer" className="no-print">
-          Read the full disclaimer
-        </Link>
-      </p>
+      <div className="mt-6 border-t border-rule pt-3">
+        <p className="max-w-[40rem] font-serif text-base leading-[1.55] print:max-w-none">
+          <strong className="font-[650]">Screening aid, not a diagnosis.</strong> {DISCLAIMER_TEXT}{' '}
+          <Link to="/disclaimer" className="no-print">
+            Read the full disclaimer
+          </Link>
+        </p>
+      </div>
     </section>
   )
 }

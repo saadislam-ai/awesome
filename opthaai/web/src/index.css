@@ -68,6 +68,13 @@
   }
 }
 
+/* Wide and tall enough for the result viewer's view switch, image, caption
+   and heatmap controls (about 43rem tall for a fundus photo) to stay in view
+   beside the condition list, 1rem from the top of the window, with room to
+   spare: then they are sticky (HeatmapViewer.tsx). Shorter windows (and
+   print) keep them in the flow. */
+@custom-variant lg-tall (@media (width >= 64rem) and (height >= 46rem));
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -337,36 +344,57 @@
 
   /* ------------------------------------------------------------ disclosure triangle
      A text button or <summary> with a small triangle before it that turns
-     when open ("About this condition"). No animation. */
+     when open. No animation. The triangle hangs in the left margin: the
+     text is one flex item beside it, so a label or question that wraps
+     starts its next line under its first word, not under the triangle.
+     .disclose: the link-style text button ("About this condition").
+     .summary-hang: the question of a Disclosure (FAQ), serif, triangle in
+     ink-3; put the question in one element (a span) so it stays one flex
+     item. */
+  .disclose,
+  .summary-hang {
+    display: inline-flex;
+    align-items: baseline;
+    cursor: pointer;
+    list-style: none;
+  }
+  .summary-hang {
+    display: flex;
+  }
   .disclose {
     font-family: var(--font-sans);
     font-size: 0.875rem;
     line-height: 1.4;
     font-weight: 600;
     color: var(--color-link);
-    cursor: pointer;
-    list-style: none;
     text-decoration-line: underline;
     text-underline-offset: 0.18em;
   }
   .disclose:hover {
     color: var(--color-link-hover);
   }
-  .disclose::-webkit-details-marker {
+  .disclose::-webkit-details-marker,
+  .summary-hang::-webkit-details-marker {
     display: none;
   }
-  .disclose::before {
+  .disclose::before,
+  .summary-hang::before {
     content: '';
-    display: inline-block;
+    flex: none;
     width: 0;
     height: 0;
     margin-right: 0.35rem;
     border-style: solid;
     border-width: 0.3em 0 0.3em 0.45em;
     border-color: transparent transparent transparent currentColor;
-    vertical-align: 0.05em;
+  }
+  /* Same place for the text as the browser's own marker had (about 1.05em in). */
+  .summary-hang::before {
+    margin-right: 0.6em;
+    color: var(--color-ink-3);
   }
   details[open] > .disclose::before,
+  details[open] > .summary-hang::before,
   .disclose[aria-expanded='true']::before {
     transform: rotate(90deg);
   }
