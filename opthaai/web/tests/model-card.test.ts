@@ -672,6 +672,9 @@ describe('the overall result rule on the Models page, How it works and the FAQ',
     // The datasets graded only for diabetic retinopathy are disclosed, with their share of the images without any condition.
     expect(f).toMatch(/APTOS 2019, IDRiD and Messidor-2 were graded only for diabetic retinopathy: there "without any condition" means that no diabetic retinopathy was found, and other conditions were not looked for \(1,431 of the 2,724 images without any condition\)/)
     expect(section('oct')).not.toMatch(/graded only for/)
+    // That sentence is the only mention: no dataset note under it repeats it. Other dataset notes stay.
+    expect(f).not.toMatch(/Note on [^:]*(APTOS|IDRiD|Messidor)/)
+    expect(section('oct')).toContain('Note on OCTDL: Split per image')
     // Each condition as a borderline finding, with the condition's own numbers.
     expect(f).toContain('Each condition as a borderline finding')
     const fb = fo!.borderline_by_condition

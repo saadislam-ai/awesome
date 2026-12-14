@@ -525,7 +525,8 @@ function ModelSection({ kind, spec }: { kind: ModelKind; spec: ModelSpec }) {
   const gradeSources = spec.grade ? perSourceMetrics(spec.grade.metrics) : []
   const measured = hasAnyMetrics(spec)
   const notes = modelDatasetNotes(spec)
-  // Dataset notes given in full under "Overall result": the conditions below do not repeat them.
+  // Dataset notes given under "Overall result" (as a note, or for datasets graded for one condition only, in the
+  // limited-grading sentence that says the same): the conditions below do not repeat them.
   const overall = overallOutcomes(spec)
   const overallNotes = overall?.noCondition && overall.condition ? notesFor(overall.testSets, notes) : []
 
@@ -627,14 +628,16 @@ function OverallResultCard({ kind, spec, notes }: { kind: ModelKind; spec: Model
   const hasAbnormal = spec.tasks.some((t) => t.key === ABNORMAL_KEY)
   const id = `${kind}-overall`
   const tests = TEST_IMAGES[kind]
-  const setNotes = o ? notesFor(o.testSets, notes) : []
+  const limited = limitedGrading(spec)
+  // The limited-grading sentence already says what the notes of those datasets say: no note line repeats it.
+  const limitedSets = new Set(limited.flatMap((g) => g.sets))
+  const setNotes = (o ? notesFor(o.testSets, notes) : []).filter((n) => !limitedSets.has(n.source))
   const nc = o?.noCondition
   const c = o?.condition
   // An overall Possible that is at least as common in eyes without a condition as in eyes with one.
   const possibleNotInformative = !!nc && !!c && nc.possible / nc.n >= c.possible / c.n
   // The summary's three shares on one scale.
   const per = nc && c ? sharedScale([nc.low, nc.n], [c.likely, c.n], [c.low, c.n]) : 10
-  const limited = limitedGrading(spec)
   const byCondition = o ? spec.tasks.filter((t) => t.key !== ABNORMAL_KEY && o.byCondition[t.key]) : []
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="mt-12" data-testid="overall-result-card">

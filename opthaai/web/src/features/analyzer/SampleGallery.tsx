@@ -9,6 +9,10 @@
  * listed once under the tiles). The grid caption is the manifest caption
  * without the source in brackets (the credit names it); the compact one
  * also leaves out the modality, so the diagnosis fits on narrow tiles.
+ * Captions wrap only between words (no hyphenation), so every tile is wider
+ * than the longest caption word, "neovascularization": compact tiles are at
+ * least 7.5rem, and grid captions step down to 0.875rem on phones narrower
+ * than 360px, where two grid columns are only about 132px wide.
  * No boxes or shadows: hovering underlines the caption, and keyboard focus
  * draws the ink outline around the whole figure.
  * By Dr. Saad Islam
@@ -97,7 +101,7 @@ export function SampleGallery({
         ref={listRef}
         className={cn(
           'mt-3',
-          compact ? 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-4' : cn('grid gap-x-4 gap-y-6', GRID_COLUMNS[columns]),
+          compact ? 'grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-3 gap-y-4' : cn('grid gap-x-4 gap-y-6', GRID_COLUMNS[columns]),
         )}
       >
         {shown.map((s, i) => (
@@ -122,7 +126,7 @@ export function SampleGallery({
               <span
                 className={cn(
                   'mt-2 block font-serif leading-[1.35] group-hover:underline group-hover:underline-offset-[0.18em]',
-                  compact ? 'text-[0.8125rem]' : 'text-[0.9375rem]',
+                  compact ? 'text-[0.8125rem]' : 'text-[0.9375rem] max-[22.5rem]:text-[0.875rem]',
                 )}
               >
                 <b aria-hidden="true" className="mr-1 font-sans text-[0.875rem] font-bold">

@@ -241,7 +241,7 @@ function ConditionRow({ kind, task, spec, severity, grade, qwk, shown, onShowHea
           ) : null}
           {/* A break opportunity before the link (it does not wrap inside), so only the link moves to the next line. */}{' '}
         </span>
-        <Link to={details} className="no-print ml-1 font-semibold whitespace-nowrap">
+        <Link to={details} className="no-print font-semibold whitespace-nowrap">
           Accuracy details
           <span className="sr-only"> for {task.name} on the Models page</span>
         </Link>
