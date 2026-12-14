@@ -393,7 +393,7 @@ async function main() {
   const ack = back.children!.find((n) => n.kind === 'acknowledgements')!;
   await project.writeDoc(ack.id, `${scene(140).trim()}\n\nThis sample exists to test typesetting. Thank you for reading a book that does not mean anything.\n`);
   const about = back.children!.find((n) => n.kind === 'about-author')!;
-  await project.writeDoc(about.id, 'Dr Saad Islam writes fiction and nonfiction and publishes under his imprint, Borderless Publishing, in Sydney, Australia. His books are priced as close to cost as the printers allow, because the goal is readers, not profit.\n');
+  await project.writeDoc(about.id, 'Dr Saad Islam writes fiction and nonfiction and publishes under his imprint, Borderless Publishing, in Sydney, Australia. His books are priced as close to cost as the printers allow, so that as many people as possible can read them.\n');
   const alsoBy = back.children!.find((n) => n.kind === 'also-by')!;
   await project.updateNode(alsoBy.id, { data: { groups: [{ label: 'Fiction', titles: ['A Sample Novel', 'Another Placeholder'] }, { label: 'Nonfiction', titles: ['The Example Handbook'] }] } });
   await project.addNode(back.id, { type: 'doc', kind: 'index', title: 'Index', generated: true });
