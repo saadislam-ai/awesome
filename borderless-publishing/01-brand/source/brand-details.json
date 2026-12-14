@@ -1,5 +1,5 @@
 {
-  "_note": "Your details for the business card and the letterhead. Fill in, then run: python3 make-brand.py",
+  "_note": "Your details for the business card, letterhead, compliments slip, bookmark and email signature. Fill in, then run: python3 make-brand.py. A detail left empty is left out wherever it would appear.",
   "name": "Dr Saad Islam",
   "role": "Publisher",
   "city": "Sydney, Australia",
@@ -7,5 +7,6 @@
   "website": "",
   "phone": "",
   "abn": "",
-  "tagline": "Books priced for readers."
+  "tagline": "Books priced for readers.",
+  "about": "An independent publisher in Sydney. Fiction and nonfiction in English, Bangla and other languages, priced to reach as many readers as possible."
 }

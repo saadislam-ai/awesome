@@ -9,7 +9,7 @@ What a small publisher in Sydney needs in place, in a sensible order. Written in
 - [ ] **Business name.** Because "Borderless Publishing" is not your own name, it must be registered with ASIC before you trade under it. Register for one or three years and note the renewal date in the calendar.
 - [ ] **Web address.** A `.com.au` address needs an ABN or a registered business name; register the domain in the business name. Also consider the `.com`.
 - [ ] **Email** on that domain (for example hello@ and your own name). Fill it in `01-brand/source/brand-details.json` and rebuild the business card.
-- [ ] **Trade mark (optional, later).** Registering the name and logo with IP Australia protects them in Australia. Typical classes for a publisher: 16 (printed books), 9 (ebooks and audiobooks) and 41 (publishing services). There is a fee for each class; check the current fee on the IP Australia site. Worth doing once the name is settled and you have published.
+- [ ] **Trade mark (optional, later).** The logo is chosen: an open book whose lines of text run off the right page. An open book is a common picture, so before a large print run search the Australian Trade Mark Search of IP Australia (ipaustralia.gov.au) for similar marks used for books and publishing, and keep a note of what you found. Registering the name and logo is optional and can wait until you have published: it protects them in Australia. Typical classes for a publisher: 16 (printed books), 9 (ebooks and audiobooks) and 41 (publishing services). There is a fee for each class; check the current fee on the IP Australia site.
 
 ## 2. Money and tax
 

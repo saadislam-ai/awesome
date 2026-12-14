@@ -2,7 +2,7 @@
 
 ## Mission
 
-Publish good books, in English and Bangla, at prices close to what it costs to make them, so that they reach as many readers as possible.
+Publish good books, in English, Bangla and other languages, at prices close to what it costs to make them, so that they reach as many readers as possible.
 
 ## What makes it different
 

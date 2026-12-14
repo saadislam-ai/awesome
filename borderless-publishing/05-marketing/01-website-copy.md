@@ -1,6 +1,6 @@
 # Website text
 
-Text for a simple website of four pages. Replace the bracketed parts. Keep the logo files from `01-brand/logo/svg` and the link preview picture from `01-brand/social`.
+Text for a simple website of four pages. Replace the bracketed parts. Use the logo files from `01-brand/logo/svg` (the horizontal logo in the header), the website icons from `01-brand/logo/web` (copy them into the top folder of the site; the README in that folder has the lines to paste into each page) and the link preview picture from `01-brand/social`.
 
 ## Home
 
@@ -8,7 +8,7 @@ Text for a simple website of four pages. Replace the bracketed parts. Keep the l
 
 *Books priced for readers.*
 
-We are an independent publisher in Sydney. We publish fiction and nonfiction in English and Bangla, and we set every price as close to cost as booksellers allow, so that our books reach as many readers as possible.
+We are an independent publisher in Sydney. We publish fiction and nonfiction in English, Bangla and other languages, and we set every price as close to cost as booksellers allow, so that our books reach as many readers as possible.
 
 [Cover of the latest book] **[Title]** by [Author]. [One sentence.] [Buy links: Amazon, Apple Books, Kobo, your local bookshop]
 
@@ -20,7 +20,7 @@ Borderless Publishing was founded in Sydney by [Dr Saad Islam], a writer who bel
 
 Most books are priced to earn as much as possible. Ours are priced to reach as many readers as possible: the lowest price each bookseller allows, plus a small margin. Each author chooses how their book is shared: half of that margin to the author, all of it, no margin at all, or a free ebook that readers anywhere can download.
 
-We publish in English and Bangla, and translate between them, because good stories should not stop at a border.
+We publish in English and Bangla, in other languages too, and translate between them, because good stories should not stop at a border.
 
 Authors never pay to publish with us, and they keep their copyright.
 

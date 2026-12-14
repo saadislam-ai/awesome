@@ -31,6 +31,6 @@
 
 **For interviews, review copies and images:** [Name], [email], [phone]
 
-**About Borderless Publishing:** Borderless Publishing is an independent publisher in Sydney that publishes fiction and nonfiction in English and Bangla at prices close to cost, so that books reach as many readers as possible.
+**About Borderless Publishing:** Borderless Publishing is an independent publisher in Sydney that publishes fiction and nonfiction in English, Bangla and other languages at prices close to cost, so that books reach as many readers as possible.
 
 ENDS

@@ -125,9 +125,9 @@ for name, body in LOGOS.items():
     print_body = body.replace('black', 'cmyk(0%, 0%, 0%, 100%)')
     run(page(print_body, colours='print'), os.path.join(logo_dir, 'pdf-print', name + '.pdf'), 'pdf')
 
-# App icon and avatar: the mark on a navy square.
+# App icon and avatar: the mark on a navy square. At 32 px and under the small-size mark is used.
 square = lambda px, pad: (f'#set page(width: {px}pt, height: {px}pt, margin: 0pt, fill: NAVY)\n'
-                          f'#place(center + horizon, mark({px * (1 - 2 * pad)}pt, page: PAPER, lines: GOLD))')
+                          f'#place(center + horizon, {"mark-small" if px <= 32 else "mark"}({px * (1 - 2 * pad)}pt, page: PAPER, lines: GOLD))')
 for px, name in ((32, 'favicon-32'), (180, 'apple-touch-icon-180'), (512, 'icon-512')):
     run(page(square(px, 0.14)), os.path.join(logo_dir, 'png', name + '.png'), 'png', ppi=72)
 run(page(square(512, 0.14)), os.path.join(logo_dir, 'svg', 'icon.svg'), 'svg')
@@ -207,7 +207,8 @@ These files are made by `01-brand/source/make-brand.py`. Change the logo or the 
 ''')
 
 # Social media images (sizes in pixels; one point is one pixel at 72 ppi).
-tag = json.dumps(DETAILS.get('tagline', ''))
+tagline = detail('tagline')
+tag = lit(tagline)
 social = os.path.join(BRAND, 'social')
 run(page('#set page(width: 1080pt, height: 1080pt, margin: 0pt, fill: NAVY)\n'
          '#place(center + horizon, mark(600pt, page: PAPER, lines: GOLD))'), os.path.join(social, 'avatar-1080.png'), 'png', ppi=72)
@@ -218,19 +219,20 @@ for w, h, name in ((1500, 500, 'banner-1500x500'), (1200, 630, 'link-preview-120
     run(page(f'#set page(width: {w}pt, height: {h}pt, margin: 0pt, fill: NAVY)\n'
              f'#place(center + horizon, stack(dir: ttb, spacing: {h * 0.09}pt,\n'
              f'  align(center, horizontal({h * 0.3}pt, ink: PAPER, page: PAPER, lines: GOLD, accent: GOLD)),\n'
-             f'  align(center, text(font: "EB Garamond", style: "italic", size: {h * 0.075}pt, fill: PAPER, {tag}))))'),
+             + (f'  align(center, text(font: "EB Garamond", style: "italic", size: {h * 0.075}pt, fill: PAPER, {tag})),\n' if tagline else '')
+             + '))'),
         os.path.join(social, name + '.png'), 'png', ppi=72)
 # Instagram square: the stacked logo and the tagline, inside the middle three quarters (the profile grid crops the sides).
-tagline = detail('tagline')
 run(page('#set page(width: 1080pt, height: 1080pt, margin: 0pt, fill: NAVY)\n'
          '#place(center + horizon, stack(dir: ttb, spacing: 76pt,\n'
          '  align(center, box(stacked(540pt, ink: PAPER, page: PAPER, lines: GOLD, accent: GOLD))),\n'
-         + (f'  align(center, text(font: "EB Garamond", style: "italic", size: 50pt, fill: PAPER, {lit(tagline)})),\n' if tagline else '')
+         + (f'  align(center, text(font: "EB Garamond", style: "italic", size: 50pt, fill: PAPER, {tag})),\n' if tagline else '')
          + '))'), os.path.join(social, 'instagram-square-1080.png'), 'png', ppi=72)
 
 # Business card: Australian size 90 x 55 mm, with 3 mm bleed on every side (96 x 61 mm).
-lines = [DETAILS.get(k, '') for k in ('email', 'phone', 'website')]
-contact = '(' + ''.join(json.dumps(x) + ', ' for x in lines if x) + ')'
+name, role, city, email, phone, website, abn = (detail(k) for k in ('name', 'role', 'city', 'email', 'phone', 'website', 'abn'))
+site = re.sub(r'^https?://', '', website).rstrip('/')  # the website as people read it
+contact = items([email, phone, site])
 card = f'''
 #set page(width: 96mm, height: 61mm, margin: 0pt)
 #set text(font: "EB Garamond")
@@ -240,11 +242,11 @@ card = f'''
 #page(fill: PAPER, {{
   place(top + left, dx: 9mm, dy: 9mm, mark(9mm, page: NAVY, lines: GOLD))
   place(bottom + left, dx: 9mm, dy: -9mm, stack(dir: ttb, spacing: 2.2mm,
-    text(size: 11.5pt, weight: "medium", fill: NAVY, {json.dumps(DETAILS.get("name", ""))}),
-    text(size: 7.5pt, tracking: 0.18em, fill: GOLD, upper({json.dumps(DETAILS.get("role", ""))})),
-    v(1.2mm),
+    ..{items([name])}.map(l => text(size: 11.5pt, weight: "medium", fill: NAVY, l)),
+    ..{items([role])}.map(l => text(size: 7.5pt, tracking: 0.18em, fill: GOLD, upper(l))),
+    {'v(1.2mm),' if (name or role) and (email or phone or website or city) else ''}
     ..{contact}.map(l => text(size: 8.5pt, fill: NAVY, l)),
-    text(size: 8.5pt, fill: NAVY, {json.dumps(DETAILS.get("city", ""))}),
+    ..{items([city])}.map(l => text(size: 8.5pt, fill: NAVY, l)),
   ))
   place(bottom + right, dx: -9mm, dy: -9mm, text(size: 7.5pt, style: "italic", fill: NAVY, {tag}))
 }})
@@ -256,10 +258,8 @@ run(page(card), os.path.join(stationery, 'business-card-preview-{p}.png'), 'png'
 run(page('horizontal(16mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD)'), os.path.join(stationery, 'letterhead-logo.png'), 'png', ppi=600)
 
 # The rest of the stationery. An empty detail is left out: no blank line and no stray separator.
-name, role, city, email, phone, website, abn = (detail(k) for k in ('name', 'role', 'city', 'email', 'phone', 'website', 'abn'))
-about = detail('about') or ('An independent publisher in Sydney. Fiction and nonfiction in English and Bangla, '
+about = detail('about') or ('An independent publisher in Sydney. Fiction and nonfiction in English, Bangla and other languages, '
                             'priced to reach as many readers as possible.')
-site = re.sub(r'^https?://', '', website).rstrip('/')  # the website as people read it
 # Two quiet lines for the foot of the letterhead and the compliments slip: who we are, then how to reach us.
 foot_rows = [[t for t in row if t] for row in (('Borderless Publishing', city, 'ABN ' + abn if abn else ''), (email, phone, site))]
 foot = ('stack(dir: ttb, spacing: 1.7mm, ..(' + ''.join(items(row) + ', ' for row in foot_rows if row) + ').map(row =>\n'
@@ -273,10 +273,13 @@ bookmark = f'''
 // Front: the reversed stacked logo on navy, the tagline at the foot.
 #page(fill: NAVY, {{
   place(top + center, dy: 50mm, box(stacked(36mm, ink: PAPER, page: PAPER, lines: GOLD, accent: GOLD)))
-  place(bottom + center, dy: -19mm, stack(dir: ttb, spacing: 5mm,
-    align(center, line(length: 9mm, stroke: 0.6pt + GOLD)),
-    ..{items([tagline])}.map(t => align(center, text(size: 10.5pt, style: "italic", fill: PAPER, t))),
-  ))
+  let tagline = {tag}
+  if tagline != "" {{
+    place(bottom + center, dy: -19mm, stack(dir: ttb, spacing: 5mm,
+      align(center, line(length: 9mm, stroke: 0.6pt + GOLD)),
+      align(center, text(size: 10.5pt, style: "italic", fill: PAPER, tagline)),
+    ))
+  }}
 }})
 // Back: the mark, a few words about the press, the name and the website.
 #page(fill: PAPER, {{
@@ -336,6 +339,9 @@ sig_lines = [
     tagline and f'<i>{esc(tagline)}</i>',
 ]
 sig_font = "font-family:Georgia,'Times New Roman',Times,serif;font-size:13px;line-height:19px;color:#14213D;"
+sig_words = '<br>'.join(l for l in sig_lines if l)
+sig_cell = (f'<td valign="middle" style="border-left:1px solid #C8963E;padding:3px 0 3px 20px;vertical-align:middle;{sig_font}">{sig_words}</td>\n'
+            if sig_words else '')  # with no details at all, the logo stands alone, without the gold rule
 with open(os.path.join(stationery, 'email-signature.html'), 'w', encoding='utf-8') as f:
     f.write(f'''<!DOCTYPE html>
 <html lang="en-AU">
@@ -348,8 +354,7 @@ with open(os.path.join(stationery, 'email-signature.html'), 'w', encoding='utf-8
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;{sig_font}">
 <tr>
 <td valign="middle" style="padding:0 14px 0 0;vertical-align:middle;"><img src="email-signature-logo.png" width="{logo_w}" height="{logo_h}" alt="Borderless Publishing" style="display:block;border:0;"></td>
-<td valign="middle" style="border-left:1px solid #C8963E;padding:3px 0 3px 20px;vertical-align:middle;{sig_font}">{"<br>".join(l for l in sig_lines if l)}</td>
-</tr>
+{sig_cell}</tr>
 </table>
 </body>
 </html>
@@ -373,10 +378,17 @@ sig_preview = [
     email and f'text({lit(email)})', phone and f'text({lit(phone)})', site and f'text({lit(site)})', city and f'text({lit(city)})',
     tagline and f'text(style: "italic", {lit(tagline)})',
 ]
+sig_preview = ''.join(l + ', ' for l in sig_preview if l)
 run(page('#set page(margin: 16pt)\n#set text(font: "EB Garamond", size: 14pt, fill: NAVY)\n'
          '#grid(columns: 2, align: horizon,\n'
          '  pad(right: 14pt, box(inset: 6pt, horizontal(48pt, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD))),\n'
-         '  box(stroke: (left: 0.75pt + GOLD), inset: (left: 20pt, y: 4pt), stack(dir: ttb, spacing: 6.5pt,\n    '
-         + ''.join(l + ', ' for l in sig_preview if l) + ')))', fill='white'),
+         + ('  box(stroke: (left: 0.75pt + GOLD), inset: (left: 20pt, y: 4pt), stack(dir: ttb, spacing: 8pt,\n    ' + sig_preview + ')),\n'
+            if sig_preview else '')
+         + ')', fill='white'),
     os.path.join(stationery, 'email-signature-preview.png'), 'png', ppi=144)
+
+# The brand guidelines booklet. It draws its logos with logo-lib.typ and shows the pictures made above,
+# so it is built last, with the whole brand folder in reach.
+typst(os.path.join(HERE, 'guidelines.typ'), os.path.join(BRAND, 'brand-guidelines.pdf'), 'pdf', root=BRAND,
+      fonts=('EBGaramond', 'SourceSans3', 'NotoSerifBengali'))
 print('Brand files written to', BRAND)
