@@ -79,7 +79,7 @@ export interface AnalyzerState {
   downloads: Partial<Record<DownloadKind, DownloadState>>
   /** Latest screen reader announcement (seq changes even when the text repeats). */
   announcement: { text: string; seq: number }
-  /** Card to scroll into view after images were added. */
+  /** Card to scroll into view after images were added, or after the reader chose the type in a card's image type prompt. */
   scrollRequest: { id: string; seq: number } | null
   engine: { threads: number; crossOriginIsolated: boolean } | null
 }

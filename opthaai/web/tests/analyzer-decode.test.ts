@@ -2,7 +2,9 @@
  * Analyzer store with decoding in the worker: decode failures are explained
  * accurately and are not offered "Try again", the image card gets the file's
  * own size, and the JSON report gives the original size (plus the analysed
- * size when the image was reduced).
+ * size when the image was reduced). Answering the image type prompt asks the
+ * page to bring the card back into view; changing the type of a finished
+ * result does not.
  *
  * By Dr. Saad Islam
  */
@@ -111,13 +113,13 @@ function modelResult(width: number, height: number): ModelResult {
   }
 }
 
-function fakeClient(decode: (file: Blob) => Promise<DecodedImageHandle>) {
+function fakeClient(decode: (file: Blob) => Promise<DecodedImageHandle>, gateResult: GateResult = gate) {
   const released: string[] = []
   const client = {
     init: async () => ({ crossOriginIsolated: true, threads: 4, manifestVersion: '2026.12.0', workerDecode: true }),
     onProgress: () => () => undefined,
     decode,
-    runGate: async () => gate,
+    runGate: async () => gateResult,
     runModel: async (_kind: string, h: DecodedImageHandle) => modelResult(h.width, h.height),
     releaseImage: (h: { id: string }) => released.push(h.id),
     terminate: vi.fn(),
@@ -188,6 +190,41 @@ describe('AnalyzerStore with decoding in the worker', () => {
     expect(report.images[0].analyzed_size).toEqual({ width: 9459, height: 7094 })
     expect(report.images[0].reduced_for_analysis).toBe(true)
     expect(report.author).toBe('By Dr. Saad Islam')
+  })
+
+  it('brings the card back into view when the reader answers the image type prompt, not when a result changes type', async () => {
+    const unsure: GateResult = { ...gate, probs: [0.39, 0.03, 0.58], top: { label: 'other', p: 0.58 }, suggested: null }
+    const handle: DecodedImageHandle = {
+      id: 'img-2',
+      width: 160,
+      height: 106,
+      naturalWidth: 160,
+      naturalHeight: 106,
+      downscaled: false,
+      transparencyLost: false,
+    }
+    const { client } = fakeClient(async () => handle, unsure)
+    const store = new AnalyzerStore(() => client)
+    await store.addFiles([new File([jpegHeader], 'unclear.jpg', { type: 'image/jpeg' })], 'file')
+    await vi.waitFor(() => expect(store.getSnapshot().items[0].status).toBe('needs-modality'), { timeout: 5000, interval: 5 })
+    const id = store.getSnapshot().items[0].id
+    const added = store.getSnapshot().scrollRequest
+    expect(added?.id).toBe(id)
+
+    // "Auto" leaves the prompt as it is: nothing to scroll to.
+    store.setChoice(id, 'auto')
+    expect(store.getSnapshot().scrollRequest).toBe(added)
+
+    store.setChoice(id, 'fundus')
+    const answered = store.getSnapshot().scrollRequest
+    expect(answered).toEqual({ id, seq: (added?.seq ?? 0) + 1 })
+    expect((await settle(store)).status).toBe('done')
+
+    // The override on a finished card re-analyzes it where it is.
+    store.setChoice(id, 'oct')
+    expect(store.getSnapshot().items[0].status).not.toBe('done')
+    expect((await settle(store)).status).toBe('done')
+    expect(store.getSnapshot().scrollRequest).toBe(answered)
   })
 })
 

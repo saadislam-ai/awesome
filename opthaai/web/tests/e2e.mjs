@@ -18,6 +18,15 @@
  *    with pdftotext, for the report and the conditions guide) and the Home
  *    to /analyze sample flow on a phone-sized viewport (keyboard operated
  *    file chooser too);
+ *  - image quality hints (a darkened copy of a fundus fixture, made in the
+ *    test): one callout, above the result summary and not inside the heatmap
+ *    viewer; on a laptop window (1366x657, the viewer stays in view) the
+ *    "About" toggle under the viewer starts closed and names the image
+ *    quality only when there are no hints;
+ *  - a small phone (360x640): after "Analyze as fundus photo" in the image
+ *    type prompt (tests/fixtures/tall_gradient.png, not a retinal image, so
+ *    the check is unsure) the result stays in view instead of the page
+ *    jumping to the drop zone under it;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -86,6 +95,10 @@ const SHOTS = resolve(process.env.SHOTS_DIR || join(root, 'shots'))
 const SAMPLES = join(root, 'public', 'samples')
 const OCT_FILE = join(SAMPLES, 'oct_kermany_test250_DME.jpg')
 const FUNDUS_FILE = join(SAMPLES, 'fundus_idrid_test39_grade2.jpg')
+// PNG copy of the fundus sample; a darkened copy of it gets image quality hints (very dark, low contrast).
+const FUNDUS_PNG = join(root, 'tests', 'fixtures', 'fundus_idrid_test39_grade2.png')
+// A plain gradient, not a retinal image: the image type check is unsure, so the card asks for the type.
+const PROMPT_FILE = join(root, 'tests', 'fixtures', 'tall_gradient.png')
 const RESULT_TIMEOUT = 240_000
 const EXPECTATIONS = resolve(process.env.E2E_EXPECTATIONS || join(root, 'tests', 'fixtures', 'sample-expectations.json'))
 const MODELS_OVERRIDE = process.env.E2E_MODELS_DIR ? resolve(process.env.E2E_MODELS_DIR) : null
@@ -260,6 +273,15 @@ async function ensureAnalyzedAs(page, name, kind) {
     { timeout: RESULT_TIMEOUT },
   )
   return how
+}
+
+/** A PNG file with every colour channel scaled by `factor` (below 1: a darker copy). */
+function darkenedPng(path, factor) {
+  const png = PNG.sync.read(readFileSync(path))
+  for (let i = 0; i < png.data.length; i += 4) {
+    for (let c = 0; c < 3; c++) png.data[i + c] = Math.round(png.data[i + c] * factor)
+  }
+  return PNG.sync.write(png)
 }
 
 /** The text of each page of a PDF (pdftotext), or null when pdftotext is not installed. */
@@ -1242,6 +1264,99 @@ async function main() {
       await card(m, 'oct_kermany_test250_DME.jpg').scrollIntoViewIfNeeded()
       await m.screenshot({ path: join(SHOTS, 'analyze-oct-mobile.png'), fullPage: false })
       await mobile.close()
+
+      // ------------------------------------------------------------------ image quality hints
+      step('Laptop 1366x657: image quality hints above the summary, the About toggle under the viewer starts closed')
+      {
+        const laptop = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
+        const lp = await laptop.newPage()
+        watchErrors(lp, 'laptop', errors)
+        await lp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        const darkName = 'dark-fundus.png'
+        const plainName = basename(FUNDUS_FILE)
+        await lp.setInputFiles('[data-testid="file-input"]', [
+          { name: darkName, mimeType: 'image/png', buffer: darkenedPng(FUNDUS_PNG, 0.22) },
+          { name: plainName, mimeType: 'image/jpeg', buffer: readFileSync(FUNDUS_FILE) },
+        ])
+        await ensureAnalyzedAs(lp, darkName, 'fundus')
+        await ensureAnalyzedAs(lp, plainName, 'fundus')
+        const where = await card(lp, darkName).evaluate((el) => {
+          const callouts = el.querySelectorAll('[data-testid="quality-warnings"]')
+          const q = callouts[0]
+          const viewer = el.querySelector('section[aria-label="Image and heatmap"]')
+          const summary = el.querySelector('[data-testid="result-summary"]')
+          return {
+            count: callouts.length,
+            hints: q ? q.querySelectorAll('li').length : 0,
+            viewer: !!viewer,
+            inViewer: !!q && !!viewer && viewer.contains(q),
+            beforeSummary: !!q && !!summary && (q.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+          }
+        })
+        check(where.count === 1 && where.hints > 0, `image quality hints: one callout on the card of a darkened photo (${where.count} callout(s), ${where.hints} hint(s))`)
+        check(where.viewer && !where.inViewer, 'image quality hints: not inside the heatmap viewer')
+        check(where.beforeSummary, 'image quality hints: before the result summary in document order')
+        const kinds = new Set()
+        for (const name of [darkName, plainName]) {
+          const c = card(lp, name)
+          const hinted = (await c.locator('[data-testid="quality-warnings"]').count()) > 0
+          kinds.add(hinted)
+          const toggle = c.locator('section[aria-label="Image and heatmap"] button[aria-expanded]')
+          const found = (await toggle.count()) === 1 && (await toggle.isVisible())
+          const label = found ? (await toggle.innerText()).trim() : ''
+          const expanded = found ? await toggle.getAttribute('aria-expanded') : null
+          const expected = hinted ? 'About the heatmap' : 'About the heatmap and image quality'
+          check(
+            found && expanded === 'false' && label === expected,
+            `laptop: ${name} (${hinted ? 'with' : 'without'} quality hints): the toggle under the viewer is closed and reads "${expected}" (${found ? `got "${label}", aria-expanded ${expanded}` : 'no visible toggle'})`,
+          )
+        }
+        check(kinds.size === 2, 'laptop: the toggle was checked on a card with quality hints and on one without')
+        await laptop.close()
+      }
+
+      // ------------------------------------------------------------------ small phone
+      step('Small phone 360x640: choosing the type in the image type prompt keeps the result in view')
+      {
+        const phone = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true })
+        const pp = await phone.newPage()
+        watchErrors(pp, 'small phone', errors)
+        await pp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        const name = basename(PROMPT_FILE)
+        await pp.setInputFiles('[data-testid="file-input"]', [PROMPT_FILE])
+        const pc = card(pp, name)
+        await pp.waitForFunction(
+          (n) => ['done', 'needs-modality', 'error'].includes(document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)?.getAttribute('data-status') ?? ''),
+          name,
+          { timeout: RESULT_TIMEOUT },
+        )
+        if ((await pc.getAttribute('data-status')) !== 'needs-modality') {
+          if (stub) console.log('  info the demo image type check was sure about the gradient image, so there was no prompt to answer')
+          else check(false, `small phone: the image type check asks for the type of a gradient image (status ${await pc.getAttribute('data-status')})`)
+        } else {
+          const button = pc.getByTestId('choose-fundus')
+          const below = await button.evaluate((el) => Math.round(el.getBoundingClientRect().top - window.innerHeight))
+          console.log(`  info "Analyze as fundus photo" starts ${below > 0 ? `${below}px below` : 'on'} the first screen`)
+          // A tap scrolls the button into view first, as the reader would.
+          await button.tap()
+          await pp.waitForFunction(
+            (n) => {
+              const el = document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)
+              return el?.getAttribute('data-status') === 'done' && el.getAttribute('data-modality') === 'fundus'
+            },
+            name,
+            { timeout: RESULT_TIMEOUT },
+          )
+          // Let the page settle (the card scroll holds for 1.5 s).
+          await pp.waitForTimeout(2000)
+          const at = await pc.evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), y: Math.round(window.scrollY), h: window.innerHeight }))
+          check(
+            at.top >= 0 && at.top < at.h,
+            `small phone: after "Analyze as fundus photo" the card top is on the screen (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
+          )
+        }
+        await phone.close()
+      }
 
       // ------------------------------------------------------------------ home desktop
       step('Desktop home')

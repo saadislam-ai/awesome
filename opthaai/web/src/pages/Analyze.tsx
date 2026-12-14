@@ -119,7 +119,8 @@ export default function Analyze() {
   // animation and held there for a moment unless the reader scrolls (a smooth
   // scroll would aim at a stale position). Keyboard focus moves to the card
   // too (it has tabIndex -1), so the next Tab continues from the result
-  // instead of jumping back to the button that added the image.
+  // instead of jumping back to the button that added the image. The same runs
+  // when the reader answers a card's image type prompt (store.ts setChoice).
   useEffect(() => {
     if (!scrollRequest || scrollRequest.seq <= handledScrollSeq) return
     const find = () => document.getElementById(`item-${scrollRequest.id}`)

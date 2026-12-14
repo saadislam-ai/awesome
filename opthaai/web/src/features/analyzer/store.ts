@@ -376,6 +376,15 @@ export class AnalyzerStore {
       this.patchItem(id, { resultSource: resolved.source })
       return
     }
+    // The reader answered the image type prompt: bring the card into view as for a new image (Analyze.tsx).
+    // On a phone the prompt's buttons sit well below the card top and the prompt shrinks to a progress line, so
+    // the drop zone under the results comes into the window and Chromium's scroll anchoring kept it in place while
+    // the long result rendered above it: the page jumped down past the whole result. With the card at the top the
+    // result list is the anchor instead, and anchoring stays on for the rest of the page (the download panel).
+    if (item.status === 'needs-modality') {
+      this.scrollSeq += 1
+      this.setState({ scrollRequest: { id, seq: this.scrollSeq } })
+    }
     this.enqueue(id)
   }
 
