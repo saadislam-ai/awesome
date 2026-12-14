@@ -4,10 +4,11 @@
  */
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CircleAlert, FolderOpen } from 'lucide-react';
-import { FONT_CATALOG, type PublisherProfile, type ToolId, type ToolInfo } from '@borderless/core';
+import { type PublisherProfile, type ToolId, type ToolInfo } from '@borderless/core';
 import { useStore } from '../state/store';
 import { Field, Seg } from '../ui/kit';
 import { AssistantSettings } from './AssistantSettings';
+import { FontOptions } from '../editor/FontOptions';
 import { SpecFilesCard } from './SpecFiles';
 
 const TOOLS: { id: ToolId; name: string; purpose: string; needed: boolean }[] = [
@@ -23,6 +24,8 @@ export function SettingsView() {
   const update = useStore((s) => s.updateSettings);
   const host = useStore((s) => s.host);
   const library = useStore((s) => s.library);
+  const toastError = useStore((s) => s.toastError);
+  const chooseLibraryFolder = useStore((s) => s.chooseLibraryFolder);
   const [tools, setTools] = useState<Record<string, ToolInfo>>({});
   const [publisher, setPublisher] = useState<PublisherProfile | null>(useStore.getState().publisher);
 
@@ -34,8 +37,12 @@ export function SettingsView() {
     if (!publisher || !library) return;
     const next = { ...publisher, ...patch };
     setPublisher(next);
-    await library.savePublisher(next);
-    useStore.setState({ publisher: next });
+    try {
+      await library.savePublisher(next);
+      useStore.setState({ publisher: next });
+    } catch (e) {
+      toastError('The publisher details could not be saved.', e, { action: { label: 'Try again', run: () => savePublisher(patch) } });
+    }
   };
 
   return (
@@ -46,21 +53,21 @@ export function SettingsView() {
           <div className="card">
             <h2>Appearance and editor</h2>
             <div className="grid3">
-              <Field label="Theme">
+              <Field label="Theme" name="settings.theme">
                 <Seg value={settings.theme} onChange={(theme) => void update({ theme })} options={[{ value: 'light', label: 'Light' }, { value: 'sepia', label: 'Sepia' }, { value: 'dark', label: 'Dark' }]} />
               </Field>
-              <Field label="Editor typeface">
+              <Field label="Editor typeface" name="settings.editorFont">
                 <select className="select" value={settings.editorFont} onChange={(e) => void update({ editorFont: e.target.value })}>
-                  {FONT_CATALOG.map((f) => <option key={f.family} value={f.family}>{f.family}</option>)}
+                  <FontOptions />
                 </select>
               </Field>
-              <Field label="Editor type size">
+              <Field label="Editor type size" name="settings.editorFontSize">
                 <input className="input" type="number" min={13} max={30} value={settings.editorFontSizePx} onChange={(e) => void update({ editorFontSizePx: Number(e.target.value) || 19 })} />
               </Field>
-              <Field label="Line width (characters, about)">
+              <Field label="Line width (characters, about)" name="settings.editorWidth">
                 <input className="input" type="number" min={24} max={60} value={settings.editorWidthEm} onChange={(e) => void update({ editorWidthEm: Number(e.target.value) || 34 })} />
               </Field>
-              <Field label="Save after a pause of (seconds)">
+              <Field label="Save after a pause of (seconds)" name="settings.autosave">
                 <input className="input" type="number" min={0.5} max={10} step={0.5} value={settings.autosaveSeconds} onChange={(e) => void update({ autosaveSeconds: Number(e.target.value) || 1.5 })} />
               </Field>
               <div className="col" style={{ justifyContent: 'flex-end' }}>
@@ -74,16 +81,17 @@ export function SettingsView() {
             <div className="card">
               <h2>Publisher</h2>
               <div className="grid3">
-                <Field label="Imprint"><input className="input" defaultValue={publisher.imprint} onBlur={(e) => void savePublisher({ imprint: e.target.value })} /></Field>
-                <Field label="City"><input className="input" defaultValue={publisher.city} onBlur={(e) => void savePublisher({ city: e.target.value })} /></Field>
-                <Field label="Country"><input className="input" defaultValue={publisher.country} onBlur={(e) => void savePublisher({ country: e.target.value })} /></Field>
-                <Field label="Default author name"><input className="input" defaultValue={publisher.defaultAuthor} onBlur={(e) => void savePublisher({ defaultAuthor: e.target.value })} /></Field>
-                <Field label="Website"><input className="input" defaultValue={publisher.website} onBlur={(e) => void savePublisher({ website: e.target.value })} /></Field>
-                <Field label="Base currency"><input className="input" defaultValue={publisher.baseCurrency} onBlur={(e) => void savePublisher({ baseCurrency: e.target.value.toUpperCase().slice(0, 3) })} /></Field>
+                <Field label="Imprint" name="publisher.imprint"><input className="input" defaultValue={publisher.imprint} onBlur={(e) => void savePublisher({ imprint: e.target.value })} /></Field>
+                <Field label="City" name="publisher.city"><input className="input" defaultValue={publisher.city} onBlur={(e) => void savePublisher({ city: e.target.value })} /></Field>
+                <Field label="Country" name="publisher.country"><input className="input" defaultValue={publisher.country} onBlur={(e) => void savePublisher({ country: e.target.value })} /></Field>
+                <Field label="Default author name" name="publisher.defaultAuthor"><input className="input" defaultValue={publisher.defaultAuthor} onBlur={(e) => void savePublisher({ defaultAuthor: e.target.value })} /></Field>
+                <Field label="Website" name="publisher.website"><input className="input" defaultValue={publisher.website} onBlur={(e) => void savePublisher({ website: e.target.value })} /></Field>
+                <Field label="Base currency" name="publisher.baseCurrency"><input className="input" defaultValue={publisher.baseCurrency} onBlur={(e) => void savePublisher({ baseCurrency: e.target.value.toUpperCase().slice(0, 3) })} /></Field>
               </div>
               <div className="small faint" style={{ marginTop: 10 }}>
                 <FolderOpen size={12} style={{ verticalAlign: -2 }} /> Library folder: <span className="selectable">{library?.dir}</span>{' '}
-                <a href="#" onClick={(e) => { e.preventDefault(); void host.ui?.openPath(library!.dir); }}>Open</a>
+                <a href="#" onClick={(e) => { e.preventDefault(); void host.ui?.openPath(library!.dir); }}>Open</a>{' '}
+                <button type="button" className="link-button" data-field="settings.libraryFolder" title="Use the library in another folder, for example after moving it" onClick={() => void chooseLibraryFolder()}>Change...</button>
               </div>
             </div>
           )}

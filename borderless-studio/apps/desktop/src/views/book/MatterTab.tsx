@@ -9,6 +9,7 @@ import { BACK_KINDS, FRONT_KINDS, GENERATED_KINDS, KIND_TITLES, alsoByFromLibrar
 import { useStore } from '../../state/store';
 import { useBookEditor } from '../../ui/useBook';
 import { Field } from '../../ui/kit';
+import { trackSave } from '../../state/saving';
 
 const HINTS: Partial<Record<SectionKind, string>> = {
   'half-title': 'The title alone on the first page.',
@@ -31,20 +32,15 @@ export function MatterTab() {
   const libraryBooks = useStore((s) => s.books);
   const touch = useStore((s) => s.touch);
   const selectDoc = useStore((s) => s.selectDoc);
-  const toast = useStore((s) => s.toast);
   const [busy, setBusy] = useState(false);
   void rev;
 
+  // Shown by the saved sign in the top bar; a failure also gives a message with the reason.
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
-    try {
-      await work();
-      touch();
-    } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+    const saved = await trackSave('matter', work(), { what: 'The change to the front and back matter could not be saved.' });
+    if (saved) touch();
+    setBusy(false);
   };
 
   const section = (role: 'front' | 'back', kinds: SectionKind[], title: string) => {
@@ -64,7 +60,7 @@ export function MatterTab() {
             {present.map((n, i) => (
               <tr key={n.id} style={{ opacity: n.include === false ? 0.55 : 1 }}>
                 <td style={{ width: 28 }}>
-                  <input type="checkbox" title="Include in exports" checked={n.include !== false} onChange={(e) => void run(() => project.updateNode(n.id, { include: e.target.checked }))} />
+                  <input type="checkbox" title="Include in exports" aria-label={`Include ${n.title} in exports`} checked={n.include !== false} onChange={(e) => void run(() => project.updateNode(n.id, { include: e.target.checked }))} />
                 </td>
                 <td>
                   <b>{n.title}</b>{' '}
@@ -79,9 +75,9 @@ export function MatterTab() {
                       {n.generated ? 'Write it myself' : 'Build automatically'}
                     </button>
                   )}
-                  <button className="btn ghost icon" title="Move up" disabled={busy || i === 0} onClick={() => void move(n, -1)}><ArrowUp size={14} /></button>
-                  <button className="btn ghost icon" title="Move down" disabled={busy || i === present.length - 1} onClick={() => void move(n, 1)}><ArrowDown size={14} /></button>
-                  <button className="btn ghost icon" title="Remove (a document goes to the trash folder of the book)" disabled={busy}
+                  <button aria-label="Move up" className="btn ghost icon" title="Move up" disabled={busy || i === 0} onClick={() => void move(n, -1)}><ArrowUp size={14} /></button>
+                  <button aria-label="Move down" className="btn ghost icon" title="Move down" disabled={busy || i === present.length - 1} onClick={() => void move(n, 1)}><ArrowDown size={14} /></button>
+                  <button aria-label="Remove (a document goes to the trash folder of the book)" className="btn ghost icon" title="Remove (a document goes to the trash folder of the book)" disabled={busy}
                     onClick={() => { if (window.confirm(`Remove "${n.title}" from the book?${n.file ? ' Its text is moved to the trash folder inside the book, not deleted.' : ''}`)) void run(() => project.removeNode(n.id)); }}>
                     <Trash2 size={14} />
                   </button>
@@ -152,7 +148,7 @@ export function MatterTab() {
             <div className="grid2" key={i} style={{ marginTop: 10, gridTemplateColumns: '200px 1fr auto' }}>
               <Field label="Group heading"><input className="input" defaultValue={g.label} placeholder="Fiction" onBlur={(e) => setGroups(groups.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} /></Field>
               <Field label="Titles, one on each line"><textarea className="textarea" rows={3} defaultValue={g.titles.join('\n')} onBlur={(e) => setGroups(groups.map((x, k) => (k === i ? { ...x, titles: e.target.value.split('\n').map((t) => t.trim()).filter(Boolean) } : x)))} /></Field>
-              <button className="btn ghost icon" style={{ alignSelf: 'flex-end' }} title="Remove this group" onClick={() => setGroups(groups.filter((_, k) => k !== i))}><Trash2 size={14} /></button>
+              <button aria-label="Remove this group" className="btn ghost icon" style={{ alignSelf: 'flex-end' }} title="Remove this group" onClick={() => setGroups(groups.filter((_, k) => k !== i))}><Trash2 size={14} /></button>
             </div>
           ))}
         </div>

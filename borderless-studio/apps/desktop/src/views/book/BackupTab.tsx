@@ -23,6 +23,7 @@ export function BackupTab() {
   const updateSettings = useStore((s) => s.updateSettings);
   const refreshBooks = useStore((s) => s.refreshBooks);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const dir = settings.backup.dir || library.backupsDir;
 
   const [backups, setBackups] = useState<BackupInfo[]>([]);
@@ -45,12 +46,19 @@ export function BackupTab() {
   }, [host, dir, project, gitOn]);
   useEffect(() => { void refresh(); }, [refresh]);
 
+  /** What did not happen, for the message when a job fails. */
+  const FAILED: Record<string, string> = {
+    backup: 'The backup was not made.',
+    'restore-file': 'The backup was not restored.',
+    git: 'Version history was not switched on for this book.',
+    record: 'This version was not recorded.',
+  };
   const run = async (what: string, job: () => Promise<void>) => {
     setBusy(what);
     try {
       await job();
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError(FAILED[what] ?? (what.startsWith('restore:') ? 'The backup was not restored. This book was not changed.' : 'That did not work.'), e);
     } finally {
       setBusy('');
       void refresh();

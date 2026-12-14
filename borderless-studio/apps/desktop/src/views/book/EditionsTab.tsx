@@ -4,15 +4,16 @@
  * the platforms it goes to. The choices on offer come from the platform spec
  * files.
  */
-import { useMemo } from 'react';
-import { AlertTriangle, BookCopy, CheckCircle2, CircleAlert, ExternalLink, Plus, Tablet, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, BookCopy, CheckCircle2, CircleAlert, ExternalLink, FileText, FileUp, Loader2, Plus, Tablet, Trash2 } from 'lucide-react';
 import {
-  PLATFORM_IDS, joinPath, languageProblem, readCoverTemplate, trimAvailability, validateIsbn,
-  type Book, type BookFormat, type PlatformId, type SpecSet,
+  PLATFORM_IDS, checkOwnInterior, chooseOwnInterior, joinPath, languageProblem, ownInteriorInUse, readCoverTemplate, trimAvailability, validateIsbn,
+  type Book, type BookFormat, type PlatformId, type PreflightReport, type SpecSet,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
-import { useBookEditor } from '../../ui/useBook';
-import { Field } from '../../ui/kit';
+import { saveBookNow, useBookEditor } from '../../ui/useBook';
+import { Field, Seg } from '../../ui/kit';
+import { PreflightList, PreflightVerdict } from '../../ui/PreflightList';
 
 interface TrimOption {
   id: string;
@@ -188,14 +189,14 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
             </div>
           </div>
 
-          <div className="grid3" style={{ marginTop: 12 }}>
+          {!ownInteriorInUse(f) && <div className="grid3" style={{ marginTop: 12 }}>
             <Field label="Type size for this edition (pt)" hint="Empty: the size of the book design.">
               <input className="input" type="number" min={6} max={30} step={0.5} value={override.fontSizePt ?? ''} onChange={(e) => setOverride({ fontSizePt: e.target.value ? Number(e.target.value) : undefined })} />
             </Field>
             <Field label="Line height for this edition" hint="Empty: as in the book design.">
               <input className="input" type="number" min={1} max={2.2} step={0.02} value={override.lineHeight ?? ''} onChange={(e) => setOverride({ lineHeight: e.target.value ? Number(e.target.value) : undefined })} />
             </Field>
-          </div>
+          </div>}
 
           {f.platforms.map((p) => {
             const spec = specs?.platforms[p];
@@ -211,6 +212,8 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
               </div>
             );
           })}
+
+          <InteriorSource format={f} index={i} specs={specs} />
 
           {f.platforms.includes('ingramspark') && specs?.platforms.ingramspark?.print?.formats[type]?.spine.mode === 'template' && (
             <div className="notice small" style={{ marginTop: 12, display: 'block' }}>
@@ -253,6 +256,132 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
           })}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Where the pages of a print edition come from: typeset here from the
+ * manuscript, or a finished interior PDF of the publisher's own (from a
+ * typesetter). A PDF of their own is checked for each platform of the edition
+ * as soon as it is chosen, and again when the size, paper or platforms change.
+ */
+function InteriorSource(props: { format: BookFormat; index: number; specs: SpecSet | null }) {
+  const { update } = useBookEditor();
+  const host = useStore((s) => s.host);
+  const toast = useStore((s) => s.toast);
+  const buildContext = useStore((s) => s.buildContext);
+  const { format: f, index: i, specs } = props;
+  const own = ownInteriorInUse(f);
+  const record = f.ownInterior;
+  const type = f.type as 'paperback' | 'hardcover';
+  const platforms = f.platforms.filter((p) => specs?.platforms[p]?.print?.formats[type]);
+  const [busy, setBusy] = useState(false);
+  const [checks, setChecks] = useState<Partial<Record<PlatformId, PreflightReport>>>({});
+  const [again, setAgain] = useState(0);
+  // Check again when anything the check depends on changes.
+  const key = own ? [own.file, own.pages, f.trim, f.paper, f.ink, f.bleed, f.type, platforms.join(',')].join('|') : '';
+
+  useEffect(() => {
+    // Results for another file, size or platform would mislead while the new check runs.
+    setChecks({});
+    if (!key) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setBusy(true);
+        try {
+          const ctx = await buildContext();
+          const next: Partial<Record<PlatformId, PreflightReport>> = {};
+          for (const p of platforms) {
+            next[p] = (await checkOwnInterior(ctx, f.id, p)).report;
+            if (!alive) return;
+          }
+          setChecks(next);
+        } catch (e) {
+          if (alive) toast('fail', e instanceof Error ? e.message : String(e));
+        } finally {
+          if (alive) setBusy(false);
+        }
+      })();
+    }, 400);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, again]);
+
+  const choose = async () => {
+    const file = await host.ui?.pickFile(`Choose the finished interior PDF for the ${f.label || f.type} (every page of the book, in order)`, [{ name: 'PDF', extensions: ['pdf'] }]);
+    if (!file) return;
+    setBusy(true);
+    try {
+      saveBookNow();
+      const res = await chooseOwnInterior(await buildContext(), f.id, file);
+      if (!res.ok) {
+        toast('fail', res.problem ?? 'The PDF could not be read.');
+        return;
+      }
+      // Show the change on every screen and save the book settings once more.
+      update(() => undefined);
+      setAgain((n) => n + 1);
+    } catch (e) {
+      toast('fail', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** One click between typesetting and the publisher's own PDF; the PDF is kept when switching back. */
+  const setUse = (on: boolean) => {
+    if (on && !record?.file) {
+      void choose();
+      return;
+    }
+    update((b) => { const x = b.formats[i].ownInterior; if (x) x.use = on; });
+  };
+
+  const [tw, th] = f.trim.split('x').map(Number);
+  const bleed = platforms.map((p) => specs?.platforms[p]?.print?.bleed.amountIn ?? 0).find((n) => n > 0) ?? 0.125;
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const sizeText = tw && th ? `Pages must be ${tw} x ${th} in, or ${r3(tw + bleed)} x ${r3(th + 2 * bleed)} in with bleed (when pictures run to the edge of the page).` : '';
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      <Field label="Interior (the pages of the book)">
+        <Seg value={own ? 'own' : 'typeset'} onChange={(v) => setUse(v === 'own')} options={[
+          { value: 'typeset', label: 'Typeset from the manuscript', title: 'The pages are laid out here from the manuscript and the book design' },
+          { value: 'own', label: 'My own interior PDF', title: 'A finished interior from a typesetter: every page of the book in one PDF' },
+        ]} />
+      </Field>
+      {own ? (
+        <div className="notice small" style={{ display: 'block', marginTop: 8 }}>
+          <div className="row wrap">
+            <FileText size={14} /><b className="selectable">{own.name}</b>
+            <span className="dim">{own.pages} pages of {own.widthIn} x {own.heightIn} in</span>
+            <div className="grow" />
+            {busy && <Loader2 size={13} className="spin" />}
+            <button className="btn small" disabled={busy} onClick={() => setAgain((n) => n + 1)}>Check again</button>
+            <button className="btn small" disabled={busy} onClick={() => void choose()}><FileUp size={13} /> Choose another file</button>
+          </div>
+          <div className="dim" style={{ marginTop: 6 }}>
+            {sizeText} The spine of the cover is worked out from the {own.pages} pages of this PDF. The ebook is still made from the manuscript, and so are samples and advance reader copies. The book design and the type size for this edition do not change your PDF.
+          </div>
+          {busy && Object.keys(checks).length === 0 && <div className="dim" style={{ marginTop: 8 }}><Loader2 size={13} className="spin" /> Checking the PDF for {platforms.map((p) => specs?.platforms[p]?.displayName ?? p).join(' and ')}...</div>}
+          {platforms.map((p) => {
+            const report = checks[p];
+            if (!report) return null;
+            return (
+              <div key={p} style={{ marginTop: 10 }}>
+                <div className="row wrap"><b>{specs?.platforms[p]?.displayName ?? p}</b><PreflightVerdict report={report} /></div>
+                <PreflightList report={report} />
+              </div>
+            );
+          })}
+        </div>
+      ) : record?.file ? (
+        <div className="small dim" style={{ marginTop: 6 }}>Your PDF &quot;{record.name}&quot; is kept in the book folder. Click &quot;My own interior PDF&quot; to use it again.</div>
+      ) : null}
     </div>
   );
 }

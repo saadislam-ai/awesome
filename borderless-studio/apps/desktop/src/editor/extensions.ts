@@ -59,6 +59,34 @@ export const typewriterCompartment = new Compartment();
 const SCENE_BREAK = /^\s{0,3}([*\-_])(\s*\1){2,}\s*$/;
 const DIRECTIVE = /^:{2,3}[\w-]*/;
 const FOOTNOTE_DEF = /^\[\^[^\]]+\]:/;
+const FENCE_OPEN = /^\s{0,3}:{3,}\s*([\w-]+)/;
+const FENCE_CLOSE = /^\s{0,3}:{3,}\s*$/;
+
+/**
+ * Line numbers inside :::typed passages (not the fences themselves), so the
+ * editor can show them in the typewriter face the book prints them in.
+ */
+function typedLineNumbers(doc: EditorView['state']['doc']): Set<number> {
+  const inside = new Set<number>();
+  const text = doc.toString();
+  if (!/:{3,}\s*(typed|typewriter)\b/.test(text)) return inside;
+  let depth = 0;
+  for (let n = 1; n <= doc.lines; n++) {
+    const line = doc.line(n).text;
+    const open = FENCE_OPEN.exec(line);
+    if (depth === 0) {
+      if (open && (open[1] === 'typed' || open[1] === 'typewriter')) depth = 1;
+      continue;
+    }
+    if (FENCE_CLOSE.test(line)) {
+      depth -= 1;
+      continue;
+    }
+    if (open) depth += 1;
+    inside.add(n);
+  }
+  return inside;
+}
 const WORD = /[\p{L}\p{M}]+(?:['\u2019][\p{L}\p{M}]+)*/gu;
 
 const lineDeco = (cls: string) => Decoration.line({ class: cls });
@@ -100,6 +128,8 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
   }
 
+  const typed = typedLineNumbers(doc);
+
   for (const { from, to } of view.visibleRanges) {
     // Extend to whole lines, and a little beyond so tokens that start off screen are still found.
     const start = doc.lineAt(Math.max(0, from - 2000)).from;
@@ -111,6 +141,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       if (SCENE_BREAK.test(line.text)) decos.push(lineDeco('cm-scene-break').range(line.from));
       else if (DIRECTIVE.test(line.text)) decos.push(lineDeco('cm-directive').range(line.from));
       else if (FOOTNOTE_DEF.test(line.text)) decos.push(lineDeco('cm-fndef').range(line.from));
+      if (typed.has(line.number)) decos.push(lineDeco('cm-typed').range(line.from));
       if (opts.focusMode && line.from >= paraFrom && line.to <= paraTo) decos.push(lineDeco('cm-active-para').range(line.from));
       pos = line.to + 1;
     }
@@ -287,4 +318,10 @@ export const suggestingFilter: Extension = EditorState.transactionFilter.of((tr)
 export const baseTheme = EditorView.theme({
   '&': { height: '100%' },
   '.cm-content': { fontVariantLigatures: 'common-ligatures' },
+  // Emphasis follows the editor typeface: a typewriter face with no italic or
+  // bold underlines instead (see editorEmphasisVars in fonts.ts).
+  '.cm-md-em': { fontStyle: 'var(--editor-em-style, italic)', textDecoration: 'var(--editor-em-line, none)', textUnderlineOffset: '0.2em' },
+  '.cm-md-strong': { fontWeight: 'var(--editor-strong-weight, 700)', textDecoration: 'var(--editor-strong-line, none)', textUnderlineOffset: '0.2em' },
+  // Typed passages (:::typed) in the face the book prints them in, set in from the left.
+  '.cm-line.cm-typed': { fontFamily: 'var(--editor-typed-font, "Courier Prime", "Courier New", monospace)', fontSize: '0.9em', paddingLeft: '1.6em' },
 });

@@ -10,7 +10,8 @@ import { checkGrammar } from '../editor/grammar';
 import { useStore } from '../state/store';
 import type { EditorHandle } from '../editor/MarkdownEditor';
 import type { SpellStatus } from '../editor/spell';
-import { fmtNumber } from '../ui/kit';
+import { fmtNumber, ShowDetails } from '../ui/kit';
+import { checkerProblemText } from '../ui/errors';
 
 const KINDS: { id: string; label: string; hint: string }[] = [
   { id: 'adverb', label: 'Adverbs', hint: 'Words ending in -ly. A few are fine; many make prose soft.' },
@@ -41,7 +42,7 @@ export function CheckPanel(props: { text: string; editor: React.RefObject<Editor
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
   const selectDoc = useStore((s) => s.selectDoc);
-  const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [kind, setKind] = useState<string | null>(null);
   const [issues, setIssues] = useState<ConsistencyIssue[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,7 +104,7 @@ export function CheckPanel(props: { text: string; editor: React.RefObject<Editor
       const list = textNodes(project.binder).filter((n) => n.include !== false).map((n) => ({ nodeId: n.id, title: docLabel(project.binder, n), text: docs.get(n.id) ?? '' }));
       setIssues(checkConsistency(list, project.book.style, bibleSpellingIssues(project.bible, list)));
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('The book could not be checked for consistency.', e);
     } finally {
       setBusy(false);
     }
@@ -113,7 +114,7 @@ export function CheckPanel(props: { text: string; editor: React.RefObject<Editor
     <div className="check-panel">
       <div className="section-title" style={{ marginTop: 0 }}>Spelling</div>
       <label className="check"><input type="checkbox" checked={settings.spellcheck} onChange={(e) => void updateSettings({ spellcheck: e.target.checked })} /> Check spelling ({project.book.style.spelling})</label>
-      {settings.spellcheck && props.spellStatus.problem && <div className="notice warn small" style={{ marginTop: 6 }}>{props.spellStatus.problem}</div>}
+      {settings.spellcheck && props.spellStatus.problem && <CheckerNote kind="warn" raw={props.spellStatus.problem} />}
       {settings.spellcheck && props.spellStatus.ready && (
         misspelledList.length === 0
           ? <div className="small dim" style={{ marginTop: 6 }}>No unknown words in this document.</div>
@@ -130,7 +131,7 @@ export function CheckPanel(props: { text: string; editor: React.RefObject<Editor
       <div className="section-title">Grammar</div>
       <button className="btn small" disabled={grammarBusy} onClick={() => void runGrammar()}>{grammarBusy ? <Loader2 size={13} className="spin" /> : <Play size={13} />} Check grammar in this document</button>
       {grammar && <div className="small dim" style={{ marginTop: 6 }}>{grammar.findings.length === 0 ? 'Nothing found in this document.' : `${grammar.findings.length} remark${grammar.findings.length === 1 ? '' : 's'}. A checker can be wrong: take or leave each one.`}</div>}
-      {grammarNote && <div className="notice small" style={{ marginTop: 6 }}>{grammarNote}</div>}
+      {grammarNote && <CheckerNote raw={grammarNote} />}
       {!grammar && !grammarNote && <div className="small faint" style={{ marginTop: 4 }}>Runs on this computer. Agreement, wrong words, doubled words, articles and punctuation; a checker can be wrong, so each remark is yours to take or leave.</div>}
       {grammar && grammar.findings.length > 0 && (
         <div className="grammar-list">
@@ -205,6 +206,17 @@ export function CheckPanel(props: { text: string; editor: React.RefObject<Editor
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A checker's problem in people words, with the technical text behind "Show details". */
+function CheckerNote(props: { raw: string; kind?: 'warn' }) {
+  const p = checkerProblemText(props.raw);
+  return (
+    <div className={`notice small${props.kind ? ' ' + props.kind : ''}`} style={{ marginTop: 6, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
+      <span>{p.text}</span>
+      {p.details && <ShowDetails text={p.details} />}
     </div>
   );
 }

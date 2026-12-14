@@ -71,7 +71,7 @@ export function LibraryView() {
           <input className="input" style={{ paddingLeft: 27, width: 220 }} placeholder="Filter books" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         <button className="btn" onClick={() => setSeriesOpen(true)} title="Series: reading order, numbering and names across books"><LibraryIcon size={15} /> Series</button>
-        <button className="btn" onClick={() => setImporting(true)} title="Start a book from a Word, Markdown, text, EPUB or Scrivener file"><FileUp size={15} /> Import a manuscript</button>
+        <button className="btn" onClick={() => setImporting(true)} title="Start a book from a Word, PDF, Markdown, text, EPUB or Scrivener file"><FileUp size={15} /> Import a manuscript</button>
         <button className="btn" onClick={addExisting}><FolderPlus size={15} /> Add existing folder</button>
         <button className="btn primary" onClick={() => setWizard(true)}><Plus size={15} /> New book</button>
       </div>

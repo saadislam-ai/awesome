@@ -6,6 +6,16 @@ import {
   type ChecklistFile, type ChecklistState,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
+import { markPending, trackSave } from '../../state/saving';
+import { HelpLink } from '../../help/HelpLink';
+
+/** Checklist steps that have a word explained in the help. */
+const STEP_HELP: Record<string, string> = {
+  'isbn-assign': 'isbn',
+  'isbn-register': 'isbn',
+  barcode: 'barcode',
+  'kdp-expanded-off': 'expanded-distribution',
+};
 
 const GROUPS: Record<string, string> = {
   isbn: 'ISBN', general: 'Before you upload', kdp: 'Amazon KDP', ingramspark: 'IngramSpark', draft2digital: 'Draft2Digital', 'legal-deposit': 'Legal deposit in Australia',
@@ -16,7 +26,6 @@ export function ChecklistTab() {
   const project = useStore((s) => s.project)!;
   const host = useStore((s) => s.host);
   const library = useStore((s) => s.library);
-  const toast = useStore((s) => s.toast);
   useStore((s) => s.rev);
   const [file, setFile] = useState<ChecklistFile | null>(null);
   const [state, setState] = useState<ChecklistState | null>(null);
@@ -26,14 +35,17 @@ export function ChecklistTab() {
     void loadChecklistState(project).then(setState);
   }, [host, library, project]);
 
-  if (!file || !state) return <div className="dim">{file === null && state ? 'The checklist file (publishing-checklist.json) was not found among the spec files.' : 'Opening the checklist...'}</div>;
+  if (!file || !state) return <div className="dim">{file === null && state ? 'The publishing checklist is missing from the platform rules that came with the app. Install the app again to put it back.' : 'Opening the checklist...'}</div>;
   const items = checklistFor(file, project.book);
   const toggle = (id: string, done: boolean) => {
     const next = structuredClone(state);
     if (done) next.done[id] = isoDate(new Date());
     else delete next.done[id];
     setState(next);
-    void saveChecklistState(project, next).catch((e) => toast('fail', String(e)));
+    // Shown by the saved sign in the top bar.
+    markPending('checklist');
+    const save = () => void trackSave('checklist', saveChecklistState(project, next), { what: 'Your tick on the checklist could not be saved.', retry: save });
+    save();
   };
   const doneCount = items.filter((i) => state.done[i.id]).length;
   const groups = [...new Set([...ORDER, ...items.map((i) => i.group)])].filter((g) => items.some((i) => i.group === g));
@@ -53,6 +65,7 @@ export function ChecklistTab() {
               <div className="grow">
                 <div style={{ textDecoration: state.done[item.id] ? 'line-through' : undefined, opacity: state.done[item.id] ? 0.6 : 1 }}><b>{item.title}</b></div>
                 <div className="small dim selectable">{item.detail}</div>
+                {STEP_HELP[item.id] && <HelpLink topic={STEP_HELP[item.id]} />}
                 {item._meta && !item._meta.verified && <div className="small" style={{ color: 'var(--warn)' }}><Info size={11} style={{ verticalAlign: -1 }} /> Not confirmed on an official page{item._meta.note ? `: ${item._meta.note}` : '.'}</div>}
                 {state.done[item.id] && <div className="small faint">Done on {state.done[item.id]}</div>}
               </div>

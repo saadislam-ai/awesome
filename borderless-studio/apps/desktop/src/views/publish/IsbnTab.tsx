@@ -12,10 +12,13 @@ import {
 import { useStore } from '../../state/store';
 import { useBookEditor } from '../../ui/useBook';
 import { Field } from '../../ui/kit';
+import { trackSave } from '../../state/saving';
+import { HelpLink } from '../../help/HelpLink';
 
 export function IsbnTab() {
   const library = useStore((s) => s.library);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const { book, update } = useBookEditor();
   const [reg, setReg] = useState<IsbnRegister | null>(null);
   const [lines, setLines] = useState('');
@@ -29,13 +32,14 @@ export function IsbnTab() {
     void library?.isbnRegister().then(setReg);
   }, [library]);
 
+  // Shown by the saved sign in the top bar; a failure also gives a message with "Try again".
   const save = async (next: IsbnRegister) => {
     setReg(structuredClone(next));
-    try {
-      await library?.saveIsbnRegister(next);
-    } catch (e) {
-      toast('fail', `The ISBN register could not be saved: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    if (!library) return;
+    await trackSave('isbns', library.saveIsbnRegister(next), {
+      what: 'The ISBN register could not be saved, so this change to your ISBNs is not kept yet.',
+      retry: () => void save(next),
+    });
   };
   if (!reg) return <div className="dim">Opening the ISBN register...</div>;
 
@@ -44,7 +48,7 @@ export function IsbnTab() {
     const res = addIsbns(next, text, label || `Added ${isoDate(new Date())}`);
     void save(next);
     if (res.added.length) toast('ok', `${res.added.length} ISBN${res.added.length === 1 ? '' : 's'} added to the register.`);
-    for (const r of res.rejected.slice(0, 4)) toast('warn', `${r.input}: ${r.problem}`);
+    for (const r of res.rejected.slice(0, 4)) toast('warn', `"${r.input}" was not added: ${r.problem}`);
     return res.added.length > 0;
   };
   const assign = (formatId: string, isbn: string) => {
@@ -56,7 +60,7 @@ export function IsbnTab() {
       update((b) => { b.formats.find((x) => x.id === formatId)!.isbn = isbn; });
       void save(next);
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError(isbn ? 'The ISBN was not given to this edition.' : 'The ISBN was not taken off this edition.', e);
     }
   };
   const free = freeIsbns(reg);
@@ -66,7 +70,7 @@ export function IsbnTab() {
   return (
     <div className="page-narrow">
       <div className="card">
-        <h2>ISBNs of this book</h2>
+        <div className="row"><h2 style={{ margin: 0 }}>ISBNs of this book</h2><HelpLink topic="isbn" /></div>
         <p className="dim small">Each edition needs its own ISBN. A new price, a new cover or a corrected reprint keeps its number; a new format or a substantially revised edition needs a new one.</p>
         <table className="table">
           <thead><tr><th>Edition</th><th>ISBN</th><th>Choose from your register</th><th /></tr></thead>
@@ -83,7 +87,7 @@ export function IsbnTab() {
                     {f.isbn && !rec && <div className="small faint">Not in your register yet.</div>}
                   </td>
                   <td>
-                    <select className="select" value="" onChange={(e) => e.target.value && assign(f.id, e.target.value)}>
+                    <select className="select" value="" aria-label={`Choose an ISBN for ${f.label || f.id}`} data-field={`publish.isbn.${f.id}`} onChange={(e) => e.target.value && assign(f.id, e.target.value)}>
                       <option value="">{free.length ? `${free.length} free ISBN${free.length === 1 ? '' : 's'}...` : 'No free ISBN in the register'}</option>
                       {free.slice(0, 50).map((r) => <option key={r.isbn} value={r.isbn}>{displayIsbn(reg, r.isbn)}  ({r.block})</option>)}
                     </select>
@@ -108,16 +112,16 @@ export function IsbnTab() {
               <textarea className="textarea" rows={5} value={lines} placeholder={'978-0-6480000-0-7\n978-0-6480000-1-4'} onChange={(e) => setLines(e.target.value)} />
             </Field>
             <div className="row" style={{ marginTop: 8 }}>
-              <input className="input" placeholder="Label, for example: Block of 10 bought in 2026" value={block} onChange={(e) => setBlock(e.target.value)} />
+              <input className="input" placeholder="Label, for example: Block of 10 bought in 2026" aria-label="Label for these ISBNs" value={block} onChange={(e) => setBlock(e.target.value)} />
               <button className="btn primary" disabled={!lines.trim()} onClick={() => { if (add(lines, block)) setLines(''); }}><Plus size={14} /> Add</button>
             </div>
           </div>
           <div>
             <Field label="Or add a whole block from its first number" hint="Blocks of 10, 100 or 1000 run in sequence; the check digits are worked out for you.">
               <div className="row">
-                <input className="input" placeholder="First ISBN of the block" value={first} onChange={(e) => setFirst(e.target.value)} />
-                <select className="select" style={{ width: 90 }} value={count} onChange={(e) => setCount(Number(e.target.value))}><option value={1}>1</option><option value={10}>10</option><option value={100}>100</option><option value={1000}>1000</option></select>
-                <button className="btn" disabled={!first.trim()} onClick={() => { try { if (add(expandBlock(first, count).join('\n'), block || `Block of ${count}`)) setFirst(''); } catch (e) { toast('fail', e instanceof Error ? e.message : String(e)); } }}>Add block</button>
+                <input className="input" placeholder="First ISBN of the block" aria-label="First ISBN of the block" value={first} onChange={(e) => setFirst(e.target.value)} />
+                <select className="select" style={{ width: 90 }} aria-label="How many ISBNs in the block" value={count} onChange={(e) => setCount(Number(e.target.value))}><option value={1}>1</option><option value={10}>10</option><option value={100}>100</option><option value={1000}>1000</option></select>
+                <button className="btn" disabled={!first.trim()} onClick={() => { try { if (add(expandBlock(first, count).join('\n'), block || `Block of ${count}`)) setFirst(''); } catch (e) { toastError('The block was not added.', e); } }}>Add block</button>
               </div>
             </Field>
             <div style={{ height: 12 }} />

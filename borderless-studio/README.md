@@ -77,6 +77,34 @@ npm run cli -- tools                        show which helper tools were found
 | Publish | Prices, listing, ISBNs, checklist, marketing kit, audiobook preparation |
 | Settings | Appearance, publisher details, the optional assistant, helper tools, platform rules (spec files) |
 
+### Help, messages and saving
+
+* **Help** is the button with the question mark at the bottom of the rail on
+  the left, or Ctrl + / (Cmd + / on a Mac), or F1. It opens a panel beside
+  the screen with three parts: getting started, keyboard shortcuts, and the
+  words used in this app (trim size, bleed, ISBN, BISAC, royalty and more).
+  One search box looks through all three. "What is this?" links next to the
+  harder settings open the panel at the right entry, and the "Go to" buttons
+  in it take you to the screen and the field it talks about. The help text
+  is kept in `apps/desktop/src/help/content.ts`.
+* **Messages** appear at the bottom right. Each one says what happened and
+  what to do. A message about something that went wrong stays until you
+  close it; the others go after a few seconds, and wait while the pointer or
+  the keyboard is on them. Where there is more to know, "Show details" shows
+  the technical text with a button to copy it for whoever helps you.
+* **The saved sign** at the top right of Book and Publish shows "Saving..."
+  and then "Saved". If a change could not be written it shows "Not saved"
+  in red: press it to see why, what to do, and "Try again".
+* **A missing library folder.** If the library folder was moved or renamed,
+  or is on a drive that is not connected, the app does not make a new empty
+  library in its place. It shows a screen with "Look again", "Show where it
+  is now" and "Start a new empty library here". Only the very first start
+  makes the default library (Documents, Borderless Studio). In Settings,
+  "Change..." next to the library folder points the app at another library.
+* **Each book remembers** the tab that was last open on Book and on Publish
+  and the listing sheet that was last shown. This is kept in the app
+  settings, not in the book folder.
+
 ### Importing a manuscript
 
 **Import a manuscript** on the Library screen starts a new book from a
@@ -675,6 +703,12 @@ book folder; the app runs Git only in folders you switched it on for.
   24 pt from line to line, the header on every page after the first)
 * the marketing kit (the finished sell sheet and quote cards are measured)
   and the audiobook plan
+* the screens' shared parts: plain words for errors (with the technical
+  text kept for "Show details"), how long a message stays and which ones
+  stay until closed, number fields that keep the last good value and say
+  the allowed range, the memory kept for each book, the help search, and a
+  missing library folder (never made again by itself; the first start
+  still makes the default library)
 * the publisher logo: old book files, the title page, the spine of a thin,
   a narrow and a wide book, the back cover, a picture of the publisher's
   own, and one small book built from start to finish with and without the

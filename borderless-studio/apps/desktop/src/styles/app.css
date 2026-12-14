@@ -17,13 +17,13 @@ html[data-theme="light"] {
   --border: #dcd7ce;
   --border-strong: #c4bdb0;
   --text: #24231f;
-  --text-dim: #6c675d;
-  --text-faint: #9a9488;
+  --text-dim: #58534a;
+  --text-faint: #6b6559;
   --accent: #24476f;
   --accent-text: #ffffff;
   --accent-soft: #e3eaf3;
-  --ok: #2f7d4f;
-  --warn: #a86a12;
+  --ok: #2a7045;
+  --warn: #8f5a0f;
   --fail: #b3362b;
   --ok-soft: #e2f1e7;
   --warn-soft: #f8edd6;
@@ -42,13 +42,13 @@ html[data-theme="sepia"] {
   --border: #d6c9ae;
   --border-strong: #bfae8c;
   --text: #3b3020;
-  --text-dim: #776850;
-  --text-faint: #a39378;
+  --text-dim: #584b37;
+  --text-faint: #6a5d48;
   --accent: #7a4e1d;
   --accent-text: #fffaf0;
   --accent-soft: #ecdfc4;
-  --ok: #4c7a3a;
-  --warn: #a2620f;
+  --ok: #3f6631;
+  --warn: #8a530c;
   --fail: #a8382b;
   --ok-soft: #e3ecd3;
   --warn-soft: #f3e3bd;
@@ -67,8 +67,8 @@ html[data-theme="dark"] {
   --border: #30353b;
   --border-strong: #454c54;
   --text: #dfe2e6;
-  --text-dim: #9aa2ab;
-  --text-faint: #6b737c;
+  --text-dim: #aab1b9;
+  --text-faint: #969da4;
   --accent: #7da7d9;
   --accent-text: #0f1418;
   --accent-soft: #263544;
@@ -491,3 +491,128 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .grammar-item { border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; background: var(--raised); }
 .grammar-where { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; color: var(--text); font-size: 13px; }
 .grammar-where:hover b { text-decoration: underline; }
+
+/* ------------------------------------------------------------ foundation (shared ease-of-use part): messages, details, focus, fields, help panel, saved sign, top bar, missing library */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.rail button { font-size: 11px; }
+.tree-group, .node .count { font-size: 11px; }
+
+/* Keyboard focus is always visible. */
+.btn:focus-visible, .rail button:focus-visible, .tabs button:focus-visible, .seg button:focus-visible, .help-tabs button:focus-visible,
+.link-button:focus-visible, .help-link:focus-visible, .save-sign:focus-visible, .check input:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.menu button:focus { outline: none; background: var(--accent-soft); }
+.menu button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.menu button:disabled { opacity: 0.5; cursor: default; }
+.modal:focus { outline: none; }
+
+/* Messages */
+.toasts { max-height: calc(100vh - 76px); overflow-y: auto; }
+.toast { width: min(420px, calc(100vw - 32px)); padding: 9px 8px 9px 11px; }
+.toast-row { display: flex; align-items: flex-start; gap: 8px; }
+.toast-icon { flex: none; margin-top: 2px; color: var(--accent); }
+.toast.fail .toast-icon { color: var(--fail); }
+.toast.warn .toast-icon { color: var(--warn); }
+.toast.ok .toast-icon { color: var(--ok); }
+.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-close { flex: none; margin: -3px 0 0 0; }
+.toast-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0 23px; }
+.toast-foot .show-details { flex-basis: 100%; }
+.toast-foot .btn + .show-details { flex-basis: auto; }
+.toast-foot .details-box { width: 100%; }
+
+/* "Show details" with "Copy details" */
+.show-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.link-button { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-size: 12px; }
+.details-box { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.details-box pre {
+  margin: 0; max-height: 160px; overflow: auto; padding: 7px 9px; background: var(--sunken); border-radius: 6px; color: var(--text);
+  font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.start-details { justify-content: center; margin-top: 14px; text-align: left; }
+
+/* Fields */
+.check-with-help { display: inline-flex; align-items: center; gap: 10px; }
+.check-with-help .check { white-space: nowrap; }
+.seg button { white-space: nowrap; }
+.preview-bar { flex-wrap: wrap; row-gap: 4px; }
+.preview-bar .check { white-space: nowrap; }
+.fail-notice { flex-direction: column; gap: 6px; }
+.node:focus { outline: none; }
+.node:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.field .hint { font-size: 12px; color: var(--text-dim); }
+.field-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.field-head > label { font-size: 12px; color: var(--text-dim); font-weight: 500; }
+.field-error { font-size: 12px; color: var(--fail); font-weight: 600; }
+.field.has-error .input, .field.has-error .select, .field.has-error .textarea { border-color: var(--fail); }
+.help-link {
+  border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--accent);
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; font-weight: 400;
+}
+.go-to-flash { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; animation: go-to-flash 2.2s ease-out forwards; }
+@keyframes go-to-flash { 0%, 70% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
+
+/* Help panel: beside the work, not over it */
+.help-panel { width: 380px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); position: relative; z-index: 55; }
+.help-head { display: flex; align-items: center; gap: 8px; height: 44px; flex: none; padding: 0 8px 0 16px; border-bottom: 1px solid var(--border); }
+.help-head h2 { flex: 1; }
+.help-search { position: relative; padding: 10px 14px 6px; flex: none; }
+.help-search svg { position: absolute; left: 24px; top: 18px; color: var(--text-dim); }
+.help-search .input { padding-left: 28px; }
+.help-tabs { display: flex; gap: 2px; margin: 4px 14px 2px; padding: 3px; border-radius: 9px; background: var(--sunken); flex: none; }
+.help-tabs button { flex: 1; border: 0; background: transparent; min-height: 28px; padding: 3px 6px; border-radius: 7px; cursor: pointer; color: var(--text-dim); font-size: 12px; line-height: 1.2; }
+.help-tabs button.on { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.help-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 32px; user-select: text; -webkit-user-select: text; }
+.help-part { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); margin: 16px 0 2px; }
+.help-entry { padding: 10px 6px 12px; margin: 0 -6px; border-bottom: 1px solid var(--border); border-radius: 6px; transition: background 0.6s; }
+.help-entry h3 { font-size: 13.5px; margin-bottom: 5px; }
+.help-entry h3:focus, .help-keys td span:focus { outline: none; }
+.help-entry p { line-height: 1.55; }
+.help-entry.flash, .help-keys tr.flash td { background: var(--accent-soft); }
+.help-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.help-keys h3 { margin: 14px 0 4px; }
+.help-keys .table th, .help-keys .table td { padding: 5px 6px; font-size: 12px; }
+.help-keys .table th { color: var(--text-dim); }
+.help-keys td.keys { font-family: var(--font-mono); font-size: 11.5px; min-width: 92px; }
+
+/* The saved sign at the right end of a top bar */
+.save-sign-wrap { position: relative; flex: none; }
+.save-sign { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); white-space: nowrap; flex: none; min-width: 76px; }
+button.save-sign.fail {
+  color: var(--fail); background: var(--fail-soft); border: 1px solid var(--fail); border-radius: var(--radius);
+  height: 26px; padding: 0 9px; font-weight: 600; cursor: pointer;
+}
+.save-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); width: 340px; z-index: 40; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--raised); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); font-weight: 400;
+}
+.save-pop p { margin: 0; line-height: 1.5; }
+
+/* Top bar: a long book title gives way first; tabs, switches and buttons stay whole. */
+.topbar > * { flex-shrink: 0; }
+.topbar > .grow { flex-shrink: 1; }
+.topbar .tabs button, .topbar .seg button, .topbar .btn, .topbar label, .topbar .badge { white-space: nowrap; }
+.topbar > .book-title { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.book-title svg { flex: none; }
+.book-title .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-title .sub { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The start screen when the library folder is not found */
+.library-missing { max-width: 640px; margin: 0 auto; padding: 16vh 24px 40px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.library-missing p { margin: 0; line-height: 1.55; }
+.library-missing .notice { overflow-wrap: anywhere; }
+.library-missing-actions { margin-top: 4px; }
+.library-missing-help { margin: 4px 0 0; padding-left: 18px; line-height: 1.55; }
+.start-title { font-size: 20px; }
+
+/* ------------------------------------------------------------ foundation review: room for the help panel, long messages */
+/* With the help panel open, dialogs and messages stay in the part of the window it does not cover. */
+.app:has(> .help-panel) .overlay { right: 380px; }
+.app:has(> .help-panel) .toasts { right: 396px; }
+.overlay > .modal { max-width: calc(100% - 32px); }
+/* A very long message scrolls inside its own box instead of pushing the others off the screen. */
+.toast-text { max-height: 45vh; overflow-y: auto; }
+/* The top bar is narrower while the help panel is open: rather than hide a button under the panel, it takes a second row. */
+.app:has(> .help-panel) .topbar { height: auto; min-height: 44px; flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; padding-top: 5px; padding-bottom: 5px; }
+.app:has(> .help-panel) .topbar > .book-title { max-width: 20%; }

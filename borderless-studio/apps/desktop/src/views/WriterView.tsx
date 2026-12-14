@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold, Columns2, Focus, Highlighter, Italic, Maximize2, MessageSquarePlus, Minimize2, Minus, Moon, PanelRight, Pilcrow, SquarePen, Sun, Superscript, Coffee, Flame,
+  Bold, Columns2, Focus, Highlighter, Italic, Keyboard, Maximize2, MessageSquarePlus, Minimize2, Minus, Moon, PanelRight, Pilcrow, SquarePen, Sun, Superscript, Coffee, Flame,
 } from 'lucide-react';
 import { KIND_TITLES, bibleWords, findNode, joinPath, textNodes, walkBinder, writingStreak, isoDate, type BinderNode, type WritingLog } from '@borderless/core';
 import { useStore } from '../state/store';
@@ -15,7 +15,7 @@ import { CorkboardView, OutlineView } from './plan/PlanViews';
 import { BibleView } from './plan/BibleView';
 import { ReferencePane } from './ReferencePane';
 import { MarkdownEditor, type EditorHandle, type EditorStats } from '../editor/MarkdownEditor';
-import { editorFontStack } from '../editor/fonts';
+import { editorEmphasisVars, editorFontStack, loadTypedFont } from '../editor/fonts';
 import type { ProseOptions } from '../editor/extensions';
 import { Menu, Seg, fmtNumber, type MenuItem } from '../ui/kit';
 import { addPersonalWord, readPersonalWords, spellService, wordsOf, type SpellStatus } from '../editor/spell';
@@ -34,6 +34,10 @@ export function WriterView() {
   const setZen = useStore((s) => s.setZen);
   const updateSettings = useStore((s) => s.updateSettings);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
+  const dismissToast = useStore((s) => s.dismissToast);
+  // The message about a failed save of the document, closed again once the document is saved.
+  const saveFailToast = useRef<number | null>(null);
   const closeBook = useStore((s) => s.closeBook);
   const rev = useStore((s) => s.rev);
 
@@ -45,6 +49,9 @@ export function WriterView() {
   const [tab, setTab] = useState<InspectorTab>('details');
   const host = useStore((s) => s.host);
   const library = useStore((s) => s.library);
+  // Typed passages show in the typewriter face the book prints them in.
+  const typedFont = project.book.design.typedFont;
+  useEffect(() => { void loadTypedFont(host, typedFont); }, [host, typedFont]);
   const [misspelled, setMisspelled] = useState<Set<string>>(new Set());
   const [spellStatus, setSpellStatus] = useState<SpellStatus>({ language: '', ready: false });
   const [spellMenu, setSpellMenu] = useState<{ word: string; from: number; to: number; x: number; y: number; suggestions: string[] | null } | null>(null);
@@ -220,7 +227,7 @@ export function WriterView() {
       if (scope === 'book') await addPersonalWord(host, project.path('metadata/dictionary.txt'), word);
       if (scope === 'library' && library) await addPersonalWord(host, joinPath(library.dir, 'dictionary.txt'), word);
     } catch (e) {
-      toast('fail', `The word could not be saved to the dictionary: ${e instanceof Error ? e.message : String(e)}`);
+      toastError('The word is accepted for now, but it could not be kept in the dictionary, so it will be marked again next time.', e);
     }
   };
   const spellItems = (): MenuItem[] => {
@@ -252,6 +259,48 @@ export function WriterView() {
       scrollIntoView: true,
       userEvent: 'input.footnote',
     });
+    view.focus();
+  };
+
+  /**
+   * Wrap the selected paragraphs (or the paragraph holding the cursor) in a
+   * :::typed block, which the book prints in a typewriter face. On an empty
+   * line it opens an empty block and puts the cursor inside.
+   */
+  const insertTypedPassage = () => {
+    const view = editor.current?.view();
+    if (!view) return;
+    const { state } = view;
+    const doc = state.doc;
+    const sel = state.selection.main;
+    const blank = (n: number) => n < 1 || n > doc.lines || doc.line(n).text.trim() === '';
+    let first = doc.lineAt(sel.from).number;
+    let last = doc.lineAt(sel.empty ? sel.to : Math.max(sel.from, sel.to - 1)).number;
+    if (sel.empty) {
+      // No selection: take the whole paragraph around the cursor.
+      while (!blank(first) && !blank(first - 1)) first -= 1;
+      while (!blank(last) && !blank(last + 1)) last += 1;
+    }
+    const from = doc.line(first).from;
+    const to = doc.line(last).to;
+    const before = `${blank(first - 1) ? '' : '\n'}:::typed\n`;
+    const after = `\n:::${blank(last + 1) ? '' : '\n'}`;
+    const empty = doc.sliceString(from, to).trim() === '';
+    if (empty) {
+      view.dispatch({
+        changes: { from, to, insert: `${before}${after}` },
+        selection: { anchor: from + before.length },
+        scrollIntoView: true,
+        userEvent: 'input.typed',
+      });
+    } else {
+      view.dispatch({
+        changes: [{ from, insert: before }, { from: to, insert: after }],
+        selection: { anchor: to + before.length },
+        scrollIntoView: true,
+        userEvent: 'input.typed',
+      });
+    }
     view.focus();
   };
 
@@ -298,6 +347,8 @@ export function WriterView() {
 
   const editorStyle = {
     '--editor-font': editorFontStack(settings.editorFont),
+    ...editorEmphasisVars(settings.editorFont),
+    '--editor-typed-font': editorFontStack(typedFont),
     '--editor-size': `${settings.editorFontSizePx}px`,
     '--editor-width': `${settings.editorWidthEm}em`,
   } as React.CSSProperties;
@@ -328,24 +379,25 @@ export function WriterView() {
               <div className="grow" />
               {node?.file && (
                 <>
-                  <button className="btn ghost icon" title="Italic (Ctrl or Cmd + I)" onClick={() => editor.current?.wrapSelection('*', '*')}><Italic size={15} /></button>
-                  <button className="btn ghost icon" title="Bold (Ctrl or Cmd + B)" onClick={() => editor.current?.wrapSelection('**', '**')}><Bold size={15} /></button>
-                  <button className="btn ghost icon" title="Footnote" onClick={insertFootnote}><Superscript size={15} /></button>
-                  <button className="btn ghost icon" title="Scene break" onClick={() => editor.current?.insert('\n\n***\n\n')}><Minus size={15} /></button>
-                  <button className="btn ghost icon" title="Comment on the selection" onClick={() => editor.current?.wrapSelection('', '{>><<}')}><MessageSquarePlus size={15} /></button>
-                  <button className="btn ghost icon" title="Highlight (for quote cards)" onClick={() => editor.current?.wrapSelection('{==', '==}')}><Highlighter size={15} /></button>
+                  <button aria-label="Italic (Ctrl or Cmd + I)" className="btn ghost icon" title="Italic (Ctrl or Cmd + I)" onClick={() => editor.current?.wrapSelection('*', '*')}><Italic size={15} /></button>
+                  <button aria-label="Bold (Ctrl or Cmd + B)" className="btn ghost icon" title="Bold (Ctrl or Cmd + B)" onClick={() => editor.current?.wrapSelection('**', '**')}><Bold size={15} /></button>
+                  <button aria-label="Footnote" className="btn ghost icon" title="Footnote" onClick={insertFootnote}><Superscript size={15} /></button>
+                  <button aria-label="Scene break" className="btn ghost icon" title="Scene break" onClick={() => editor.current?.insert('\n\n***\n\n')}><Minus size={15} /></button>
+                  <button aria-label="Typed passage: print the selected paragraphs in a typewriter face, for a letter, a note or a document" className="btn ghost icon" title="Typed passage: print the selected paragraphs in a typewriter face, for a letter, a note or a document" onClick={insertTypedPassage}><Keyboard size={15} /></button>
+                  <button aria-label="Comment on the selection" className="btn ghost icon" title="Comment on the selection" onClick={() => editor.current?.wrapSelection('', '{>><<}')}><MessageSquarePlus size={15} /></button>
+                  <button aria-label="Highlight (for quote cards)" className="btn ghost icon" title="Highlight (for quote cards)" onClick={() => editor.current?.wrapSelection('{==', '==}')}><Highlighter size={15} /></button>
                   <span style={{ width: 8 }} />
                   <button className={`btn small${suggesting ? ' on' : ''}`} title="Record your edits as tracked changes" onClick={() => setSuggesting(!suggesting)}>
                     <SquarePen size={14} /> Suggest
                   </button>
                 </>
               )}
-              <button className={`btn ghost icon${settings.focusMode ? ' on' : ''}`} title="Focus: dim everything except the paragraph you are writing" onClick={() => void updateSettings({ focusMode: !settings.focusMode })}><Focus size={15} /></button>
-              <button className={`btn ghost icon${settings.typewriterScrolling ? ' on' : ''}`} title="Typewriter scrolling: keep the line you are typing in the middle" onClick={() => void updateSettings({ typewriterScrolling: !settings.typewriterScrolling })}><Pilcrow size={15} /></button>
-              <button className="btn ghost icon" title={`Theme: ${settings.theme}. Click for ${themeNext}.`} onClick={() => void updateSettings({ theme: themeNext })}><ThemeIcon size={15} /></button>
-              <button className="btn ghost icon" title="Distraction free writing (F11, Escape to leave)" onClick={() => setZen(!zen)}>{zen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
-              <button className={`btn ghost icon${splitId !== undefined ? ' on' : ''}`} title="Split screen: keep a second document in view while you write" onClick={() => setSplitId(splitId === undefined ? null : undefined)}><Columns2 size={15} /></button>
-              <button className={`btn ghost icon${showInspector ? ' on' : ''}`} title="Show or hide the inspector" onClick={() => setShowInspector(!showInspector)}><PanelRight size={15} /></button>
+              <button aria-label="Focus: dim everything except the paragraph you are writing" className={`btn ghost icon${settings.focusMode ? ' on' : ''}`} title="Focus: dim everything except the paragraph you are writing" onClick={() => void updateSettings({ focusMode: !settings.focusMode })}><Focus size={15} /></button>
+              <button aria-label="Typewriter scrolling: keep the line you are typing in the middle" className={`btn ghost icon${settings.typewriterScrolling ? ' on' : ''}`} title="Typewriter scrolling: keep the line you are typing in the middle" onClick={() => void updateSettings({ typewriterScrolling: !settings.typewriterScrolling })}><Pilcrow size={15} /></button>
+              <button aria-label={`Theme: ${settings.theme}. Click for ${themeNext}.`} className="btn ghost icon" title={`Theme: ${settings.theme}. Click for ${themeNext}.`} onClick={() => void updateSettings({ theme: themeNext })}><ThemeIcon size={15} /></button>
+              <button aria-label="Distraction free writing (F11, Escape to leave)" className="btn ghost icon" title="Distraction free writing (F11, Escape to leave)" onClick={() => setZen(!zen)}>{zen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+              <button aria-label="Split screen: keep a second document in view while you write" className={`btn ghost icon${splitId !== undefined ? ' on' : ''}`} title="Split screen: keep a second document in view while you write" onClick={() => setSplitId(splitId === undefined ? null : undefined)}><Columns2 size={15} /></button>
+              <button aria-label="Show or hide the inspector" className={`btn ghost icon${showInspector ? ' on' : ''}`} title="Show or hide the inspector" onClick={() => setShowInspector(!showInspector)}><PanelRight size={15} /></button>
             </div>
             {node?.file ? (
               <MarkdownEditor
@@ -360,7 +412,15 @@ export function WriterView() {
                 onStats={onStats}
                 onSaveState={(state, message) => {
                   setSaveState({ state, message });
-                  if (state === 'error') toast('fail', `This document could not be saved: ${message}. Your text is still in the editor; check the disk and try again with Ctrl or Cmd + S.`);
+                  if (state === 'error') {
+                    if (saveFailToast.current !== null) dismissToast(saveFailToast.current);
+                    saveFailToast.current = toastError('This document could not be saved. Your text is still in the editor.', message ?? '', {
+                      action: { label: 'Try again', run: () => editor.current?.flush() },
+                    });
+                  } else if (state === 'saved' && saveFailToast.current !== null) {
+                    dismissToast(saveFailToast.current);
+                    saveFailToast.current = null;
+                  }
                 }}
                 onTextChanged={(t) => {
                   if (textTimer.current) window.clearTimeout(textTimer.current);

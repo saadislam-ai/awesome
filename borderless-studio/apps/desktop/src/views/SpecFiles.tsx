@@ -10,7 +10,8 @@ import {
   SPEC_FILES, bundledSpecsDir, inspectSpecFile, joinPath, markVerified, readSpecFile, resetSpecFile, saveSpecFile, type SpecFileInfo,
 } from '@borderless/core';
 import { useStore } from '../state/store';
-import { Modal } from '../ui/kit';
+import { FailNotice, Modal } from '../ui/kit';
+import { specProblemText } from '../ui/errors';
 
 interface Row {
   file: string;
@@ -38,6 +39,7 @@ export function SpecFilesCard() {
   const library = useStore((s) => s.library);
   const specs = useStore((s) => s.specs);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [rows, setRows] = useState<Row[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -66,8 +68,8 @@ export function SpecFilesCard() {
   return (
     <div className="card">
       <div className="row">
-        <h2 className="grow" style={{ margin: 0 }}>Platform rules (spec files)</h2>
-        <button className="btn small" onClick={() => void reload().then(() => toast('ok', 'Spec files reloaded.'))}>Reload</button>
+        <h2 className="grow" style={{ margin: 0 }} data-field="settings.platformRules" tabIndex={-1}>Platform rules</h2>
+        <button className="btn small" onClick={() => void reload().then(() => toast('ok', 'The platform rules were read again.'), (e) => toastError('The platform rules could not be read again.', e))}>Reload</button>
         <button className="btn small" onClick={() => library && void host.mkdirp(library.specsDir).then(() => host.ui?.openPath(library.specsDir))}>Open my copies</button>
       </div>
       <p className="dim small" style={{ marginTop: 6 }}>
@@ -79,7 +81,7 @@ export function SpecFilesCard() {
           <div>{stale.map((r) => r.label).join(', ')}: last checked more than six months ago. Platforms change costs and rules without notice. Open each file, compare it with its sources, correct what changed and press "I checked the sources today".</div>
         </div>
       )}
-      {specs?.problems.map((p) => <div className="notice fail small" key={p.file}>{p.message}</div>)}
+      {specs?.problems.map((p) => <FailNotice key={p.file} failure={specProblemText(p)} />)}
       <table className="table" style={{ marginTop: 8 }}>
         <thead><tr><th>File</th><th>Last checked</th><th>Sources</th><th>In use</th><th /></tr></thead>
         <tbody>
@@ -92,7 +94,7 @@ export function SpecFilesCard() {
                 {!r.info.valid && <div className="small" style={{ color: 'var(--fail)' }}>has errors</div>}
               </td>
               <td>{r.info.sources.length}</td>
-              <td>{r.origin === 'user' ? <span className="badge accent">your copy</span> : <span className="badge">as shipped</span>}</td>
+              <td>{r.origin === 'user' ? <span className="badge accent">your copy</span> : <span className="badge">came with the app</span>}</td>
               <td className="right"><button className="btn small" onClick={() => setEditing(r.file)}><Pencil size={13} /> Open</button></td>
             </tr>
           ))}
@@ -118,6 +120,7 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
   const host = useStore((s) => s.host);
   const library = useStore((s) => s.library)!;
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const meta = SPEC_FILES.find((f) => f.file === props.file)!;
   // The files are large (over 100 KB), so the text box keeps its own text and is read after a short pause in typing.
   const box = useRef<HTMLTextAreaElement>(null);
@@ -144,8 +147,8 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
       setText(res.text);
       setSaved(res.text);
       setOrigin(res.origin);
-    })().catch((e) => toast('fail', e instanceof Error ? e.message : String(e)));
-  }, [host, library, props.file, toast]);
+    })().catch((e) => toastError('This rules file could not be opened.', e));
+  }, [host, library, props.file, toastError]);
 
   const info = inspectSpecFile(props.file, text || '{}');
   const changed = text !== saved;
@@ -159,17 +162,21 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
       props.onSaved();
       toast('ok', `${meta.label}: saved as your copy and in use now.`);
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError(`${meta.label} was not saved. The rules in use have not changed.`, e);
     }
   };
   const reset = async () => {
     if (!window.confirm(`Go back to the ${meta.label} file that came with the app? Your own copy is deleted.`)) return;
-    await resetSpecFile(host, library.specsDir, props.file);
-    const res = await readSpecFile(host, bundled, library.specsDir, props.file);
-    setText(res.text);
-    setSaved(res.text);
-    setOrigin(res.origin);
-    props.onSaved();
+    try {
+      await resetSpecFile(host, library.specsDir, props.file);
+      const res = await readSpecFile(host, bundled, library.specsDir, props.file);
+      setText(res.text);
+      setSaved(res.text);
+      setOrigin(res.origin);
+      props.onSaved();
+    } catch (e) {
+      toastError(`${meta.label} could not be put back to the file that came with the app.`, e);
+    }
   };
   const tryClose = () => {
     if (!changed || window.confirm('Close without saving your changes to this file?')) props.onClose();
@@ -179,7 +186,7 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
     <Modal
       title={`${meta.label} (${props.file})`} onClose={tryClose} wide
       footer={<>
-        {origin === 'user' && <button className="btn" onClick={() => void reset()}>Go back to the shipped file</button>}
+        {origin === 'user' && <button className="btn" onClick={() => void reset()}>Go back to the file that came with the app</button>}
         <button className="btn" title="Open your copy in the program your computer uses for .json files" onClick={async () => {
           const target = joinPath(library.specsDir, props.file);
           if (!(await host.exists(target))) await saveSpecFile(host, library.specsDir, props.file, saved);
@@ -211,7 +218,7 @@ function SpecEditor(props: { file: string; onClose: () => void; onSaved: () => v
         <div className="spec-main">
           <textarea ref={box} className="textarea spec-text" spellCheck={false} defaultValue="" onInput={typed} />
           {info.valid
-            ? <div className="small" style={{ color: 'var(--ok)', marginTop: 6 }}><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> The file is valid{changed ? '. Not saved yet.' : origin === 'user' ? ' and in use (your copy).' : ' (as shipped).'}</div>
+            ? <div className="small" style={{ color: 'var(--ok)', marginTop: 6 }}><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> The file is valid{changed ? '. Not saved yet.' : origin === 'user' ? ' and in use (your copy).' : ' (the one that came with the app).'}</div>
             : (
               <div className="notice fail small selectable" style={{ marginTop: 6, display: 'block' }}>
                 <b>{info.errors.length === 1 ? 'One thing' : `${info.errors.length} things`} must be fixed before this can be saved:</b>

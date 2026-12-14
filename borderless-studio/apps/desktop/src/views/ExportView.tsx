@@ -3,13 +3,14 @@
  * edition and platform, and run preflight on each finished file.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, BookOpen, CheckCircle2, CircleAlert, FileText, FileType2, FolderOpen, Image as ImageIcon, Loader2, Play, Tablet } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, BookOpen, CheckCircle2, CircleAlert, FileText, FileType2, FileUp, FolderOpen, Image as ImageIcon, Loader2, Play, Tablet } from 'lucide-react';
 import {
   COVER_KIND_LABEL, coverKindsFor, exportCover, exportDocx, exportEbookCover, exportEpub, exportInterior, preflightCoverFile, preflightEpubFile, preflightInteriorFile,
-  trimAvailability, validateIsbn,
+  languageProblem, ownCoverInUse, ownInteriorInUse, readingDirection, rightToLeftSetupStep, trimAvailability, validateIsbn,
   type BookFormat, type CoverExport, type CoverKind, type EpubExport, type InteriorExport, type PlatformId, type PreflightReport, type ToolInfo,
 } from '@borderless/core';
 import { EpubPreview } from './EpubPreview';
+import { ManuscriptCard } from './ManuscriptExport';
 import { useStore } from '../state/store';
 import { BookTitle } from '../App';
 import { fmtNumber } from '../ui/kit';
@@ -28,7 +29,7 @@ interface Result {
   preflight?: PreflightReport[];
 }
 
-function Target(props: { icon: ReactNode; title: ReactNode; note?: ReactNode; result?: Result; path?: string; onBuild: () => void; children?: ReactNode; disabled?: boolean; actions?: ReactNode }) {
+function Target(props: { icon: ReactNode; title: ReactNode; note?: ReactNode; result?: Result; path?: string; onBuild: () => void; children?: ReactNode; disabled?: boolean; actions?: ReactNode; buildLabel?: string }) {
   const host = useStore((s) => s.host);
   const r = props.result;
   return (
@@ -44,7 +45,7 @@ function Target(props: { icon: ReactNode; title: ReactNode; note?: ReactNode; re
             </>
           )}
           <button className="btn small primary" disabled={r?.busy || props.disabled} onClick={props.onBuild}>
-            {r?.busy ? <Loader2 size={13} className="spin" /> : <Play size={13} />} {props.path ? 'Rebuild' : 'Build'}
+            {r?.busy ? <Loader2 size={13} className="spin" /> : <Play size={13} />} {props.buildLabel ?? (props.path ? 'Rebuild' : 'Build')}
           </button>
         </div>
       </div>
@@ -162,6 +163,19 @@ export function ExportView() {
     for (const f of formats.filter((x) => x.type === 'ebook')) await buildEpub(f);
     toast('ok', 'All exports are finished.');
   };
+  // Files that come from the publisher's own PDFs: checked and copied, not made here.
+  const ownFiles = printTargets.flatMap(({ f, p }) => {
+    const name = `${f.label || f.id}, ${specs?.platforms[p]?.displayName ?? p}`;
+    const list: string[] = [];
+    const inside = ownInteriorInUse(f);
+    if (inside) list.push(`${name}: interior from "${inside.name}"`);
+    for (const kind of coverKindsFor(specs!.platforms[p]!, f)) {
+      const cover = ownCoverInUse(f, p, kind);
+      if (cover) list.push(`${name}: ${COVER_KIND_LABEL[kind].toLowerCase()} from "${cover.name}"`);
+    }
+    return list;
+  });
+  const ownInteriorFor = (f: BookFormat | undefined) => (f ? ownInteriorInUse(f) : null);
   const anyBusy = Object.values(results).some((r) => r.busy);
   const reports = Object.values(results).flatMap((r) => r.preflight ?? []);
   const failing = reports.filter((p) => !p.ready).length;
@@ -185,6 +199,13 @@ export function ExportView() {
           {tools.typst && !tools.typst.found && <div className="notice fail"><CircleAlert size={16} /> {tools.typst.hint}</div>}
           {tools.epubcheck && !tools.epubcheck.found && <div className="notice warn"><AlertTriangle size={16} /> {tools.epubcheck.hint}</div>}
           {formats.length === 0 && <div className="empty"><h2>No edition is switched on</h2><p>Switch on a paperback, hardcover or ebook edition on the Book screen.</p></div>}
+          {ownFiles.length > 0 && (
+            <div className="notice small" style={{ display: 'block', marginBottom: 12 }}>
+              <div className="row"><FileUp size={15} /><b>Files from your own PDFs</b></div>
+              <div className="dim" style={{ margin: '6px 0' }}>These files are not made here: your PDF is checked against what the platform needs and copied into the exports folder under the usual name, with a report next to it (the file name ending in _preflight.txt). It is not converted to PDF/X, so the colours and fonts are exactly as your designer or typesetter made them.</div>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>{ownFiles.map((t) => <li key={t} className="selectable">{t}</li>)}</ul>
+            </div>
+          )}
           {formats.map((f) => {
             const isbn = f.isbn ? validateIsbn(f.isbn) : null;
             return (
@@ -198,7 +219,10 @@ export function ExportView() {
                   {!f.isbn ? <span className="badge warn">No ISBN yet</span> : isbn?.valid ? <span className="badge ok">ISBN {f.isbn}</span> : <span className="badge fail" title={isbn?.problem}>ISBN not valid</span>}
                 </div>
                 {f.type === 'ebook' ? (
-                  <EpubTarget format={f} result={results[`${f.id}/epub`]} onBuild={() => void buildEpub(f)} />
+                  <>
+                    {formats.some((x) => ownInteriorInUse(x)) && <div className="small dim" style={{ marginTop: 8 }}>The ebook is made from the manuscript, not from your own interior PDF.</div>}
+                    <EpubTarget format={f} result={results[`${f.id}/epub`]} onBuild={() => void buildEpub(f)} />
+                  </>
                 ) : (
                   f.platforms.map((p) => {
                     const spec = specs?.platforms[p];
@@ -209,16 +233,32 @@ export function ExportView() {
                     const r = results[`${f.id}/${p}/interior`];
                     const i = r?.interior;
                     const m = i?.margins.margins;
+                    // A book read from right to left needs a setting on the platform's website as well (none where the language is refused).
+                    const step = languageProblem(spec, f.type, project.book.language) ? '' : rightToLeftSetupStep(spec, f, readingDirection(project.book.language));
+                    const order = i?.warnings.find((w) => w.code === 'reverse-order')?.message;
+                    const ownInside = ownInteriorInUse(f);
                     return (
                       <div key={p}>
+                        {step && <div className="notice small" style={{ marginTop: 10 }}><ArrowLeftRight size={15} /><span>{step}</span></div>}
                         <Target
-                          icon={<FileText size={15} className="dim" />}
-                          title={<><b>{spec.displayName}</b> <span className="dim">interior</span></>}
-                          note={avail.pages ? `(${avail.pages.min} to ${avail.pages.max} pages allowed)` : undefined}
+                          icon={ownInside ? <FileUp size={15} className="dim" /> : <FileText size={15} className="dim" />}
+                          title={<><b>{spec.displayName}</b> <span className="dim">interior</span>{ownInside && <> <span className="badge accent">Your own PDF</span></>}</>}
+                          note={ownInside
+                            ? `(copied from "${ownInside.name}", not typeset${avail.pages ? `; ${avail.pages.min} to ${avail.pages.max} pages allowed` : ''})`
+                            : avail.pages ? `(${avail.pages.min} to ${avail.pages.max} pages allowed)` : undefined}
                           result={r} path={i?.pdfPath || undefined} onBuild={() => void buildInterior(f, p)}
+                          buildLabel={ownInside ? (i?.pdfPath ? 'Check and copy again' : 'Check and copy') : undefined}
                         >
                           {avail.problem && !i && <div className="notice fail small" style={{ marginTop: 8 }}>{avail.problem}</div>}
-                          {i && i.pageCount > 0 && m && (
+                          {i && i.pageCount > 0 && i.own && (
+                            <div className="row wrap small" style={{ marginTop: 8 }}>
+                              <span className="badge">{fmtNumber(i.pageCount)} pages{i.blankPagesAdded ? ` (${i.blankPagesAdded} blank added)` : ''}</span>
+                              <span className="badge">pages {i.page.pdfWidthIn} x {i.page.pdfHeightIn} in</span>
+                              <span className="badge">{i.own.changes.length ? 'copy with changes' : 'copied as it is'}</span>
+                              {r?.seconds !== undefined && <span className="faint">{r.seconds.toFixed(1)} s</span>}
+                            </div>
+                          )}
+                          {i && i.pageCount > 0 && m && !i.own && (
                             <div className="row wrap small" style={{ marginTop: 8 }}>
                               <span className="badge">{fmtNumber(i.pageCount)} pages{i.blankPagesAdded ? ` (${i.blankPagesAdded} blank added)` : ''}</span>
                               <span className="badge">trim {i.page.trimWidthIn} x {i.page.trimHeightIn} in{i.page.bleedIn ? `, bleed ${i.page.bleedIn} in` : ''}</span>
@@ -227,19 +267,24 @@ export function ExportView() {
                               {r?.seconds !== undefined && <span className="faint">{r.seconds.toFixed(1)} s</span>}
                             </div>
                           )}
+                          {i && i.pdfPath && order && <div className="small" style={{ marginTop: 6 }}>{order}</div>}
                         </Target>
                         {coverKindsFor(spec, f).map((kind) => {
                           const cr = results[`${f.id}/${p}/${kind}`];
                           const g = cr?.cover?.plan.geometry;
+                          const ownCover = ownCoverInUse(f, p, kind);
                           return (
                             <Target key={kind}
-                              icon={<ImageIcon size={15} className="dim" />}
-                              title={<><b>{spec.displayName}</b> <span className="dim">{COVER_KIND_LABEL[kind].toLowerCase()}</span></>}
+                              icon={ownCover ? <FileUp size={15} className="dim" /> : <ImageIcon size={15} className="dim" />}
+                              title={<><b>{spec.displayName}</b> <span className="dim">{COVER_KIND_LABEL[kind].toLowerCase()}</span>{ownCover && <> <span className="badge accent">Your own PDF</span></>}</>}
+                              note={ownCover ? `(copied from "${ownCover.name}", not built here)` : undefined}
                               result={cr} path={cr?.cover?.pdfPath || undefined} onBuild={() => void buildCover(f, p, kind)}
+                              buildLabel={ownCover ? (cr?.cover?.pdfPath ? 'Check and copy again' : 'Check and copy') : undefined}
                             >
                               {cr?.cover && g && cr.cover.pdfPath && (
                                 <div className="row wrap small" style={{ marginTop: 8 }}>
-                                  <span className="badge">{g.widthIn} x {g.heightIn} in</span>
+                                  {cr.cover.own && <span className="badge">your PDF: {cr.cover.own.name}</span>}
+                                  <span className="badge">{cr.cover.own ? 'needed: ' : ''}{g.widthIn} x {g.heightIn} in</span>
                                   <span className="badge" title={g.spineBasis}>spine {g.spineWidthIn} in for {g.pages} pages</span>
                                   {cr.cover.pdfStandard && <span className="badge">{cr.cover.pdfStandard}</span>}
                                   {cr.seconds !== undefined && <span className="faint">{cr.seconds.toFixed(1)} s</span>}
@@ -259,7 +304,7 @@ export function ExportView() {
           {(ebookFormat || printFormat) && (
             <div className="card" style={{ marginTop: 12 }}>
               <div className="row"><BookOpen size={18} className="dim" /><h2 style={{ margin: 0 }}>Samples and advance copies</h2></div>
-              <p className="dim small" style={{ margin: '6px 0 10px' }}>A sample holds the opening chapters and a last page that says where to find the book. An advance reader copy is the whole book for reviewers, marked as not for sale. Neither is a file for a store upload.</p>
+              <p className="dim small" style={{ margin: '6px 0 10px' }}>A sample holds the opening chapters and a last page that says where to find the book. An advance reader copy is the whole book for reviewers, marked as not for sale. Neither is a file for a store upload.{ownInteriorFor(printFormat) ? ' Both are typeset from the manuscript, not taken from your own interior PDF.' : ''}</p>
               <div className="row wrap small" style={{ gap: 14, alignItems: 'flex-start' }}>
                 <label>Chapters in the sample<br /><input className="input" type="number" min={1} max={99} value={sampleChapters} style={{ width: 90 }} onChange={(e) => setSampleChapters(Math.max(1, Math.min(99, Number(e.target.value) || 1)))} /></label>
                 <label className="grow" style={{ minWidth: 280 }}>Last page of the sample<br /><textarea className="textarea" rows={3} value={sampleEnding} onChange={(e) => setSampleEnding(e.target.value)} /></label>
@@ -280,6 +325,7 @@ export function ExportView() {
               )}
             </div>
           )}
+          <ManuscriptCard criticView={criticView} />
           <div className="card" style={{ marginTop: 12 }}>
             <div className="row"><FileType2 size={18} className="dim" /><h2 style={{ margin: 0 }}>Word files</h2></div>
             <Target icon={<FileType2 size={15} className="dim" />} title={<><b>Manuscript format</b> <span className="dim">for agents, editors and beta readers</span></>}

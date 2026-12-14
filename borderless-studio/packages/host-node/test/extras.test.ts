@@ -164,7 +164,7 @@ describe('marketing kit', () => {
     expect(copy).toMatch(/- Paperback[^\n]*ISBN 978/);
     expect(copy).toContain('Bookshops and libraries can order the printed editions from Ingram');
     expect(copy).toContain('> The smell of rain came in over the river mouth');
-    // No donation is mentioned unless the publisher switches it on.
+    // The kit never mentions donations.
     expect(copy).not.toMatch(/donat/i);
     expect(copy).not.toMatch(/[\u2013\u2014]/);
 

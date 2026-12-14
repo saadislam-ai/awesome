@@ -35,7 +35,7 @@ export function ReferencePane(props: { docId: string | null; activeId: string | 
         </select>
         <div className="grow" />
         {node && <button className="btn small" title="Edit this document and keep the other one in view" onClick={props.onSwap}><ArrowLeftRight size={13} /> Edit this one</button>}
-        <button className="btn ghost icon" title="Close the split screen" onClick={props.onClose}><X size={15} /></button>
+        <button aria-label="Close the split screen" className="btn ghost icon" title="Close the split screen" onClick={props.onClose}><X size={15} /></button>
       </div>
       <div className="reference-text selectable" style={{ fontFamily: props.fontFamily, fontSize: props.fontSizePx }}>
         {node ? text || <span className="faint">This document is empty.</span> : <span className="faint">Pick a document above: an earlier chapter, your notes, or the scene you are rewriting.</span>}

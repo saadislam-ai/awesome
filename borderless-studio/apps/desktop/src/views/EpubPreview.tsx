@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { PREVIEW_THEME_MARKER, epubPreview, type EpubPreview as Preview } from '@borderless/core';
 import { useStore } from '../state/store';
-import { Modal, Seg } from '../ui/kit';
+import { FailNotice, Modal, Seg } from '../ui/kit';
+import { describeFailure } from '../ui/errors';
 
 const DEVICES = {
   phone: { label: 'Phone', width: 360, height: 640 },
@@ -26,7 +27,7 @@ const SIZES = [85, 100, 120, 145];
 export function EpubPreview(props: { path: string; onClose: () => void }) {
   const host = useStore((s) => s.host);
   const [book, setBook] = useState<Preview | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ text: string; details: string } | null>(null);
   const [index, setIndex] = useState(0);
   const [device, setDevice] = useState<Device>('phone');
   const [theme, setTheme] = useState<Theme>('light');
@@ -36,7 +37,7 @@ export function EpubPreview(props: { path: string; onClose: () => void }) {
     let cancelled = false;
     host.readBinary(props.path)
       .then((bytes) => { if (!cancelled) setBook(epubPreview(bytes)); })
-      .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); });
+      .catch((e) => { if (!cancelled) setError(describeFailure('The ebook could not be opened for the preview.', e, 'Build the ebook again on the Export screen, then open the preview again.')); });
     return () => { cancelled = true; };
   }, [host, props.path]);
 
@@ -53,7 +54,7 @@ export function EpubPreview(props: { path: string; onClose: () => void }) {
   const current = book ? book.toc.reduce((best, entry, i) => (entry.doc <= index ? i : best), 0) : 0;
   return (
     <Modal title={book ? `Ebook preview: ${book.title}` : 'Ebook preview'} onClose={props.onClose} wide>
-      {error && <div className="notice fail selectable">{error}</div>}
+      <FailNotice failure={error} small={false} />
       {!book && !error && <div className="row dim"><Loader2 size={15} className="spin" /> Opening the ebook...</div>}
       {book && (
         <div className="epub-preview">

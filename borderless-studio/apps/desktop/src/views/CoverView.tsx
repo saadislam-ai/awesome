@@ -4,10 +4,10 @@
  * the trim, the folds of the spine, the safe zones and the barcode area.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Box, CircleAlert, FileDown, ImagePlus, Info, Loader2, Play, Tablet, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Box, CircleAlert, FileDown, FileText, FileUp, ImagePlus, Info, Loader2, Play, Tablet, Trash2 } from 'lucide-react';
 import {
-  COVER_KIND_LABEL, COVER_LAYOUTS, COVER_LAYOUT_INFO, FONT_CATALOG, basename, coverKindsFor, exportCover, exportEbookCover, exportMockup, extname, joinPath,
-  loadCoverDesign, preflightCoverFile, previewCover, saveCoverDesign, slugify,
+  COVER_KIND_LABEL, COVER_LAYOUTS, COVER_LAYOUT_INFO, FONT_CATALOG, basename, checkOwnCover, chooseOwnCover, coverKindsFor, exportCover, exportEbookCover, exportMockup,
+  largestFrontPicture, loadCoverDesign, ownCoverInUse, ownCoverKey, preflightCoverFile, previewCover, printedPictureSize, readingDirection, saveCoverDesign,
   type CoverDesign, type CoverExport, type CoverKind, type CoverPlan, type EbookCoverResult, type PlatformId, type PreflightReport,
 } from '@borderless/core';
 import { useStore } from '../state/store';
@@ -15,6 +15,7 @@ import { BookTitle } from '../App';
 import { Field, Seg } from '../ui/kit';
 import { FileImage } from '../ui/FileImage';
 import { PreflightList, PreflightVerdict } from '../ui/PreflightList';
+import { usePictureChooser } from '../ui/PdfPicture';
 import { saveBookNow } from '../ui/useBook';
 
 function Colour(props: { label: string; value: string | null; fallback?: string; optional?: boolean; onChange: (v: string | null) => void }) {
@@ -36,6 +37,7 @@ export function CoverView() {
   const host = useStore((s) => s.host);
   const buildContext = useStore((s) => s.buildContext);
   const toast = useStore((s) => s.toast);
+  const touch = useStore((s) => s.touch);
   useStore((s) => s.rev);
 
   const printFormats = project.book.formats.filter((f) => f.type !== 'ebook');
@@ -61,6 +63,13 @@ export function CoverView() {
   const [mockup, setMockup] = useState<{ path: string; stamp: number } | null>(null);
   const request = useRef(0);
   const saveTimer = useRef<number | null>(null);
+  const pictures = usePictureChooser();
+  // A finished cover PDF of the publisher's own for this edition, platform and cover kind, used instead of the design.
+  const ownRecord = format && platform && kind ? (format.ownCovers?.[ownCoverKey(platform, kind)] ?? null) : null;
+  const own = format && platform && kind ? ownCoverInUse(format, platform, kind) : null;
+  const [ownRev, setOwnRev] = useState(0);
+  const [ownBusy, setOwnBusy] = useState(false);
+  const [ownCheck, setOwnCheck] = useState<PreflightReport | null>(null);
 
   useEffect(() => {
     void loadCoverDesign(project).then(setDesign, (e) => toast('fail', `The cover design could not be read: ${e instanceof Error ? e.message : String(e)}`));
@@ -86,12 +95,70 @@ export function CoverView() {
     }
   }, [buildContext, format, platform, kind, guides]);
 
-  // Redraw when the target or the guides change.
+  // Redraw when the target or the guides change, or when a cover PDF of the publisher's own is chosen or switched on or off.
   useEffect(() => {
     if (design) void draw(design);
     setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formatId, platform, kind, guides, design === null]);
+  }, [formatId, platform, kind, guides, design === null, ownRev]);
+
+  // Check the publisher's own cover PDF against what the platform needs for this edition and page count.
+  // It waits for the preview's layout, so the interior is never built twice at the same time for the page count.
+  const planPages = plan && plan.geometry?.platform === platform && plan.kind === kind ? plan.pages : 0;
+  useEffect(() => {
+    // The result for another file or cover would mislead while the new check runs.
+    setOwnCheck(null);
+    if (!format || !platform || !kind || !ownCoverInUse(format, platform, kind) || !planPages) return;
+    let alive = true;
+    setOwnBusy(true);
+    void (async () => {
+      try {
+        saveBookNow();
+        const res = await checkOwnCover(await buildContext(), { formatId: format.id, platform, kind, pages: planPages });
+        if (alive) setOwnCheck(res.report);
+      } catch (e) {
+        if (alive) toast('fail', e instanceof Error ? e.message : String(e));
+      } finally {
+        if (alive) setOwnBusy(false);
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formatId, platform, kind, ownRev, planPages]);
+
+  const chooseOwn = async (): Promise<void> => {
+    if (!format || !platform || !kind) return;
+    const name = specs?.platforms[platform]?.displayName ?? platform;
+    const file = await host.ui?.pickFile(`Choose the finished cover PDF for ${name} (back cover, spine and front cover on one page)`, [{ name: 'PDF', extensions: ['pdf'] }]);
+    if (!file) return;
+    setOwnBusy(true);
+    try {
+      saveBookNow();
+      const res = await chooseOwnCover(await buildContext(), { formatId: format.id, platform, kind }, file);
+      if (!res.ok) {
+        toast('fail', res.problem ?? 'The PDF could not be read.');
+        return;
+      }
+      touch();
+      setOwnRev((n) => n + 1);
+    } catch (e) {
+      toast('fail', e instanceof Error ? e.message : String(e));
+    } finally {
+      setOwnBusy(false);
+    }
+  };
+  /** One click between the cover made here and the publisher's own PDF; the PDF is kept when switching back. */
+  const setOwnUse = (on: boolean) => {
+    if (on && !ownRecord?.file) {
+      void chooseOwn();
+      return;
+    }
+    if (!ownRecord) return;
+    ownRecord.use = on;
+    touch();
+    void project.saveBook().catch((e) => toast('fail', `The book settings could not be saved: ${e instanceof Error ? e.message : String(e)}`));
+    setOwnRev((n) => n + 1);
+  };
 
   const change = (fn: (d: CoverDesign) => void) => {
     if (!design) return;
@@ -106,18 +173,16 @@ export function CoverView() {
   };
 
   const pickArt = async (slot: 'front' | 'wrap') => {
-    const file = await host.ui?.pickFile('Choose a picture (PNG or JPEG)', [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg'] }]);
-    if (!file) return;
-    try {
-      // The picture is copied into the book folder, so the book stays complete when it is moved or backed up.
-      const name = `${slugify(basename(file).replace(/\.[^.]+$/, ''), 40) || slot}${extname(file).toLowerCase()}`;
-      const rel = `cover/art/${name}`;
-      await host.mkdirp(joinPath(project.dir, 'cover/art'));
-      await host.copy(file, joinPath(project.dir, rel));
-      change((d) => { d.art[slot] = rel; });
-    } catch (e) {
-      toast('fail', `The picture could not be copied into the book folder: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    // A page of a PDF is drawn large enough for 300 dots per inch: on the largest front cover of the book, or on this cover for a wrap picture.
+    const g = plan?.geometry ?? null;
+    const printed = slot === 'front'
+      ? ((specs ? largestFrontPicture(specs, project.book) : null) ?? (g ? printedPictureSize('front', g) : null))
+      : (g ? printedPictureSize('wrap', g) : null);
+    const rel = await pictures.choose({
+      title: slot === 'front' ? 'Choose the front cover picture (PNG, JPEG or PDF)' : 'Choose the finished wrap picture (PNG, JPEG or PDF)',
+      folder: 'cover/art', use: slot, printed, label: slot === 'front' ? 'the front cover picture' : 'the wrap picture',
+    });
+    if (rel) change((d) => { d.art[slot] = rel; });
   };
 
   const build = async () => {
@@ -129,7 +194,11 @@ export function CoverView() {
       const cover = await exportCover(ctx, { formatId: format.id, platform, kind });
       const preflight = await preflightCoverFile(ctx, cover, { formatId: format.id, platform, kind });
       setResult({ cover, preflight });
-      toast(cover.ok && preflight.ready ? 'ok' : 'warn', cover.ok && preflight.ready ? 'The cover file is ready.' : 'The cover was built, but preflight found something to fix.');
+      if (cover.own) {
+        toast(cover.ok && preflight.ready ? 'ok' : 'warn', cover.ok && preflight.ready ? 'Your cover PDF is checked and copied into the exports folder.' : 'Your cover PDF was copied into the exports folder, but the check found something to fix.');
+      } else {
+        toast(cover.ok && preflight.ready ? 'ok' : 'warn', cover.ok && preflight.ready ? 'The cover file is ready.' : 'The cover was built, but preflight found something to fix.');
+      }
     } catch (e) {
       toast('fail', e instanceof Error ? e.message : String(e));
     } finally {
@@ -190,6 +259,10 @@ export function CoverView() {
   const fonts = FONT_CATALOG.map((f) => f.family);
   const jacket = kinds.includes('dust-jacket');
   const spec = platform ? specs?.platforms[platform] : null;
+  // A book read from right to left has its front cover on the left of the spine (decided from the book's language).
+  const rtl = (g?.direction ?? readingDirection(project.book.language)) === 'rtl';
+  // Text boxes for the cover follow the language of what is typed in them, for a book read from right to left.
+  const textDir = rtl ? 'auto' : undefined;
 
   return (
     <>
@@ -205,17 +278,56 @@ export function CoverView() {
         {kinds.length > 1 && <Seg value={kind ?? kinds[0]} onChange={(v) => setKind(v)} options={kinds.map((k) => ({ value: k, label: COVER_KIND_LABEL[k] }))} />}
         <button className="btn" disabled={building || !platform} title="A picture of the printed book at an angle, for websites and social posts" onClick={() => void buildMockup()}><Box size={14} /> 3D picture</button>
         <button className="btn" disabled={building} onClick={() => void buildEbook()}><Tablet size={14} /> Ebook cover</button>
-        <button className="btn primary" disabled={building || !platform} onClick={() => void build()}>{building ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Build cover file</button>
+        <button className="btn primary" disabled={building || !platform} title={own ? 'Check your cover PDF and copy it into the exports folder, with a report' : undefined} onClick={() => void build()}>{building ? <Loader2 size={14} className="spin" /> : <Play size={14} />} {own ? 'Check and copy cover file' : 'Build cover file'}</button>
       </div>
+      {pictures.dialog}
       <div className="design">
         <div className="design-controls">
-          <details className="group" open>
-            <summary>Layout and colours</summary>
+          {platform && kind && (
+            <details className="group" open>
+              <summary>Cover file</summary>
+              <div className="group-body">
+                <Seg value={own ? 'own' : 'made'} onChange={(v) => setOwnUse(v === 'own')} options={[
+                  { value: 'made', label: 'Made here', title: 'The cover file is built from the design below' },
+                  { value: 'own', label: 'My own cover PDF', title: 'A finished cover from a designer: back cover, spine and front cover on one page' },
+                ]} />
+                {own ? (
+                  <div style={{ marginTop: 10 }}>
+                    <div className="row wrap">
+                      <FileText size={14} /><b className="selectable">{own.name || basename(own.file)}</b>
+                      <span className="small dim">{own.widthIn} x {own.heightIn} in, {own.pages === 1 ? '1 page' : `${own.pages} pages`}</span>
+                      <div className="grow" />
+                      <button className="btn small" disabled={ownBusy} onClick={() => void chooseOwn()}><FileUp size={13} /> Choose another file</button>
+                    </div>
+                    {g && <div className="small dim" style={{ marginTop: 6 }}>{`${spec?.displayName ?? platform} needs ${g.widthIn} x ${g.heightIn} in for ${g.pages} pages, with a spine of ${g.spineWidthIn} in (${g.spineBasis}).`}</div>}
+                    <div style={{ marginTop: 8 }}>
+                      {(ownBusy || busy) && !ownCheck && <div className="small dim"><Loader2 size={13} className="spin" /> Checking the PDF...</div>}
+                      {ownCheck && (
+                        <>
+                          <div className="row wrap">{ownBusy ? <Loader2 size={13} className="spin" /> : <PreflightVerdict report={ownCheck} />}</div>
+                          <PreflightList report={ownCheck} />
+                        </>
+                      )}
+                    </div>
+                    <div className="notice small" style={{ marginTop: 8 }}><Info size={14} style={{ flexShrink: 0 }} /><span>The cover file for {spec?.displayName ?? platform} is your PDF exactly as it is: the design below is not used for it. The ebook cover is still made from the design below, and the 3D picture shows your PDF.</span></div>
+                  </div>
+                ) : (
+                  <div className="small dim" style={{ marginTop: 8 }}>
+                    {ownRecord?.file
+                      ? `Your PDF "${ownRecord.name || basename(ownRecord.file)}" is kept in the book folder. Click "My own cover PDF" to use it again.`
+                      : 'Built from the design below. If a designer made the whole cover for you, click "My own cover PDF" and choose their file.'}
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
+          <details className="group" open={!own}>
+            <summary>{own ? 'Layout and colours (for the ebook cover)' : 'Layout and colours'}</summary>
             <div className="group-body">
               <div className="templates">
                 {COVER_LAYOUTS.map((l) => (
                   <button key={l} className={`template${design.layout === l ? ' on' : ''}`} onClick={() => change((d) => { d.layout = l; })}>
-                    <b>{COVER_LAYOUT_INFO[l].label}</b><span>{COVER_LAYOUT_INFO[l].hint}</span>
+                    <b>{COVER_LAYOUT_INFO[l].label}</b><span>{(rtl && COVER_LAYOUT_INFO[l].hintRightToLeft) || COVER_LAYOUT_INFO[l].hint}</span>
                   </button>
                 ))}
               </div>
@@ -236,10 +348,10 @@ export function CoverView() {
             </div>
           </details>
 
-          <details className="group" open>
+          <details className="group" open={!own}>
             <summary>Pictures</summary>
             <div className="group-body">
-              <Field label="Front cover picture" hint="At least 300 pixels for each printed inch, including the part that runs off the edge.">
+              <Field label="Front cover picture" hint="PNG, JPEG or PDF. At least 300 pixels for each printed inch, including the part that runs off the edge. A page of a PDF is turned into a picture of that size.">
                 <div className="row">
                   <button className="btn small" onClick={() => void pickArt('front')}><ImagePlus size={13} /> Choose a picture</button>
                   {design.art.front && <><span className="small dim selectable">{basename(design.art.front)}</span><button className="btn ghost icon small" title="Remove the picture" onClick={() => change((d) => { d.art.front = null; })}><Trash2 size={13} /></button></>}
@@ -251,7 +363,7 @@ export function CoverView() {
                 </div>
               )}
               <div style={{ height: 10 }} />
-              <Field label="Finished wrap picture" hint="A complete cover from a designer: back, spine and front in one picture, made for this exact size.">
+              <Field label="Finished wrap picture" hint="A complete cover from a designer: back, spine and front in one picture (PNG, JPEG or PDF), made for this exact size. For a PDF that is the whole printed cover, use My own cover PDF above instead.">
                 <div className="row">
                   <button className="btn small" onClick={() => void pickArt('wrap')}><ImagePlus size={13} /> Choose a picture</button>
                   {design.art.wrap && <><span className="small dim selectable">{basename(design.art.wrap)}</span><button className="btn ghost icon small" title="Remove the picture" onClick={() => change((d) => { d.art.wrap = null; })}><Trash2 size={13} /></button></>}
@@ -266,10 +378,10 @@ export function CoverView() {
           <details className="group">
             <summary>Front cover text</summary>
             <div className="group-body">
-              <Field label="Title" hint="Empty: the title of the book."><input className="input" value={design.front.title} placeholder={project.book.title} onChange={(e) => change((d) => { d.front.title = e.target.value; })} /></Field>
-              <Field label="Subtitle"><input className="input" value={design.front.subtitle} placeholder={project.book.subtitle} onChange={(e) => change((d) => { d.front.subtitle = e.target.value; })} /></Field>
-              <Field label="Author"><input className="input" value={design.front.author} placeholder="As in the book details" onChange={(e) => change((d) => { d.front.author = e.target.value; })} /></Field>
-              <Field label="Line at the top" hint='For example "A novel" or a short quote.'><input className="input" value={design.front.tagline} onChange={(e) => change((d) => { d.front.tagline = e.target.value; })} /></Field>
+              <Field label="Title" hint="Empty: the title of the book."><input className="input" dir={textDir} value={design.front.title} placeholder={project.book.title} onChange={(e) => change((d) => { d.front.title = e.target.value; })} /></Field>
+              <Field label="Subtitle"><input className="input" dir={textDir} value={design.front.subtitle} placeholder={project.book.subtitle} onChange={(e) => change((d) => { d.front.subtitle = e.target.value; })} /></Field>
+              <Field label="Author"><input className="input" dir={textDir} value={design.front.author} placeholder="As in the book details" onChange={(e) => change((d) => { d.front.author = e.target.value; })} /></Field>
+              <Field label="Line at the top" hint='For example "A novel" or a short quote.'><input className="input" dir={textDir} value={design.front.tagline} onChange={(e) => change((d) => { d.front.tagline = e.target.value; })} /></Field>
               <label className="check"><input type="checkbox" checked={design.front.showSubtitle} onChange={(e) => change((d) => { d.front.showSubtitle = e.target.checked; })} /> Show the subtitle</label>
             </div>
           </details>
@@ -277,9 +389,9 @@ export function CoverView() {
           <details className="group">
             <summary>Back cover and spine</summary>
             <div className="group-body">
-              <Field label="Headline"><input className="input" value={design.back.headline} onChange={(e) => change((d) => { d.back.headline = e.target.value; })} /></Field>
-              <Field label="Back cover text" hint="A blank line starts a new paragraph. *Italic* and **bold** work."><textarea className="textarea" rows={8} value={design.back.blurb} onChange={(e) => change((d) => { d.back.blurb = e.target.value; })} /></Field>
-              <Field label="About the author"><textarea className="textarea" rows={3} value={design.back.bio} onChange={(e) => change((d) => { d.back.bio = e.target.value; })} /></Field>
+              <Field label="Headline"><input className="input" dir={textDir} value={design.back.headline} onChange={(e) => change((d) => { d.back.headline = e.target.value; })} /></Field>
+              <Field label="Back cover text" hint="A blank line starts a new paragraph. *Italic* and **bold** work."><textarea className="textarea" rows={8} dir={textDir} value={design.back.blurb} onChange={(e) => change((d) => { d.back.blurb = e.target.value; })} /></Field>
+              <Field label="About the author"><textarea className="textarea" rows={3} dir={textDir} value={design.back.bio} onChange={(e) => change((d) => { d.back.bio = e.target.value; })} /></Field>
               <div className="checks">
                 <label className="check"><input type="checkbox" checked={design.back.align === 'justify'} onChange={(e) => change((d) => { d.back.align = e.target.checked ? 'justify' : 'left'; })} /> Justify the back cover text</label>
                 <label className="check"><input type="checkbox" checked={design.back.showImprint} onChange={(e) => change((d) => { d.back.showImprint = e.target.checked; })} /> Imprint name on the back</label>
@@ -290,6 +402,12 @@ export function CoverView() {
                 <label className="check"><input type="checkbox" checked={design.spine.showImprint} onChange={(e) => change((d) => { d.spine.showImprint = e.target.checked; })} /> Imprint on the spine</label>
                 <label className="check"><input type="checkbox" checked={design.spine.showLogo} onChange={(e) => change((d) => { d.spine.showLogo = e.target.checked; })} /> Publisher logo on the spine</label>
               </div>
+              {rtl && (
+                <Field label="Spine text" hint="Top to bottom is the usual way: the line starts at the head of the spine, and the letters stand upright when the book lies with its front cover up. Neither KDP nor IngramSpark has a rule.">
+                  <Seg value={design.spine.rightToLeftText} onChange={(v) => change((d) => { d.spine.rightToLeftText = v; })}
+                    options={[{ value: 'top-down', label: 'Top to bottom' }, { value: 'bottom-up', label: 'Bottom to top' }]} />
+                </Field>
+              )}
             </div>
           </details>
 
@@ -297,8 +415,8 @@ export function CoverView() {
             <details className="group">
               <summary>Dust jacket flaps</summary>
               <div className="group-body">
-                <Field label="Front flap" hint="Usually the description of the book."><textarea className="textarea" rows={5} value={design.flaps.front} onChange={(e) => change((d) => { d.flaps.front = e.target.value; })} /></Field>
-                <Field label="Back flap" hint="Usually about the author."><textarea className="textarea" rows={4} value={design.flaps.back} onChange={(e) => change((d) => { d.flaps.back = e.target.value; })} /></Field>
+                <Field label="Front flap" hint="Usually the description of the book."><textarea className="textarea" rows={5} dir={textDir} value={design.flaps.front} onChange={(e) => change((d) => { d.flaps.front = e.target.value; })} /></Field>
+                <Field label="Back flap" hint="Usually about the author."><textarea className="textarea" rows={4} dir={textDir} value={design.flaps.back} onChange={(e) => change((d) => { d.flaps.back = e.target.value; })} /></Field>
               </div>
             </details>
           )}
@@ -337,18 +455,22 @@ export function CoverView() {
           <div className="preview">
             <div className="preview-bar">
               <span className="small dim">
-                {g ? `${g.widthIn} x ${g.heightIn} in, spine ${g.spineWidthIn} in (${g.spineBasis})` : 'The cover cannot be laid out yet'}
+                {!g ? 'The cover cannot be laid out yet'
+                  : own ? `Your PDF: ${own.widthIn} x ${own.heightIn} in. Needed: ${g.widthIn} x ${g.heightIn} in, spine ${g.spineWidthIn} in (${g.spineBasis})`
+                    : `${g.widthIn} x ${g.heightIn} in, spine ${g.spineWidthIn} in (${g.spineBasis})`}
               </span>
               <div className="grow" />
               {busy && <Loader2 size={15} className="spin" />}
               <label className="check small"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Guides</label>
             </div>
             {problems.map((p, i) => <div key={i} className="notice fail small selectable" style={{ margin: '8px 10px 0' }}><CircleAlert size={14} /> {p}</div>)}
+            {g?.direction === 'rtl' && <div className="notice small" style={{ margin: '8px 10px 0' }}><ArrowLeftRight size={14} /> This book is read from right to left, so the front cover is on the left of the spine and the back cover on the right.</div>}
             {plan?.cautions.map((c, i) => <div key={i} className="notice small" style={{ margin: '8px 10px 0' }}><Info size={14} /> {c}</div>)}
             {logoNotes.map((n, i) => <div key={`logo-${i}`} className="notice small" style={{ margin: '8px 10px 0' }}><Info size={14} /> {n}</div>)}
             <div className={`cover-stage${busy ? ' stale' : ''}`}>
               {preview && <FileImage path={preview.path} version={preview.stamp} alt="Cover preview" className="cover-img" />}
             </div>
+            {own && g && <div className="preview-foot small dim">Your PDF is shown on grey, under the guides of the cover {spec?.displayName ?? platform} needs. When the PDF is not the right size, the two are centred on each other: grey at the edges means the PDF is too small, guides inside the edges of the PDF mean it is too big.</div>}
             {guides && g && (
               <div className="preview-foot small dim">
                 <span style={{ color: '#dc283c' }}>Red line</span>: trim or outer fold; everything outside it is {g.kind === 'case-laminate' ? 'wrapped around the board' : 'cut off'}.{' '}

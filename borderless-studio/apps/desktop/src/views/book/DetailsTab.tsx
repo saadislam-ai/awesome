@@ -1,10 +1,10 @@
 /** Book details: title, people, publisher, copyright and the house style for text. */
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
-import { HOUSE_IMPRINT, LANGUAGES, basename, changeBookLanguage, extname, joinPath, languageInfo, resolveImprintLogo, slugify, type ImprintLogoSource } from '@borderless/core';
+import { HOUSE_IMPRINT, LANGUAGES, basename, changeBookLanguage, languageInfo, resolveImprintLogo, type ImprintLogoSource } from '@borderless/core';
 import { LanguageNotes, LanguageSelect } from '../../ui/language';
 import { useBookEditor } from '../../ui/useBook';
-import { useStore } from '../../state/store';
 import { Field, Seg } from '../../ui/kit';
+import { usePictureChooser } from '../../ui/PdfPicture';
 
 /** Spelling dictionaries: the three English ones, the ones bundled for other languages, and Bangla (added to the library). */
 const SPELLING: [string, string][] = [
@@ -13,37 +13,22 @@ const SPELLING: [string, string][] = [
   ['bn', 'Bangla'],
 ];
 const ROLES = ['author', 'editor', 'illustrator', 'translator', 'foreword', 'introduction', 'contributor'];
-/** Picture types the page layout and the ebook can both take. */
-const LOGO_TYPES = ['png', 'jpg', 'jpeg'];
 
 export function DetailsTab() {
-  const { project, book, update } = useBookEditor();
-  const host = useStore((s) => s.host);
-  const toast = useStore((s) => s.toast);
+  const { book, update } = useBookEditor();
   const lang = languageInfo(book.language);
   const logo = book.imprintLogo;
   const hasLogo = resolveImprintLogo(book).kind !== 'none';
+  const pictures = usePictureChooser();
 
   const pickLogo = async () => {
-    const file = await host.ui?.pickFile('Choose the logo picture (PNG or JPEG)', [{ name: 'Pictures', extensions: LOGO_TYPES }]);
-    if (!file) return;
-    const ext = extname(file).toLowerCase();
-    if (!LOGO_TYPES.includes(ext.replace(/^\./, ''))) {
-      toast('fail', 'The logo must be a PNG or JPEG picture.');
-      return;
-    }
-    try {
-      // The picture is copied into the book folder, so the book stays complete when it is moved or backed up.
-      const rel = `images/publisher-logo-${slugify(basename(file).replace(/\.[^.]+$/, ''), 40) || 'picture'}${ext}`;
-      await host.mkdirp(joinPath(project.dir, 'images'));
-      await host.copy(file, joinPath(project.dir, rel));
-      update((b) => { b.imprintLogo.source = 'file'; b.imprintLogo.file = rel; });
-    } catch (e) {
-      toast('fail', `The picture could not be copied into the book folder: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    // The page layout and the ebook take PNG or JPEG; a page of a PDF logo is turned into a PNG (with its clear background kept).
+    const rel = await pictures.choose({ title: 'Choose the logo picture (PNG, JPEG or PDF)', folder: 'images', prefix: 'publisher-logo-', use: 'logo', label: 'the publisher logo' });
+    if (rel) update((b) => { b.imprintLogo.source = 'file'; b.imprintLogo.file = rel; });
   };
   return (
     <div className="page-narrow">
+      {pictures.dialog}
       <div className="card">
         <h2>Title</h2>
         <div className="grid2">
@@ -102,7 +87,7 @@ export function DetailsTab() {
         </div>
         {logo.source === 'file' && (
           <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn small" onClick={() => void pickLogo()}><ImagePlus size={13} /> Choose a picture</button>
+            <button className="btn small" title="PNG, JPEG or PDF: a page of a PDF is turned into a PNG picture" onClick={() => void pickLogo()}><ImagePlus size={13} /> Choose a picture</button>
             {logo.file
               ? <span className="small dim selectable">{basename(logo.file)}</span>
               : <span className="small dim">No picture chosen yet, so the book has no logo.</span>}

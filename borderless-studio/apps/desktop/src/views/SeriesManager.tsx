@@ -14,6 +14,7 @@ export function SeriesManager(props: { onClose: () => void }) {
   const books = useStore((s) => s.books);
   const refreshBooks = useStore((s) => s.refreshBooks);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const touch = useStore((s) => s.touch);
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState<Record<string, string>>({});
@@ -32,7 +33,7 @@ export function SeriesManager(props: { onClose: () => void }) {
       touch();
       await refreshBooks();
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('The series could not be changed. Books already changed keep their new number.', e);
     } finally {
       setBusy(false);
     }
@@ -70,8 +71,8 @@ export function SeriesManager(props: { onClose: () => void }) {
                   </td>
                   <td><b>{b.title}</b>{b.subtitle ? <span className="dim"> {b.subtitle}</span> : null}<div className="small faint">{b.author}</div></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button className="btn ghost icon" disabled={busy || i === 0} title="Earlier in the series" onClick={() => move(s.books, i, -1, s.name)}><ArrowUp size={14} /></button>
-                    <button className="btn ghost icon" disabled={busy || i === s.books.length - 1} title="Later in the series" onClick={() => move(s.books, i, 1, s.name)}><ArrowDown size={14} /></button>
+                    <button aria-label="Earlier in the series" className="btn ghost icon" disabled={busy || i === 0} title="Earlier in the series" onClick={() => move(s.books, i, -1, s.name)}><ArrowUp size={14} /></button>
+                    <button aria-label="Later in the series" className="btn ghost icon" disabled={busy || i === s.books.length - 1} title="Later in the series" onClick={() => move(s.books, i, 1, s.name)}><ArrowDown size={14} /></button>
                     <button className="btn ghost small" disabled={busy} title="Take this book out of the series" onClick={() => void write([{ book: b, name: '', number: null }])}>Remove</button>
                   </td>
                 </tr>

@@ -4,14 +4,14 @@
  * to reorder them, renamed in place, left out of exports, or moved to the
  * trash (nothing is ever deleted for good).
  */
-import { useState, type DragEvent, type MouseEvent } from 'react';
-import { BookMarked, ChevronDown, ChevronRight, EyeOff, FileText, Layers, Plus, Wand2 } from 'lucide-react';
+import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { ArrowDown, ArrowUp, BookMarked, ChevronDown, ChevronRight, EyeOff, FileText, Layers, Plus, Wand2 } from 'lucide-react';
 import {
   BACK_KINDS, FRONT_KINDS, GENERATED_KINDS, KIND_TITLES, findParent,
   type BinderNode, type NewNodeSpec, type SectionKind,
 } from '@borderless/core';
 import { useStore } from '../state/store';
-import { Menu, fmtNumber, type MenuItem } from '../ui/kit';
+import { Menu, fmtNumber, onMenuKey, type MenuItem } from '../ui/kit';
 
 type DropPos = 'before' | 'after' | 'inside';
 
@@ -34,6 +34,7 @@ export function Binder(props: { counts: Map<string, number> }) {
   const selectDoc = useStore((s) => s.selectDoc);
   const touch = useStore((s) => s.touch);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   useStore((s) => s.rev);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -41,12 +42,12 @@ export function Binder(props: { counts: Map<string, number> }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; pos: DropPos } | null>(null);
 
-  const run = async (fn: () => Promise<unknown>) => {
+  const run = async (fn: () => Promise<unknown>, what = 'The change to the binder could not be made.') => {
     try {
       await fn();
       touch();
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError(what, e);
     }
   };
 
@@ -91,6 +92,10 @@ export function Binder(props: { counts: Map<string, number> }) {
     }
     if (items.length) items.push({ separator: true });
     items.push({ label: 'Rename', onClick: () => setRenaming(node.id) });
+    // Moving without the mouse (dragging does the same).
+    const siblings = parent?.children ?? [];
+    if (parent && index > 0) items.push({ label: 'Move up', icon: <ArrowUp size={14} />, onClick: () => void run(() => project.moveNode(node.id, parent.id, index - 1), 'The item was not moved.') });
+    if (parent && index < siblings.length - 1) items.push({ label: 'Move down', icon: <ArrowDown size={14} />, onClick: () => void run(() => project.moveNode(node.id, parent.id, index + 2), 'The item was not moved.') });
     items.push({
       label: node.include === false ? 'Include in exports' : 'Leave out of exports',
       icon: <EyeOff size={14} />,
@@ -112,7 +117,7 @@ export function Binder(props: { counts: Map<string, number> }) {
           await project.removeNode(node.id);
           if (activeId === node.id) selectDoc(null);
           toast('info', `"${node.title}" was moved to the trash folder of this book (manuscript/.trash). Nothing was deleted.`);
-        }),
+        }, `"${node.title}" was not moved to the trash.`),
     });
     return items;
   };
@@ -149,6 +154,34 @@ export function Binder(props: { counts: Map<string, number> }) {
     });
   };
 
+  // The keyboard reaches the tree at one item (the open document, or the first item); the arrow keys move from there.
+  const visible: string[] = [];
+  const walk = (nodes: BinderNode[]) => {
+    for (const n of nodes) {
+      visible.push(n.id);
+      if (n.children?.length && !collapsed.has(n.id)) walk(n.children);
+    }
+  };
+  for (const r of project.binder.roots) walk(r.children ?? []);
+  const tabStop = activeId && visible.includes(activeId) ? activeId : visible[0];
+
+  const onNodeKey = (e: KeyboardEvent<HTMLDivElement>, node: BinderNode, hasKids: boolean, open: boolean) => {
+    if (e.target !== e.currentTarget) return;
+    const all = [...(e.currentTarget.closest('.tree')?.querySelectorAll<HTMLElement>('.node[data-node-id]') ?? [])];
+    const at = all.indexOf(e.currentTarget);
+    const focus = (i: number) => all[Math.max(0, Math.min(all.length - 1, i))]?.focus();
+    const toggle = (expand: boolean) => setCollapsed((c) => { const n = new Set(c); if (expand) n.delete(node.id); else n.add(node.id); return n; });
+    if (e.key === 'ArrowDown') { e.preventDefault(); focus(at + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); focus(at - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); focus(0); }
+    else if (e.key === 'End') { e.preventDefault(); focus(all.length - 1); }
+    else if (e.key === 'ArrowRight' && hasKids && !open) { e.preventDefault(); toggle(true); }
+    else if (e.key === 'ArrowLeft' && hasKids && open) { e.preventDefault(); toggle(false); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectDoc(node.id); }
+    else if (e.key === 'F2') { e.preventDefault(); setRenaming(node.id); }
+    else onMenuKey<HTMLDivElement>((x, y) => { selectDoc(node.id); setMenu({ x, y, items: nodeMenu(node) }); })(e);
+  };
+
   const renderNode = (node: BinderNode, depth: number) => {
     const hasKids = (node.children?.length ?? 0) > 0;
     const open = !collapsed.has(node.id);
@@ -169,8 +202,15 @@ export function Binder(props: { counts: Map<string, number> }) {
           onClick={() => selectDoc(node.id)}
           onDoubleClick={() => setRenaming(node.id)}
           onContextMenu={(e: MouseEvent) => { e.preventDefault(); selectDoc(node.id); setMenu({ x: e.clientX, y: e.clientY, items: nodeMenu(node) }); }}
+          onKeyDown={(e) => onNodeKey(e, node, hasKids, open)}
           title={node.include === false ? 'Left out of exports' : undefined}
           data-node-id={node.id}
+          role="treeitem"
+          aria-label={`${node.title || KIND_TITLES[node.kind] || 'Untitled'}${words > 0 ? `, ${fmtNumber(words)} words` : ''}${node.include === false ? ', left out of exports' : ''}`}
+          aria-level={depth + 1}
+          aria-selected={activeId === node.id}
+          aria-expanded={hasKids ? open : undefined}
+          tabIndex={node.id === tabStop ? 0 : -1}
         >
           <span
             className="twisty"
@@ -219,7 +259,7 @@ export function Binder(props: { counts: Map<string, number> }) {
             >
               {root.title}
               <span className="count" style={{ fontWeight: 400, letterSpacing: 0 }}>{sumWords(root, props.counts) > 0 ? fmtNumber(sumWords(root, props.counts)) : ''}</span>
-              <button
+              <button aria-label={`Add to ${root.title.toLowerCase()}`}
                 className="btn ghost icon small"
                 title={`Add to ${root.title.toLowerCase()}`}
                 onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, items: groupMenu(root) }); }}
@@ -227,12 +267,12 @@ export function Binder(props: { counts: Map<string, number> }) {
                 <Plus size={14} />
               </button>
             </div>
-            {(root.children ?? []).map((c) => renderNode(c, 0))}
+            <div role="tree" aria-label={root.title}>{(root.children ?? []).map((c) => renderNode(c, 0))}</div>
             {(root.children ?? []).length === 0 && <div className="small faint" style={{ padding: '2px 10px 6px' }}>Nothing here yet.</div>}
           </div>
         ))}
       </div>
-      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} label="Binder" onClose={() => setMenu(null)} />}
     </div>
   );
 }

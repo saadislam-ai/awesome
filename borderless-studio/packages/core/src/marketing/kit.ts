@@ -93,7 +93,6 @@ export interface MarketingFacts {
   editions: EditionFact[];
   /** Where the book can be ordered, one plain sentence for each channel in use. */
   order: string[];
-  donation: string;
   quotes: Quote[];
 }
 
@@ -149,7 +148,6 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
   if (used.has('print:kdp') || used.has('ebook:kdp')) order.push(`Available from Amazon${used.has('ebook:kdp') ? ', in print and for Kindle' : ''}.`);
   if (used.has('ebook:draft2digital')) order.push('The ebook is also sold by other ebook stores and library services through Draft2Digital.');
 
-  const d = publisher?.donation;
   return {
     title: book.title,
     subtitle: book.subtitle,
@@ -167,7 +165,6 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
     keywords: listing.keywords.filter(Boolean),
     editions,
     order,
-    donation: d?.enabled && d.charity ? (d.note.trim() ? `${d.note.trim().replace(/\.$/, '')}: ${d.charity}.` : `Any margin above cost is donated to ${d.charity}.`) : '',
     quotes: collectQuotes(await quoteSources(ctx)),
   };
 }
@@ -205,7 +202,6 @@ export function marketingCopy(f: MarketingFacts): string {
     `**Announcement, short.** ${name} by ${f.author} is out${f.publicationDate ? ` on ${f.publicationDate}` : ' now'}. ${f.short}${where}`.trim(),
     `**Announcement, longer.** ${name} is ${f.publicationDate ? `published on ${f.publicationDate}` : 'now published'}${f.imprint ? ` by ${f.imprint}` : ''}. ${f.description[0] ?? f.short} ${f.order.join(' ')}`.trim(),
     f.quotes[0] ? `**A quotation to share.** "${f.quotes[0].text}" From ${f.title} by ${f.author}.` : '',
-    f.donation ? `**About the price.** This book is priced as close to cost as the printers allow. ${f.donation}` : '',
   ].filter(Boolean);
   section('Drafts to edit', drafts);
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';

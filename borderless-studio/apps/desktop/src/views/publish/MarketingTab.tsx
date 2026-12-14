@@ -8,7 +8,8 @@ import { CARD_SIZES, MAX_CARD_QUOTE, assembleProject, exportMarketingKit, market
 import { useStore } from '../../state/store';
 import { saveBookNow } from '../../ui/useBook';
 import { FileImage } from '../../ui/FileImage';
-import { Seg } from '../../ui/kit';
+import { FailNotice, Seg } from '../../ui/kit';
+import { describeFailure } from '../../ui/errors';
 
 export function MarketingTab() {
   const host = useStore((s) => s.host);
@@ -21,7 +22,7 @@ export function MarketingTab() {
   const [paper, setPaper] = useState<'a4' | 'us-letter'>('a4');
   const [busy, setBusy] = useState(false);
   const [kit, setKit] = useState<MarketingKit | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ text: string; details: string } | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -31,12 +32,12 @@ export function MarketingTab() {
       const found = await marketingFacts(ctx, await assembleProject(ctx, { formatId: ebook.id }), publisher);
       setFacts(found);
       setPicked(new Set(found.quotes.filter((q) => q.text.length <= MAX_CARD_QUOTE).slice(0, 6).map((q) => q.text)));
-    })().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    })().catch((e) => setError(describeFailure('The details of the book for the marketing kit could not be read.', e)));
   }, [buildContext, publisher]);
 
   const make = async () => {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await saveBookNow();
       const made = await exportMarketingKit(await buildContext(), { publisher, quotes: [...picked], sizes: [...sizes], paper });
@@ -44,7 +45,7 @@ export function MarketingTab() {
       setFacts(made.facts);
       toast(made.warnings.length ? 'warn' : 'ok', `The marketing kit is in exports/marketing: the copy${made.sheetPath ? ', the sell sheet' : ''} and ${made.cards.length} quote card${made.cards.length === 1 ? '' : 's'}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeFailure('The marketing kit was not made.', e));
     } finally {
       setBusy(false);
     }
@@ -66,7 +67,7 @@ export function MarketingTab() {
         <p className="dim small">
           Three things, made from your own words and the details of the book: a text file with descriptions, facts, quotations and drafts of announcements to edit; a one page sell sheet for bookshops, libraries and reviewers; and quote cards in the sizes social media sites use. Nothing is invented and nothing is posted anywhere.
         </p>
-        {error && <div className="notice fail small selectable">{error}</div>}
+        <FailNotice failure={error} />
         {facts && (
           <div className="row wrap small" style={{ gap: 8 }}>
             <span className={`badge ${facts.description.length ? 'ok' : 'warn'}`}>{facts.description.length ? 'Description: ready' : 'Description: missing (Publish, Listing)'}</span>

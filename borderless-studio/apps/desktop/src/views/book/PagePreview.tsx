@@ -10,6 +10,9 @@ import { previewInterior, type BookFormat, type InteriorPreviewExport } from '@b
 import { useStore } from '../../state/store';
 import { saveBookNow } from '../../ui/useBook';
 import { FileImage } from '../../ui/FileImage';
+import { FailNotice } from '../../ui/kit';
+import { describeFailure } from '../../ui/errors';
+import { HelpLink } from '../../help/HelpLink';
 
 interface Loaded {
   info: InteriorPreviewExport;
@@ -25,7 +28,7 @@ export function PagePreview(props: { formats: BookFormat[]; formatId: string; on
   const [left, setLeft] = useState(0); // even page number on the left of the spread; 0 is the empty side before page 1
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; details: string } | null>(null);
   const [overlay, setOverlay] = useState(true);
   const request = useRef(0);
 
@@ -42,11 +45,11 @@ export function PagePreview(props: { formats: BookFormat[]; formatId: string; on
       for (const p of info.pages) pages.set(p.number, p.path);
       setLoaded({ info, pages, stamp: Date.now() });
       const fail = info.warnings.find((w) => w.severity === 'fail');
-      if (!info.ok) setError(fail?.message ?? 'The preview could not be drawn.');
+      if (!info.ok) setError(describeFailure('The pages could not be drawn.', fail?.message ?? '', 'Check the last change you made to the design, or press "Draw the pages again".'));
       // The book may have become shorter than the page being shown.
       if (info.pageCount > 0 && fromLeft > info.pageCount) setLeft(info.pageCount - (info.pageCount % 2));
     } catch (e) {
-      if (id === request.current) setError(e instanceof Error ? e.message : String(e));
+      if (id === request.current) setError(describeFailure('The pages could not be drawn.', e));
     } finally {
       if (id === request.current) setBusy(false);
     }
@@ -78,19 +81,20 @@ export function PagePreview(props: { formats: BookFormat[]; formatId: string; on
         <select className="select" style={{ width: 'auto' }} value={props.formatId} onChange={(e) => { setLeft(0); props.onFormat(e.target.value); }} aria-label="Edition to preview">
           {props.formats.map((f) => <option key={f.id} value={f.id}>{f.label || f.id} ({f.trim.replace('x', ' x ')} in)</option>)}
         </select>
-        <button className="btn ghost icon" title="First page" onClick={() => go(0)}><ChevronsLeft size={16} /></button>
-        <button className="btn ghost icon" title="Previous pages" onClick={() => go(left - 2)}><ChevronLeft size={16} /></button>
+        <button aria-label="First page" className="btn ghost icon" title="First page" onClick={() => go(0)}><ChevronsLeft size={16} /></button>
+        <button aria-label="Previous pages" className="btn ghost icon" title="Previous pages" onClick={() => go(left - 2)}><ChevronLeft size={16} /></button>
         <span className="small dim" style={{ minWidth: 118, textAlign: 'center' }}>
           {total ? `Pages ${Math.max(1, left)}${left >= 1 && left + 1 <= total ? ' and ' + (left + 1) : ''} of ${total}` : 'No pages yet'}
         </span>
-        <button className="btn ghost icon" title="Next pages" onClick={() => go(left + 2)}><ChevronRight size={16} /></button>
-        <button className="btn ghost icon" title="Last page" onClick={() => go(total)}><ChevronsRight size={16} /></button>
+        <button aria-label="Next pages" className="btn ghost icon" title="Next pages" onClick={() => go(left + 2)}><ChevronRight size={16} /></button>
+        <button aria-label="Last page" className="btn ghost icon" title="Last page" onClick={() => go(total)}><ChevronsRight size={16} /></button>
         <input className="input" style={{ width: 70 }} type="number" min={1} max={total || 1} placeholder="Go to" aria-label="Go to page" onKeyDown={(e) => { if (e.key === 'Enter') go(Number((e.target as HTMLInputElement).value) || 1); }} />
         <div className="grow" />
         <label className="check small" title="Shades the border where the platform allows no text or pictures"><input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} /> Safe zone</label>
-        <button className="btn ghost icon" title="Draw the pages again" onClick={() => void load(left, null)}>{busy ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}</button>
+        <HelpLink topic="safe-area" />
+        <button aria-label="Draw the pages again" className="btn ghost icon" title="Draw the pages again" onClick={() => void load(left, null)}>{busy ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}</button>
       </div>
-      {error && <div className="notice fail small selectable" style={{ margin: 10 }}>{error}</div>}
+      <FailNotice failure={error} style={{ margin: 10 }} />
       {info?.problems.map((p, i) => <div key={i} className="notice warn small" style={{ margin: '8px 10px 0' }}>{p}</div>)}
       <div className={`spread${busy ? ' stale' : ''}`}>
         {info && shown.map((n) => {
@@ -108,6 +112,10 @@ export function PagePreview(props: { formats: BookFormat[]; formatId: string; on
       </div>
       {info && info.ok && (
         <div className="preview-foot small dim">
+          <div className="row wrap" style={{ gap: '2px 14px' }}>
+            <span>Page size (trim size): {info.page.trimWidthIn} x {info.page.trimHeightIn} in <HelpLink topic="trim-size" /></span>
+            <span>Bleed: {info.page.bleedIn > 0 ? `${info.page.bleedIn} in at the top, the bottom and the outside edge` : 'none'} <HelpLink topic="bleed" /></span>
+          </div>
           Text margins: inside {info.margins.margins.inside} in, outside {info.margins.margins.outside} in, top {info.margins.margins.top} in, bottom {info.margins.margins.bottom} in.
           {' '}Platform minimum ({info.platforms.map((p) => p).join(' and ') || 'general rules'}): inside {info.safe.insideIn} in, other edges {info.safe.outerIn} in.
           {info.margins.raised.map((r, i) => <div key={i}>{r}</div>)}

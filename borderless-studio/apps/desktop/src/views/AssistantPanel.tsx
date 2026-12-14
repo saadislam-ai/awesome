@@ -9,7 +9,8 @@ import { Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
 import { AssistantError, MAX_PASSAGE_WORDS, REWRITE_TASKS, assistantAnswer, assistantRewrite, type AssistantReply, type RewriteTask } from '@borderless/core';
 import { useStore } from '../state/store';
 import type { EditorHandle } from '../editor/MarkdownEditor';
-import { fmtNumber } from '../ui/kit';
+import { ShowDetails, fmtNumber } from '../ui/kit';
+import { describeFailure } from '../ui/errors';
 import { assistantConfig } from './AssistantSettings';
 
 interface Props {
@@ -47,7 +48,7 @@ export function AssistantPanel(props: Props) {
   const setView = useStore((s) => s.setView);
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState('');
-  const [note, setNote] = useState<{ kind: 'ok' | 'info' | 'fail'; text: string; review?: boolean } | null>(null);
+  const [note, setNote] = useState<{ kind: 'ok' | 'info' | 'fail'; text: string; review?: boolean; details?: string } | null>(null);
   const [proposal, setProposal] = useState('');
   const [answer, setAnswer] = useState<{ text: string; at: number } | null>(null);
   const [usage, setUsage] = useState<AssistantReply | null>(null);
@@ -64,7 +65,10 @@ export function AssistantPanel(props: Props) {
     );
   }
 
-  const fail = (e: unknown) => setNote({ kind: 'fail', text: e instanceof AssistantError || e instanceof Error ? e.message : String(e) });
+  const fail = (e: unknown) => {
+    const f = describeFailure('The assistant did not answer.', e instanceof AssistantError ? e.message : e);
+    setNote({ kind: 'fail', text: f.text, details: f.details });
+  };
   const begin = (what: string): number => {
     setBusy(what);
     setNote(null);
@@ -168,6 +172,7 @@ export function AssistantPanel(props: Props) {
       {note && (
         <div className={`notice small selectable ${note.kind === 'fail' ? 'fail' : note.kind === 'ok' ? 'ok' : ''}`} style={{ marginTop: 10 }}>
           {note.text} {note.review && <button className="btn small" onClick={props.onReview}>Review</button>}
+          {note.details && <ShowDetails text={note.details} />}
         </div>
       )}
       {proposal && <div className="assistant-text selectable">{proposal}</div>}

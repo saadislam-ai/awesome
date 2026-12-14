@@ -15,6 +15,7 @@ const list = (text: string) => text.split(',').map((x) => x.trim()).filter(Boole
 export function BibleView(props: { onOpen: (id: string, at?: number) => void; onChanged: () => void }) {
   const project = useStore((s) => s.project)!;
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [, setTick] = useState(0);
   const [selected, setSelected] = useState<string | null>(project.bible.entries[0]?.id ?? null);
   const [filter, setFilter] = useState('');
@@ -26,7 +27,7 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
   const save = () => {
     setTick((t) => t + 1);
     props.onChanged();
-    void project.saveBible().catch((e) => toast('fail', `The story bible could not be saved: ${e instanceof Error ? e.message : String(e)}`));
+    void project.saveBible().catch((e) => toastError('The latest change to the story bible could not be saved.', e, { action: { label: 'Try again', run: () => project.saveBible() } }));
   };
   const change = (fn: (e: BibleEntry) => void) => {
     if (!entry) return;
@@ -127,7 +128,7 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
                 {BIBLE_TYPES.map((t) => <option key={t} value={t}>{BIBLE_TYPE_LABEL[t].one}</option>)}
               </select>
               <input className="input grow" style={{ fontWeight: 600 }} placeholder="Name" autoFocus={!entry.name} defaultValue={entry.name} onBlur={(e) => change((x) => { x.name = e.target.value.trim(); })} />
-              <button className="btn ghost icon" title="Delete this entry" onClick={remove}><Trash2 size={15} /></button>
+              <button aria-label="Delete this entry" className="btn ghost icon" title="Delete this entry" onClick={remove}><Trash2 size={15} /></button>
             </div>
             <div className="grid2" style={{ marginTop: 12 }}>
               <Field label="Other names" hint="Nicknames, titles, short forms. Separate with commas. The spellchecker accepts them.">
@@ -155,7 +156,7 @@ export function BibleView(props: { onOpen: (id: string, at?: number) => void; on
                 <div className="row" key={key} style={{ marginBottom: 4 }}>
                   <input className="input" style={{ width: 170 }} defaultValue={key} onBlur={(e) => { const k = e.target.value.trim(); if (k && k !== key) change((x) => { const next: Record<string, string> = {}; for (const [a, b] of Object.entries(x.fields)) next[a === key ? k : a] = b; x.fields = next; }); }} />
                   <input className="input grow" defaultValue={value} onBlur={(e) => change((x) => { x.fields[key] = e.target.value; })} />
-                  <button className="btn ghost icon" title="Remove this fact" onClick={() => change((x) => { delete x.fields[key]; })}><Trash2 size={13} /></button>
+                  <button aria-label="Remove this fact" className="btn ghost icon" title="Remove this fact" onClick={() => change((x) => { delete x.fields[key]; })}><Trash2 size={13} /></button>
                 </div>
               ))}
               <button className="btn small" onClick={() => change((x) => { let n = 1; while (x.fields[`Fact ${n}`] !== undefined) n++; x.fields[`Fact ${n}`] = ''; })}><Plus size={12} /> Add a fact</button>

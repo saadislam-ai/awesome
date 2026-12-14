@@ -41,14 +41,14 @@ export function Inspector(props: Props) {
     <div className="pane inspector">
       <div className="head">
         <div className="tabs">
-          <button className={tab === 'details' ? 'on' : ''} onClick={() => props.onTab('details')} title="Details"><SlidersHorizontal size={14} /><span className="lbl">Details</span></button>
-          <button className={tab === 'review' ? 'on' : ''} onClick={() => props.onTab('review')} title="Tracked changes, comments and typography">
+          <button aria-label="Details" aria-pressed={tab === 'details'} className={tab === 'details' ? 'on' : ''} onClick={() => props.onTab('details')} title="Details"><SlidersHorizontal size={14} /><span className="lbl">Details</span></button>
+          <button aria-label={`Review${pending > 0 ? `, ${pending} waiting` : ''}`} aria-pressed={tab === 'review'} className={tab === 'review' ? 'on' : ''} onClick={() => props.onTab('review')} title="Tracked changes, comments and typography">
             <ListChecks size={14} /><span className="lbl">Review</span>{pending > 0 && <span className="count neutral">{pending}</span>}
           </button>
-          <button className={tab === 'check' ? 'on' : ''} onClick={() => props.onTab('check')} title="Spelling, style and consistency"><SpellCheck size={14} /><span className="lbl">Check</span>{props.misspelled.size > 0 && <span className="count">{props.misspelled.size}</span>}</button>
-          <button className={tab === 'assistant' ? 'on' : ''} onClick={() => props.onTab('assistant')} title="Writing assistant (optional, off unless you switch it on)"><Sparkles size={14} /><span className="lbl">Assistant</span></button>
-          <button className={tab === 'history' ? 'on' : ''} onClick={() => props.onTab('history')} title="Earlier versions"><History size={14} /><span className="lbl">History</span></button>
-          <button className={tab === 'search' ? 'on' : ''} onClick={() => props.onTab('search')} title="Search the whole book"><Search size={14} /><span className="lbl">Search</span></button>
+          <button aria-label={`Check${props.misspelled.size > 0 ? `, ${props.misspelled.size} words marked` : ''}`} aria-pressed={tab === 'check'} className={tab === 'check' ? 'on' : ''} onClick={() => props.onTab('check')} title="Spelling, style and consistency"><SpellCheck size={14} /><span className="lbl">Check</span>{props.misspelled.size > 0 && <span className="count">{props.misspelled.size}</span>}</button>
+          <button aria-label="Assistant" aria-pressed={tab === 'assistant'} className={tab === 'assistant' ? 'on' : ''} onClick={() => props.onTab('assistant')} title="Writing assistant (optional, off unless you switch it on)"><Sparkles size={14} /><span className="lbl">Assistant</span></button>
+          <button aria-label="History" aria-pressed={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={() => props.onTab('history')} title="Earlier versions"><History size={14} /><span className="lbl">History</span></button>
+          <button aria-label="Search" aria-pressed={tab === 'search'} className={tab === 'search' ? 'on' : ''} onClick={() => props.onTab('search')} title="Search the whole book"><Search size={14} /><span className="lbl">Search</span></button>
         </div>
       </div>
       <div className="scroll">
@@ -68,10 +68,10 @@ export function Inspector(props: Props) {
 function Details({ node, words }: { node: BinderNode; words: number }) {
   const project = useStore((s) => s.project)!;
   const touch = useStore((s) => s.touch);
-  const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   useStore((s) => s.rev);
   const patch = (p: Partial<BinderNode>) =>
-    void project.updateNode(node.id, p).then(touch, (e) => toast('fail', String(e)));
+    void project.updateNode(node.id, p).then(touch, (e) => toastError('The change to this document\'s details could not be saved.', e));
   const isDoc = Boolean(node.file);
   const target = node.target ?? 0;
   return (
@@ -254,6 +254,7 @@ function stampLabel(stamp: string): string {
 function Snapshots({ node, editor, onReload }: { node: BinderNode; editor: Props['editor']; onReload(): void }) {
   const project = useStore((s) => s.project)!;
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [list, setList] = useState<SnapshotInfo[]>([]);
   const [preview, setPreview] = useState<{ snap: SnapshotInfo; text: string } | null>(null);
   const [label, setLabel] = useState('');
@@ -261,19 +262,27 @@ function Snapshots({ node, editor, onReload }: { node: BinderNode; editor: Props
   useEffect(refresh, [node.id, project]);
 
   const take = async () => {
-    await editor.current?.flush();
-    await project.snapshotDoc(node.id, label || 'manual');
-    setLabel('');
-    refresh();
-    toast('ok', 'Snapshot saved.');
+    try {
+      await editor.current?.flush();
+      await project.snapshotDoc(node.id, label || 'manual');
+      setLabel('');
+      refresh();
+      toast('ok', 'Snapshot saved.');
+    } catch (e) {
+      toastError('The snapshot was not saved.', e);
+    }
   };
   const restore = async (snap: SnapshotInfo) => {
-    await editor.current?.flush();
-    await project.restoreSnapshot(node.id, snap.name);
-    setPreview(null);
-    onReload();
-    refresh();
-    toast('ok', 'The earlier version was restored. The text you had before is kept as a snapshot too.');
+    try {
+      await editor.current?.flush();
+      await project.restoreSnapshot(node.id, snap.name);
+      setPreview(null);
+      onReload();
+      refresh();
+      toast('ok', 'The earlier version was restored. The text you had before is kept as a snapshot too.');
+    } catch (e) {
+      toastError('The earlier version was not restored. The text in the editor is unchanged.', e);
+    }
   };
 
   return (
@@ -324,6 +333,7 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
   const project = useStore((s) => s.project)!;
   const selectDoc = useStore((s) => s.selectDoc);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
   const [regex, setRegex] = useState(false);
@@ -356,7 +366,7 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
       onReload();
       await run();
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('Nothing was replaced.', e);
     }
   };
 

@@ -8,7 +8,9 @@ import { AlertTriangle, ExternalLink, FolderOpen, Headphones, Loader2 } from 'lu
 import { defaultAudioOptions, durationText, exportAudiobookKit, planAudiobook, type AudioFile, type AudioOptions, type AudioPlan, type AudiobookSpec } from '@borderless/core';
 import { useStore } from '../../state/store';
 import { saveBookNow } from '../../ui/useBook';
-import { Field, Modal, fmtNumber } from '../../ui/kit';
+import { FailNotice, Field, Modal, fmtNumber } from '../../ui/kit';
+import { describeFailure } from '../../ui/errors';
+import { markPending, trackSave } from '../../state/saving';
 
 const SETTINGS_FILE = 'metadata/audiobook.json';
 const INCLUDE: { key: keyof AudioOptions['include']; label: string }[] = [
@@ -25,10 +27,11 @@ export function AudiobookTab() {
   const project = useStore((s) => s.project)!;
   const buildContext = useStore((s) => s.buildContext);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [opts, setOpts] = useState<AudioOptions | null>(null);
   const [plan, setPlan] = useState<AudioPlan | null>(null);
   const [spec, setSpec] = useState<AudiobookSpec | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ text: string; details: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [folder, setFolder] = useState('');
   const [reading, setReading] = useState<AudioFile | null>(null);
@@ -46,9 +49,9 @@ export function AudiobookTab() {
       const res = await planAudiobook(await buildContext(), o);
       setPlan(res.plan);
       setSpec(res.spec);
-      setError('');
+      setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeFailure('The audiobook plan could not be worked out.', e));
     }
   }, [buildContext]);
   useEffect(() => { if (opts) void refresh(opts); }, [opts, refresh]);
@@ -57,7 +60,10 @@ export function AudiobookTab() {
     if (!opts) return;
     const next = { ...opts, ...patch };
     setOpts(next);
-    void project.writeData(SETTINGS_FILE, next).catch((e) => toast('fail', String(e)));
+    // Shown by the saved sign in the top bar.
+    markPending('audiobook');
+    const save = () => void trackSave('audiobook', project.writeData(SETTINGS_FILE, next), { what: 'The audiobook settings could not be saved.', retry: save });
+    save();
   };
   const write = async () => {
     if (!opts) return;
@@ -67,7 +73,7 @@ export function AudiobookTab() {
       setFolder(kit.dir);
       toast('ok', `${kit.files.length} files written to exports/audiobook: a script for each audio file, the recording plan, the pronunciation guide and the requirements.`);
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('The audiobook files were not written.', e);
     } finally {
       setBusy(false);
     }
@@ -84,7 +90,7 @@ export function AudiobookTab() {
         <p className="dim small">
           The text of the book is cut into one script for each audio file, the way audiobook stores want the recordings delivered. Hand the folder to your narrator. The app prepares the words; it does not record or measure sound.
         </p>
-        {error && <div className="notice fail small selectable">{error}</div>}
+        <FailNotice failure={error} />
         <div className="grid2">
           <Field label="Narrator" hint="Named in the opening and closing credits."><input className="input" value={opts.narrator} onChange={(e) => change({ narrator: e.target.value })} /></Field>
           <Field label="Year the recording is finished" hint="For the production copyright line in the closing credits.">

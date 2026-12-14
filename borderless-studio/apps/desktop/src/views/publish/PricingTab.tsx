@@ -12,6 +12,8 @@ import {
 import { useStore } from '../../state/store';
 import { Field } from '../../ui/kit';
 import { saveBookNow } from '../../ui/useBook';
+import { markPending, trackSave } from '../../state/saving';
+import { HelpLink } from '../../help/HelpLink';
 
 type Plan = ReachPlan & { pages: Record<string, Partial<Record<PlatformId, number>>>; ebookFileSizeMB: number | null };
 
@@ -23,7 +25,7 @@ export function PricingTab() {
   const publisher = useStore((s) => s.publisher);
   const host = useStore((s) => s.host);
   const buildContext = useStore((s) => s.buildContext);
-  const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const rev = useStore((s) => s.rev);
   const [settings, setSettings] = useState<PricingSettings | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -34,9 +36,9 @@ export function PricingTab() {
       saveBookNow();
       setPlan(await reachPlan(await buildContext(), s));
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('The prices could not be worked out.', e, { todo: 'Check the editions on the Book screen, then open this tab again. If it happens again, press Show details, then Copy details, and send the text to whoever helps you with the app.' });
     }
-  }, [buildContext, toast]);
+  }, [buildContext, toastError]);
 
   useEffect(() => {
     void loadPricing(project, { ingramDiscountPercent: publisher?.ingramDiscountPercent ?? 30, marginCurrency: publisher?.baseCurrency ?? 'AUD' }).then((s) => {
@@ -52,8 +54,11 @@ export function PricingTab() {
     fn(next);
     setSettings(next);
     void compute(next);
+    // Shown by the saved sign in the top bar.
+    markPending('pricing');
     if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void savePricing(project, next).catch((e) => toast('fail', String(e))), 500);
+    const save = () => void trackSave('pricing', savePricing(project, next), { what: 'The price settings could not be saved.', retry: save });
+    timer.current = window.setTimeout(save, 500);
   };
 
   if (!settings) return <div className="dim">Opening the prices...</div>;
@@ -75,8 +80,8 @@ export function PricingTab() {
           With both at 0 every book is sold at the lowest possible price.
         </p>
         <div className="grid2">
-          <MarginField label={`Publisher keeps per copy (${settings.marginCurrency})`} value={settings.publisherMargin} onChange={(v) => change((s) => { s.publisherMargin = v; })} />
-          <MarginField label={`Author receives per copy (${settings.marginCurrency})`} value={settings.authorMargin} onChange={(v) => change((s) => { s.authorMargin = v; })} />
+          <MarginField name="pricing.publisherMargin" label={`Publisher keeps per copy (${settings.marginCurrency})`} value={settings.publisherMargin} onChange={(v) => change((s) => { s.publisherMargin = v; })} />
+          <MarginField name="pricing.authorMargin" label={`Author receives per copy (${settings.marginCurrency})`} value={settings.authorMargin} onChange={(v) => change((s) => { s.authorMargin = v; })} />
         </div>
         <div className="small dim" style={{ margin: '8px 0 14px' }}>
           {totalMargin(settings) === 0
@@ -84,23 +89,23 @@ export function PricingTab() {
             : `Each copy is priced to earn about ${settings.marginCurrency} ${totalMargin(settings).toFixed(2)} on top of the lowest price; the earnings are split ${Math.round((settings.authorMargin / totalMargin(settings)) * 100)}% to the author and ${Math.round((settings.publisherMargin / totalMargin(settings)) * 100)}% to the publisher.`}
         </div>
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-          <Field label="Round prices up to">
+          <Field label="Round prices up to" name="pricing.ending">
             <select className="select" value={settings.ending} onChange={(e) => change((s) => { s.ending = e.target.value as PricingSettings['ending']; })}>
               {PRICE_ENDINGS.map((x) => <option key={x} value={x}>{PRICE_ENDING_LABEL[x]}</option>)}
             </select>
           </Field>
-          <Field label="IngramSpark wholesale discount (%)" hint="The lowest your account allows keeps prices lowest.">
+          <Field label="IngramSpark wholesale discount (%)" name="pricing.ingramDiscount" help="wholesale-discount" hint="The lowest your account allows keeps prices lowest.">
             <input className="input" type="number" min={0} max={55} step={1} value={settings.ingramDiscountPercent} onChange={(e) => change((s) => { s.ingramDiscountPercent = Math.max(0, Math.min(80, Number(e.target.value) || 0)); })} />
           </Field>
-          <Field label="Ebook file size (MB)" hint={plan?.ebookFileSizeMB ? `Last export: ${plan.ebookFileSizeMB.toFixed(2)} MB.` : 'Build the ebook to measure it.'}>
+          <Field label="Ebook file size (MB)" name="pricing.ebookFileSize" hint={plan?.ebookFileSizeMB ? `Last export: ${plan.ebookFileSizeMB.toFixed(2)} MB.` : 'Build the ebook to measure it.'}>
             <input className="input" type="number" min={0} step={0.1} value={settings.ebookFileSizeMB ?? ''} placeholder={plan?.ebookFileSizeMB ? plan.ebookFileSizeMB.toFixed(2) : '1'} onChange={(e) => change((s) => { s.ebookFileSizeMB = e.target.value ? Number(e.target.value) : null; })} />
           </Field>
         </div>
         <div className="row wrap" style={{ marginTop: 10 }}>
-          <label className="check" title="Enrolling makes the ebook exclusive to Amazon, which rules out Draft2Digital and other stores">
+          <label className="check" data-field="pricing.kdpSelect" title="Enrolling makes the ebook exclusive to Amazon, which rules out Draft2Digital and other stores">
             <input type="checkbox" checked={settings.kdpSelect} onChange={(e) => change((s) => { s.kdpSelect = e.target.checked; })} /> The ebook is enrolled in KDP Select
           </label>
-          <label className="check" title="Stores that allow a free price list the ebook at 0. Amazon does not allow it and keeps its lowest price.">
+          <label className="check" data-field="pricing.freeEbook" title="Stores that allow a free price list the ebook at 0. Amazon does not allow it and keeps its lowest price.">
             <input type="checkbox" checked={settings.freeEbook} onChange={(e) => change((s) => { s.freeEbook = e.target.checked; })} /> Give the ebook away free where the store allows it
           </label>
           {printFormats.filter((f) => !f.platforms.some((p) => plan?.pages[f.id]?.[p])).map((f) => (
@@ -133,7 +138,7 @@ export function PricingTab() {
                   {first.kind === 'print' && <th className="right">Printing</th>}
                   <th className="right">Lowest price</th>
                   <th className="right">Your price</th>
-                  <th className="right">Earned per copy</th>
+                  <th className="right">Earned per copy <HelpLink topic="royalty" label="" /></th>
                   <th className="right">Reader pays</th>
                   <th />
                 </tr>
@@ -152,7 +157,7 @@ export function PricingTab() {
                           title="Type a price to fix it; clear the field to follow the lowest price again"
                           onChange={(e) => change((s) => { if (e.target.value === '') delete s.overrides[r.key]; else s.overrides[r.key] = Math.max(0, Number(e.target.value)); })}
                         />
-                        {r.overridden && <button className="btn ghost icon small" title="Back to the suggested price" onClick={() => change((s) => { delete s.overrides[r.key]; })}><RotateCcw size={12} /></button>}
+                        {r.overridden && <button aria-label="Back to the suggested price" className="btn ghost icon small" title="Back to the suggested price" onClick={() => change((s) => { delete s.overrides[r.key]; })}><RotateCcw size={12} /></button>}
                       </span>
                     </td>
                     <td className="right">
@@ -188,10 +193,18 @@ export function PricingTab() {
       {plan && (
         <div className="card" style={{ marginTop: 12 }}>
           <h2>Good to know</h2>
+          <div className="row wrap small" style={{ gap: '4px 14px', marginBottom: 8 }}>
+            <span className="dim">Words on this page:</span>
+            <HelpLink topic="list-price" label="List price" />
+            <HelpLink topic="printing-cost" label="Printing cost" />
+            <HelpLink topic="royalty" label="Royalty" />
+            <HelpLink topic="wholesale-discount" label="Wholesale discount" />
+            <HelpLink topic="expanded-distribution" label="Expanded Distribution" />
+          </div>
           <ul className="selectable small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
             {plan.notes.map((n, i) => <li key={i}>{n}</li>)}
-            <li>Amounts in {base} use the exchange rates of {plan.ratesDate ?? 'an unknown date'} from the currency table (Settings, Platform spec files). Platforms pay in their own currencies and use their own rates.</li>
-            <li>Printing costs and royalty rates are read from the spec files. Compare one price of each edition with the platform's own calculator before you publish.</li>
+            <li>Amounts in {base} use the exchange rates of {plan.ratesDate ?? 'an unknown date'} from the currency table (Settings, Platform rules). Platforms pay in their own currencies and use their own rates.</li>
+            <li>Printing costs and royalty rates are read from the platform rules (Settings, Platform rules). Compare one price of each edition with the platform's own calculator before you publish.</li>
           </ul>
         </div>
       )}
@@ -200,9 +213,9 @@ export function PricingTab() {
 }
 
 /** An amount per copy: a number field with ready-made amounts underneath. 0 is always allowed. */
-function MarginField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+function MarginField({ label, value, name, onChange }: { label: string; value: number; name: string; onChange: (v: number) => void }) {
   return (
-    <Field label={label}>
+    <Field label={label} name={name}>
       <input className="input" type="number" min={0} step={0.1} value={value} onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))} />
       <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
         {MARGIN_PRESETS.map((p) => (

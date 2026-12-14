@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Book, Project } from '@borderless/core';
 import { useStore } from '../state/store';
+import { markPending, trackSave } from '../state/saving';
 
 let timer: number | null = null;
 let pending: Project | null = null;
@@ -16,7 +17,14 @@ function flush(): void {
   const project = pending;
   pending = null;
   if (project) {
-    void project.saveBook().catch((e) => useStore.getState().toast('fail', `The book settings could not be saved: ${e instanceof Error ? e.message : String(e)}`));
+    // Shown by the "Saving...", "Saved" or "Not saved" sign in the top bar (ui/SaveSign.tsx).
+    void trackSave('book', project.saveBook(), {
+      what: "The latest change to the book's settings could not be saved.",
+      retry: () => {
+        pending = project;
+        flush();
+      },
+    });
   }
 }
 
@@ -36,6 +44,7 @@ export function useBookEditor(): { project: Project; book: Book; update: (change
     change(project.book);
     touch();
     pending = project;
+    markPending('book');
     if (timer !== null) window.clearTimeout(timer);
     timer = window.setTimeout(flush, 500);
   }, [project, touch]);

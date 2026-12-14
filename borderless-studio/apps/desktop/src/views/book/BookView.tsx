@@ -1,6 +1,7 @@
 /** The Book screen: details, editions, interior design, front and back matter, and backups. */
-import { useState } from 'react';
 import { BookTitle } from '../../App';
+import { useStore } from '../../state/store';
+import { SaveSign } from '../../ui/SaveSign';
 import { DetailsTab } from './DetailsTab';
 import { EditionsTab } from './EditionsTab';
 import { DesignTab } from './DesignTab';
@@ -16,14 +17,12 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-let lastTab: TabId = 'details';
-
 export function BookView() {
-  const [tab, setTabState] = useState<TabId>(lastTab);
-  const setTab = (t: TabId) => {
-    lastTab = t;
-    setTabState(t);
-  };
+  // The open tab is kept in the store and remembered for each book, so it comes back after a restart.
+  const saved = useStore((s) => s.tabs.book);
+  const tab: TabId = TABS.some((t) => t.id === saved) ? (saved as TabId) : 'details';
+  const setTabIn = useStore((s) => s.setTab);
+  const setTab = (t: TabId) => setTabIn('book', t);
   return (
     <>
       <div className="topbar">
@@ -34,6 +33,7 @@ export function BookView() {
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </div>
+        <SaveSign />
       </div>
       {tab === 'design' ? <DesignTab /> : (
         <div className="page">

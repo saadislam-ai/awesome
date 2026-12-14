@@ -3,7 +3,7 @@
  * text in the same typeface the book is printed in. The font files are read
  * through the Host, so nothing is fetched from the internet.
  */
-import { FONT_CATALOG, joinPath, type Host } from '@borderless/core';
+import { DEFAULT_TYPED_FONT, FONT_CATALOG, fontInfo, joinPath, type Host } from '@borderless/core';
 
 const loaded = new Set<string>();
 
@@ -32,11 +32,38 @@ async function loadFamily(host: Host, family: string): Promise<void> {
   ]);
 }
 
-/** Load the chosen editor font plus the Bangla fallback, so Bengali text always shapes correctly. */
+/**
+ * Load the chosen editor font plus the Bangla fallback, so Bengali text always
+ * shapes correctly. A typewriter face also brings Courier Prime, which fills
+ * in the letters a worn typewriter face lacks.
+ */
 export async function loadEditorFonts(host: Host, family: string): Promise<void> {
-  await Promise.all([loadFamily(host, family), loadFamily(host, 'Noto Serif Bengali')]);
+  const extra = fontInfo(family)?.kind === 'typewriter' ? [DEFAULT_TYPED_FONT] : [];
+  await Promise.all([family, 'Noto Serif Bengali', ...extra].map((f) => loadFamily(host, f)));
 }
 
 export function editorFontStack(family: string): string {
+  if (fontInfo(family)?.kind === 'typewriter') {
+    return `"${family}", "${DEFAULT_TYPED_FONT}", "Noto Serif Bengali", "Courier New", Courier, monospace`;
+  }
   return `"${family}", "Noto Serif Bengali", Georgia, "Times New Roman", serif`;
+}
+
+/** Load the face typed passages are shown in (the book's choice, Courier Prime unless changed). */
+export async function loadTypedFont(host: Host, family: string): Promise<void> {
+  await loadFamily(host, family);
+}
+
+/**
+ * CSS variables for emphasis in the editor. A typewriter face without an
+ * italic or a bold shows emphasis underlined, as the printed book does,
+ * instead of a slanted or smeared imitation made by the browser.
+ */
+export function editorEmphasisVars(family: string): Record<string, string> {
+  const info = fontInfo(family);
+  if (!info || info.kind !== 'typewriter') return {};
+  const vars: Record<string, string> = {};
+  if (!info.hasItalic) Object.assign(vars, { '--editor-em-style': 'normal', '--editor-em-line': 'underline' });
+  if (!info.hasBold) Object.assign(vars, { '--editor-strong-weight': '400', '--editor-strong-line': 'underline' });
+  return vars;
 }

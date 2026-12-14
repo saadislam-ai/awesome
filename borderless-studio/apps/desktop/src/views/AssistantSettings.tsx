@@ -7,6 +7,7 @@ import { CheckCircle2, KeyRound, Loader2, Sparkles } from 'lucide-react';
 import { AssistantError, CLAUDE_MODELS, askAssistant, claudeModel, listOllamaModels, type AppSettings, type AssistantConfig } from '@borderless/core';
 import { useStore } from '../state/store';
 import { Field, Seg } from '../ui/kit';
+import { describeFailure } from '../ui/errors';
 
 /** What the assistant needs to reach its back end; the API key comes from the system keychain. */
 export async function assistantConfig(): Promise<AssistantConfig> {
@@ -20,6 +21,7 @@ export function AssistantSettings() {
   const settings = useStore((s) => s.settings);
   const update = useStore((s) => s.updateSettings);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const ai = settings.ai;
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [keyDraft, setKeyDraft] = useState('');
@@ -46,13 +48,13 @@ export function AssistantSettings() {
       setHasKey(true);
       toast('ok', where === 'keychain' ? 'The key is saved in the keychain of this computer.' : 'The key is saved in a private file in the app\'s data folder on this computer.');
     } catch (e) {
-      toast('fail', say(e));
+      toastError('The key was not saved.', say(e));
     } finally {
       setBusy('');
     }
   };
   const removeKey = async () => {
-    await host.secrets?.remove('claude-api-key').catch((e) => toast('fail', say(e)));
+    await host.secrets?.remove('claude-api-key').catch((e) => toastError('The key was not removed.', say(e)));
     setHasKey(false);
     setTestResult(null);
   };
@@ -65,7 +67,7 @@ export function AssistantSettings() {
       if (list.length === 0) toast('info', 'Ollama is running but has no models yet. Install one in a terminal, for example: ollama pull llama3.2');
     } catch (e) {
       setModels(null);
-      toast('fail', say(e));
+      toastError('The list of models on this computer could not be read.', say(e));
     } finally {
       setBusy('');
     }
@@ -77,7 +79,7 @@ export function AssistantSettings() {
       const reply = await askAssistant(host, await assistantConfig(), { system: 'This is a connection test from a writing app.', user: 'Reply with the single word: ready' });
       setTestResult({ ok: true, text: `It works. ${reply.model} answered: ${reply.text.trim().slice(0, 60)}` });
     } catch (e) {
-      setTestResult({ ok: false, text: say(e) });
+      setTestResult({ ok: false, text: describeFailure('The test did not work.', say(e)).text });
     } finally {
       setBusy('');
     }

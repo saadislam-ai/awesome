@@ -24,9 +24,10 @@ function useNodeEditing() {
   const project = useStore((s) => s.project)!;
   const touch = useStore((s) => s.touch);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   useStore((s) => s.rev);
-  const patch = (id: string, p: Partial<BinderNode>) => void project.updateNode(id, p).then(touch, (e) => toast('fail', e instanceof Error ? e.message : String(e)));
-  return { project, patch, touch, toast };
+  const patch = (id: string, p: Partial<BinderNode>) => void project.updateNode(id, p).then(touch, (e) => toastError('The change could not be saved.', e));
+  return { project, patch, touch, toast, toastError };
 }
 
 const wordsIn = (n: BinderNode, counts: Map<string, number>): number => (counts.get(n.id) ?? 0) + (n.children ?? []).reduce((sum, c) => sum + wordsIn(c, counts), 0);
@@ -64,7 +65,7 @@ export function OutlineView(props: PlanProps) {
               <tr key={node.id} className={off ? 'off' : ''}>
                 <td style={{ paddingLeft: 8 + (depth - 1) * 18 }}>
                   <div className="row" style={{ gap: 4 }}>
-                    <button className="btn ghost icon" title="Open in the editor" onClick={() => props.onOpen(node.id)}>{node.type === 'doc' ? <FileText size={13} /> : <Layers size={13} />}</button>
+                    <button aria-label="Open in the editor" className="btn ghost icon" title="Open in the editor" onClick={() => props.onOpen(node.id)}>{node.type === 'doc' ? <FileText size={13} /> : <Layers size={13} />}</button>
                     <input className="cell" defaultValue={node.title} placeholder={KIND_TITLES[node.kind] ?? 'Title'} style={{ fontWeight: node.type === 'doc' ? 400 : 600 }}
                       onBlur={(e) => { if (e.target.value.trim() !== node.title) patch(node.id, { title: e.target.value.trim() }); }} />
                   </div>
@@ -95,7 +96,7 @@ export function OutlineView(props: PlanProps) {
 }
 
 export function CorkboardView(props: PlanProps) {
-  const { project, patch, touch, toast } = useNodeEditing();
+  const { project, patch, touch, toast, toastError } = useNodeEditing();
   const body = project.binder.roots.find((r) => r.role === 'body') ?? project.binder.roots[0];
   const [containerId, setContainerId] = useState(body.id);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -116,7 +117,7 @@ export function CorkboardView(props: PlanProps) {
     void project.moveNode(moving, container.id, index).then((moved) => {
       if (!moved) toast('info', 'That card cannot be placed there.');
       touch();
-    }, (e) => toast('fail', e instanceof Error ? e.message : String(e)));
+    }, (e) => toastError('The card was not moved.', e));
   };
 
   return (

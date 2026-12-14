@@ -1,6 +1,7 @@
 /** The Publish screen: prices, the retail listing, ISBNs, the publishing checklist, the marketing kit and audiobook preparation. */
-import { useState } from 'react';
 import { BookTitle } from '../../App';
+import { useStore } from '../../state/store';
+import { SaveSign } from '../../ui/SaveSign';
 import { PricingTab } from './PricingTab';
 import { ListingTab } from './ListingTab';
 import { IsbnTab } from './IsbnTab';
@@ -17,14 +18,13 @@ const TABS = [
   { id: 'audiobook', label: 'Audiobook' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
-let lastTab: TabId = 'prices';
 
 export function PublishView() {
-  const [tab, setTabState] = useState<TabId>(lastTab);
-  const setTab = (t: TabId) => {
-    lastTab = t;
-    setTabState(t);
-  };
+  // The open tab is kept in the store and remembered for each book, so it comes back after a restart.
+  const saved = useStore((s) => s.tabs.publish);
+  const tab: TabId = TABS.some((t) => t.id === saved) ? (saved as TabId) : 'prices';
+  const setTabIn = useStore((s) => s.setTab);
+  const setTab = (t: TabId) => setTabIn('publish', t);
   return (
     <>
       <div className="topbar">
@@ -33,6 +33,7 @@ export function PublishView() {
         <div className="tabs" role="tablist">
           {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>)}
         </div>
+        <SaveSign />
       </div>
       <div className="page">
         {tab === 'prices' && <PricingTab />}

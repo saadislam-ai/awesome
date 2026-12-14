@@ -5,20 +5,42 @@
  */
 import { create } from 'zustand';
 import {
-  DEFAULT_SETTINGS, Library, alsoByFromLibrary, autoBackupIfDue, defaultLibraryDir, loadSettings, primaryAuthor, saveSettings,
+  DEFAULT_SETTINGS, Library, alsoByFromLibrary, autoBackupIfDue, defaultLibraryDir, libraryFolderState, loadSettings, primaryAuthor, saveSettings,
   type AppSettings, type BookSummary, type BuildContext, type Host, type Project, type PublisherProfile, type SpecSet,
 } from '@borderless/core';
 import { createHost, isTauri } from '../host';
 import { pushToolPaths } from '../host/tauriHost';
 import { loadEditorFonts } from '../editor/fonts';
+import { describeFailure, specProblemText } from '../ui/errors';
+import { addToList, toastDuration, type ToastKind } from './toastRules';
+import { recall, remember } from './bookMemory';
+import { resetSaving } from './saving';
 
 export type View = 'library' | 'write' | 'book' | 'cover' | 'export' | 'publish' | 'settings';
-export type ToastKind = 'info' | 'ok' | 'warn' | 'fail';
+export type { ToastKind };
+
+/** A button on a message: "Undo", "Put it back", "Open it". The message closes when it is pressed. */
+export interface ToastAction {
+  label: string;
+  run: () => void | Promise<void>;
+}
+
+export interface ToastOptions {
+  action?: ToastAction;
+  /** Technical text, shown only behind "Show details", with "Copy details". */
+  details?: string;
+  /** Stay until closed (failures always do). */
+  sticky?: boolean;
+}
 
 export interface Toast {
   id: number;
   kind: ToastKind;
   text: string;
+  action?: ToastAction;
+  details?: string;
+  /** Null: stays until closed. */
+  durationMs: number | null;
 }
 
 export interface Jump {
@@ -29,10 +51,32 @@ export interface Jump {
   line?: number;
 }
 
+/**
+ * A place in the app: a screen, a tab of it (Book and Publish keep theirs in
+ * `tabs`), and a field to put the cursor in. Fields are found by the `name`
+ * of their Field (ui/kit.tsx), or by a data-field attribute.
+ */
+export interface GoTarget {
+  view: View;
+  tab?: string;
+  field?: string;
+}
+
+/** Why the library could not be opened at start. */
+export interface LibraryProblem {
+  dir: string;
+  /** "missing": nothing at that place. "file": a file where the folder should be. */
+  state: 'missing' | 'file';
+  /** How many times "Look again" found it still missing. */
+  tries: number;
+}
+
 interface State {
   host: Host;
   booting: boolean;
   bootError: string | null;
+  bootErrorDetails: string;
+  libraryProblem: LibraryProblem | null;
   settings: AppSettings;
   library: Library | null;
   publisher: PublisherProfile | null;
@@ -41,34 +85,75 @@ interface State {
   project: Project | null;
   rev: number;
   view: View;
+  /** The open tab of screens that have tabs (book, publish, and later others), remembered per book. */
+  tabs: Partial<Record<View, string>>;
+  /** A field to focus once it is on screen (see goTo). */
+  focusRequest: { field: string; n: number } | null;
   activeDocId: string | null;
   zen: boolean;
   jump: Jump | null;
   toasts: Toast[];
+  help: { open: boolean; topic: string | null; n: number };
 
-  boot(): Promise<void>;
+  boot(opts?: { create?: boolean }): Promise<void>;
+  /** Ask for the folder where the library is now, and open it. */
+  chooseLibraryFolder(): Promise<void>;
+  /** Open (or, with create, start) the library in another folder and remember it. */
+  switchLibrary(dir: string, opts?: { create?: boolean }): Promise<void>;
   refreshBooks(): Promise<void>;
   openBook(path: string): Promise<void>;
   closeBook(): Promise<void>;
   setView(v: View): void;
+  setTab(view: View, tab: string): void;
+  goTo(target: GoTarget): void;
+  clearFocusRequest(): void;
   selectDoc(id: string | null, jump?: Jump): void;
   clearJump(): void;
   touch(): void;
   setZen(z: boolean): void;
-  toast(kind: ToastKind, text: string): void;
+  /** Show a message. Returns its id. */
+  toast(kind: ToastKind, text: string, opts?: ToastOptions): number;
+  /** Show a failure: `what` did not happen (a sentence), the reason in plain words, what to do, and the raw text under Show details. */
+  toastError(what: string, error: unknown, opts?: ToastOptions & { todo?: string }): number;
   dismissToast(id: number): void;
+  pauseToast(id: number): void;
+  resumeToast(id: number): void;
+  openHelp(topic?: string | null): void;
+  closeHelp(): void;
+  toggleHelp(): void;
   updateSettings(patch: Partial<AppSettings>): Promise<void>;
+  /** Remember a screen choice for the open book (kept in the app settings, keyed by the book's id). */
+  rememberForBook(key: string, value: unknown): void;
+  /** A screen choice remembered for the open book, or the fallback. */
+  recallForBook<T>(key: string, fallback: T): T;
   reloadSpecs(): Promise<void>;
   /** Everything the engine needs to build files for the open book. */
   buildContext(): Promise<BuildContext>;
 }
 
 let toastId = 0;
+let focusSeq = 0;
+let helpSeq = 0;
+/** Timers of the messages on screen: what is left of their time, and the running timeout. */
+const timers = new Map<number, { remaining: number; started: number; handle: number | null }>();
+
+/** Tests and development can point the app at a throwaway library with ?library=/some/folder. Read once. */
+let overrideDir: string | null = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('library') : null;
+/** The library folder as saved in the settings file (kept apart from a ?library= folder, which is never saved). */
+let savedLibraryDir = '';
+let settingsTimer: number | null = null;
+
+/** Write the settings; a ?library= folder from development never replaces the saved one. */
+function persist(host: Host, settings: AppSettings): Promise<void> {
+  return saveSettings(host, overrideDir ? { ...settings, libraryDir: savedLibraryDir } : settings);
+}
 
 export const useStore = create<State>((set, get) => ({
   host: createHost(),
   booting: true,
   bootError: null,
+  bootErrorDetails: '',
+  libraryProblem: null,
   settings: structuredClone(DEFAULT_SETTINGS),
   library: null,
   publisher: null,
@@ -77,34 +162,93 @@ export const useStore = create<State>((set, get) => ({
   project: null,
   rev: 0,
   view: 'library',
+  tabs: {},
+  focusRequest: null,
   activeDocId: null,
   zen: false,
   jump: null,
   toasts: [],
+  help: { open: false, topic: null, n: 0 },
 
-  async boot() {
+  async boot(opts = {}) {
     const { host } = get();
+    const before = get().libraryProblem;
+    set({ booting: true, bootError: null, bootErrorDetails: '', libraryProblem: null });
     try {
       const settings = await loadSettings(host);
-      // Tests and development can point the app at a throwaway library with ?library=/some/folder
-      const override = new URLSearchParams(window.location.search).get('library');
-      if (override) settings.libraryDir = override;
-      if (!settings.libraryDir) settings.libraryDir = await defaultLibraryDir(host);
+      savedLibraryDir = settings.libraryDir;
+      const chosen = overrideDir || settings.libraryDir;
+      // The first start ever (no folder saved yet) makes the library in Documents, as always.
+      const firstStart = !chosen;
+      const dir = chosen || (await defaultLibraryDir(host));
+      settings.libraryDir = dir;
       // An API key that an earlier version kept in the settings file moves to the system keychain.
       if (settings.ai.claudeApiKey && host.secrets) {
         await host.secrets.set('claude-api-key', settings.ai.claudeApiKey).then(() => { settings.ai.claudeApiKey = ''; }, () => undefined);
       }
       document.documentElement.dataset.theme = settings.theme;
+      set({ settings });
       if (isTauri()) await pushToolPaths(settings.toolPaths).catch(() => undefined);
-      const library = await Library.open(host, settings.libraryDir);
-      if (!override) await saveSettings(host, settings);
+      // A saved folder that is not there (moved, renamed, a drive not connected, a synced folder not
+      // downloaded yet) is never replaced by a new empty library: the start screen asks what to do.
+      const state = firstStart || opts.create ? 'library' : await libraryFolderState(host, dir);
+      if (state === 'missing' || state === 'file') {
+        set({ booting: false, libraryProblem: { dir, state, tries: before?.dir === dir ? before.tries + 1 : 0 } });
+        return;
+      }
+      const library = await Library.open(host, dir);
+      if (!overrideDir) {
+        savedLibraryDir = dir;
+        await saveSettings(host, settings).catch(() => undefined);
+      }
       const [publisher, specs, books] = await Promise.all([library.publisher(), library.specs(), library.listBooks()]);
       set({ settings, library, publisher, specs, books, booting: false });
       void loadEditorFonts(host, settings.editorFont);
-      for (const p of specs.problems) get().toast('warn', p.message);
+      for (const p of specs.problems) {
+        const f = specProblemText(p);
+        get().toast('warn', f.text, { details: f.details, action: { label: 'Open Settings', run: () => get().setView('settings') } });
+      }
     } catch (e) {
-      set({ booting: false, bootError: e instanceof Error ? e.message : String(e) });
+      const f = describeFailure('The library could not be opened.', e, 'Your book folders are not affected. Check that the library folder exists and can be written to, then press Try again.');
+      set({ booting: false, bootError: f.text, bootErrorDetails: f.details });
     }
+  },
+
+  async chooseLibraryFolder() {
+    const { host, libraryProblem, settings } = get();
+    const start = libraryProblem?.dir ?? settings.libraryDir;
+    const parent = start ? start.replace(/\/[^/]*\/?$/, '') : undefined;
+    let dir: string | null;
+    try {
+      dir = (await host.ui?.pickFolder('Show where your library folder is now', parent || undefined)) ?? null;
+    } catch (e) {
+      get().toastError('The folder chooser could not be opened.', e);
+      return;
+    }
+    if (!dir) return;
+    const state = await libraryFolderState(host, dir).catch(() => 'missing' as const);
+    if (state === 'missing' || state === 'file') {
+      get().toast('fail', `"${dir}" was not found, or it is a file and not a folder. Choose the folder that holds your library (it has a folder called "books" in it).`);
+      return;
+    }
+    if (state === 'folder' && !window.confirm(`There is no Borderless Studio library in "${dir}" yet. Start a new empty library in this folder?`)) return;
+    await get().switchLibrary(dir, { create: true });
+  },
+
+  async switchLibrary(dir, opts = {}) {
+    const { host, settings } = get();
+    if (overrideDir) overrideDir = dir;
+    else {
+      try {
+        await saveSettings(host, { ...settings, libraryDir: dir });
+      } catch (e) {
+        get().toastError('The new library folder could not be remembered.', e);
+        return;
+      }
+    }
+    set({ project: null, view: 'library', activeDocId: null, zen: false, library: null, books: [] });
+    resetSaving();
+    await get().boot({ create: opts.create });
   },
 
   async refreshBooks() {
@@ -118,29 +262,52 @@ export const useStore = create<State>((set, get) => ({
     try {
       const project = await library.openBook(path);
       const firstDoc = findFirstDoc(project);
-      set({ project, view: 'write', activeDocId: firstDoc, rev: get().rev + 1, jump: null });
+      // Tabs chosen for this book last time (Book, Publish), from the app settings.
+      const tabs: Partial<Record<View, string>> = {};
+      for (const [key, value] of Object.entries(settings.bookMemory?.[project.book.id] ?? {})) {
+        if (key.startsWith('tab:') && typeof value === 'string') tabs[key.slice(4) as View] = value;
+      }
+      resetSaving();
+      set({ project, view: 'write', activeDocId: firstDoc, rev: get().rev + 1, jump: null, tabs });
       const next = { ...settings, lastBook: project.dir };
       set({ settings: next });
-      void saveSettings(host, next);
+      void persist(host, next).catch(() => undefined);
       // The daily safety net: one backup a day when the book has changed. A failure is reported, never hidden.
       if (settings.backup.auto) {
-        void autoBackupIfDue(project, settings.backup.dir || library.backupsDir, { keep: settings.backup.keep }).catch((e) =>
-          get().toast('warn', `The daily backup could not be made: ${e instanceof Error ? e.message : String(e)}`),
-        );
+        void autoBackupIfDue(project, settings.backup.dir || library.backupsDir, { keep: settings.backup.keep }).catch((e) => {
+          const f = describeFailure('The daily backup could not be made.', e, 'Your book is not affected. Make a backup by hand under Book, Backups, or choose another backup folder there.');
+          get().toast('warn', f.text, { details: f.details, action: { label: 'Open Backups', run: () => get().goTo({ view: 'book', tab: 'backup' }) } });
+        });
       }
     } catch (e) {
-      get().toast('fail', e instanceof Error ? e.message : String(e));
+      get().toastError('The book could not be opened.', e);
     }
   },
 
   async closeBook() {
     const { project, library } = get();
     if (project && library) void library.reindexBook(project).then(() => get().refreshBooks());
-    set({ project: null, view: 'library', activeDocId: null, zen: false });
+    set({ project: null, view: 'library', activeDocId: null, zen: false, tabs: {} });
   },
 
   setView(view) {
     set({ view });
+  },
+
+  setTab(view, tab) {
+    set({ tabs: { ...get().tabs, [view]: tab } });
+    get().rememberForBook(`tab:${view}`, tab);
+  },
+
+  goTo(target) {
+    const { project } = get();
+    if (!project && target.view !== 'library' && target.view !== 'settings') return;
+    if (target.tab) get().setTab(target.view, target.tab);
+    set({ view: target.view, zen: false, focusRequest: target.field ? { field: target.field, n: ++focusSeq } : null });
+  },
+
+  clearFocusRequest() {
+    set({ focusRequest: null });
   },
 
   selectDoc(id, jump) {
@@ -159,14 +326,62 @@ export const useStore = create<State>((set, get) => ({
     set({ zen });
   },
 
-  toast(kind, text) {
+  toast(kind, text, opts = {}) {
     const id = ++toastId;
-    set({ toasts: [...get().toasts, { id, kind, text }] });
-    window.setTimeout(() => get().dismissToast(id), kind === 'fail' ? 12000 : 5000);
+    const durationMs = toastDuration(kind, text, { action: Boolean(opts.action), sticky: opts.sticky });
+    const { list, removed } = addToList(get().toasts, { id, kind, text, action: opts.action, details: opts.details || undefined, durationMs });
+    for (const r of removed) {
+      const t = timers.get(r);
+      if (t?.handle) window.clearTimeout(t.handle);
+      timers.delete(r);
+    }
+    set({ toasts: list });
+    if (durationMs !== null) {
+      timers.set(id, { remaining: durationMs, started: Date.now(), handle: window.setTimeout(() => get().dismissToast(id), durationMs) });
+    }
+    return id;
+  },
+
+  toastError(what, error, opts = {}) {
+    const f = describeFailure(what, error, opts.todo);
+    return get().toast('fail', f.text, { ...opts, details: [opts.details, f.details].filter(Boolean).join('\n\n') || undefined });
   },
 
   dismissToast(id) {
-    set({ toasts: get().toasts.filter((t) => t.id !== id) });
+    const t = timers.get(id);
+    if (t?.handle) window.clearTimeout(t.handle);
+    timers.delete(id);
+    set({ toasts: get().toasts.filter((x) => x.id !== id) });
+  },
+
+  pauseToast(id) {
+    const t = timers.get(id);
+    if (!t || t.handle === null) return;
+    window.clearTimeout(t.handle);
+    t.remaining = Math.max(0, t.remaining - (Date.now() - t.started));
+    t.handle = null;
+  },
+
+  resumeToast(id) {
+    const t = timers.get(id);
+    if (!t || t.handle !== null) return;
+    // At least 2 seconds after the pointer or the focus leaves, so a message is never snatched away.
+    t.remaining = Math.max(t.remaining, 2000);
+    t.started = Date.now();
+    t.handle = window.setTimeout(() => get().dismissToast(id), t.remaining);
+  },
+
+  openHelp(topic = null) {
+    set({ help: { open: true, topic: topic ?? null, n: ++helpSeq } });
+  },
+
+  closeHelp() {
+    set({ help: { ...get().help, open: false } });
+  },
+
+  toggleHelp() {
+    if (get().help.open) get().closeHelp();
+    else get().openHelp(null);
   },
 
   async updateSettings(patch) {
@@ -176,7 +391,29 @@ export const useStore = create<State>((set, get) => ({
     document.documentElement.dataset.theme = next.theme;
     if (patch.editorFont) void loadEditorFonts(host, next.editorFont);
     if (patch.toolPaths && isTauri()) await pushToolPaths(next.toolPaths).catch(() => undefined);
-    await saveSettings(host, next);
+    try {
+      await persist(host, next);
+    } catch (e) {
+      get().toastError('The settings could not be saved, so this change is lost when the app is closed.', e);
+    }
+  },
+
+  rememberForBook(key, value) {
+    const { project, settings, host } = get();
+    if (!project) return;
+    if (settings.bookMemory?.[project.book.id]?.[key] === value) return;
+    set({ settings: { ...settings, bookMemory: remember(settings.bookMemory, project.book.id, key, value) } });
+    // Written after a short pause, so that quick changes make one write.
+    if (settingsTimer !== null) window.clearTimeout(settingsTimer);
+    settingsTimer = window.setTimeout(() => {
+      settingsTimer = null;
+      void persist(host, get().settings).catch(() => undefined);
+    }, 400);
+  },
+
+  recallForBook(key, fallback) {
+    const { project, settings } = get();
+    return project ? recall(settings.bookMemory, project.book.id, key, fallback) : fallback;
   },
 
   async reloadSpecs() {

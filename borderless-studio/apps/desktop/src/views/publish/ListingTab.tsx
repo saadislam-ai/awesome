@@ -10,6 +10,8 @@ import {
 } from '@borderless/core';
 import { useStore } from '../../state/store';
 import { Field, Seg } from '../../ui/kit';
+import { markPending, trackSave } from '../../state/saving';
+import { HelpLink } from '../../help/HelpLink';
 
 function copy(text: string, toast: (kind: 'ok' | 'fail', text: string) => void, what: string): void {
   void navigator.clipboard.writeText(text).then(() => toast('ok', `${what} copied.`), () => toast('fail', 'The text could not be copied. Select it and copy it by hand.'));
@@ -22,11 +24,19 @@ export function ListingTab() {
   const publisher = useStore((s) => s.publisher);
   const buildContext = useStore((s) => s.buildContext);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
+  const rememberForBook = useStore((s) => s.rememberForBook);
+  const recallForBook = useStore((s) => s.recallForBook);
   const [listing, setListing] = useState<Listing | null>(null);
   const [thema, setThema] = useState<ThemaEntry[]>([]);
   const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState<ListingSheet | null>(null);
-  const [target, setTarget] = useState<{ formatId: string; platform: PlatformId } | null>(null);
+  // The sheet chosen last time for this book ("listingSheet": "<edition id>|<platform>") comes back.
+  const [target, setTarget] = useState<{ formatId: string; platform: PlatformId } | null>(() => {
+    const [formatId, platform] = recallForBook<string>('listingSheet', '').split('|');
+    return formatId && platform ? { formatId, platform: platform as PlatformId } : null;
+  });
+  const autoShown = useRef(false);
   const timer = useRef<number | null>(null);
   const book = project.book;
 
@@ -48,24 +58,37 @@ export function ListingTab() {
     const next = structuredClone(listing);
     fn(next);
     setListing(next);
+    // Shown by the saved sign in the top bar.
+    markPending('listing');
     if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void saveListing(project, next).catch((e) => toast('fail', String(e))), 500);
+    const save = () => void trackSave('listing', saveListing(project, next), { what: 'The listing could not be saved.', retry: save });
+    timer.current = window.setTimeout(save, 500);
   };
 
   const targets = useMemo(() => book.formats.filter((f) => f.enabled).flatMap((f) => f.platforms.filter((p) => specs?.platforms[p]).map((p) => ({ formatId: f.id, platform: p, label: `${specs!.platforms[p]!.displayName}: ${f.label || f.id}` }))), [book.formats, specs]);
-  const current = target ?? targets[0] ?? null;
+  const remembered = target ? targets.find((t) => t.formatId === target.formatId && t.platform === target.platform) ?? null : null;
+  const current = remembered ?? targets[0] ?? null;
 
   const showSheet = async (t: { formatId: string; platform: PlatformId }) => {
     if (!listing) return;
     try {
       setTarget(t);
+      rememberForBook('listingSheet', `${t.formatId}|${t.platform}`);
       const ctx = await buildContext();
       const settings = await loadPricing(project, { ingramDiscountPercent: publisher?.ingramDiscountPercent ?? 30 });
       setSheet(await sheetFor(ctx, t.formatId, t.platform, listing, await reachPlan(ctx, settings), settings));
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('The listing sheet could not be made.', e);
     }
   };
+
+  // A sheet that was open last time is shown again once the listing is read.
+  useEffect(() => {
+    if (autoShown.current || !listing || !remembered) return;
+    autoShown.current = true;
+    void showSheet(remembered);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listing, remembered]);
 
   const exportAll = async () => {
     if (!listing) return;
@@ -76,7 +99,7 @@ export function ListingTab() {
       toast('ok', `${res.files.length} files written to the exports folder: a listing sheet for each edition and platform, and one ONIX file.`);
       void host.ui?.revealPath(res.onixPath);
     } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
+      toastError('The listing sheets and the ONIX file were not written.', e);
     }
   };
 
@@ -109,55 +132,57 @@ export function ListingTab() {
               <span className={`badge ${html.tooLong ? 'fail' : ''}`}>{html.length} of {html.limit ?? 4000} characters for KDP</span>
             </div>
             <p className="dim small">A blank line starts a new paragraph. *Italic*, **bold**, lists with a hyphen and headings with ## work. The app turns this into what each store accepts.</p>
-            <textarea className="textarea" rows={14} value={listing.description} onChange={(e) => change((l) => { l.description = e.target.value; })} />
+            <textarea className="textarea" rows={14} aria-label="Description" data-field="listing.description" value={listing.description} onChange={(e) => change((l) => { l.description = e.target.value; })} />
             <div style={{ height: 10 }} />
-            <Field label="Short description" hint="One or two sentences, for IngramSpark and places that show little text.">
+            <Field label="Short description" name="listing.shortDescription" hint="One or two sentences, for IngramSpark and places that show little text.">
               <textarea className="textarea" rows={2} value={listing.shortDescription} onChange={(e) => change((l) => { l.shortDescription = e.target.value; })} />
             </Field>
             <div style={{ height: 10 }} />
-            <Field label="About the author" hint="For IngramSpark's contributor biography and for ONIX.">
+            <Field label="About the author" name="listing.authorBio" hint="For IngramSpark's contributor biography and for ONIX.">
               <textarea className="textarea" rows={3} value={listing.authorBio} onChange={(e) => change((l) => { l.authorBio = e.target.value; })} />
             </Field>
           </div>
 
           <div className="card">
             <h2>Keywords</h2>
-            <p className="dim small">KDP has {slots} keyword fields. Use phrases readers type, and do not repeat words from the title.</p>
-            <div className="grid2">
+            <p className="dim small">KDP has {slots} keyword fields. Use phrases readers type, and do not repeat words from the title. <HelpLink topic="keywords" /></p>
+            <div className="grid2" data-field="listing.keywords">
               {Array.from({ length: Math.max(slots, listing.keywords.length) }, (_, i) => (
-                <input key={i} className="input" placeholder={`Keyword ${i + 1}`} value={listing.keywords[i] ?? ''} onChange={(e) => change((l) => { const k = [...l.keywords]; while (k.length <= i) k.push(''); k[i] = e.target.value; l.keywords = k; })} onBlur={() => change((l) => { while (l.keywords.length && !l.keywords[l.keywords.length - 1].trim()) l.keywords.pop(); })} />
+                <input key={i} className="input" placeholder={`Keyword ${i + 1}`} aria-label={`Keyword ${i + 1}`} value={listing.keywords[i] ?? ''} onChange={(e) => change((l) => { const k = [...l.keywords]; while (k.length <= i) k.push(''); k[i] = e.target.value; l.keywords = k; })} onBlur={() => change((l) => { while (l.keywords.length && !l.keywords[l.keywords.length - 1].trim()) l.keywords.pop(); })} />
               ))}
             </div>
           </div>
 
           <div className="card">
             <h2>Categories</h2>
-            <Field label="KDP categories" hint="As you pick them in the KDP form, up to three, for your own record.">
+            <Field label="KDP categories" name="listing.kdpCategories" hint="As you pick them in the KDP form, up to three, for your own record.">
               <div className="col">
-                {[0, 1, 2].map((i) => <input key={i} className="input" placeholder={`Category ${i + 1}, for example Fiction > Literary`} value={listing.kdpCategories[i] ?? ''} onChange={(e) => change((l) => { const c = [...l.kdpCategories]; while (c.length <= i) c.push(''); c[i] = e.target.value; l.kdpCategories = c; })} />)}
+                {[0, 1, 2].map((i) => <input key={i} className="input" placeholder={`Category ${i + 1}, for example Fiction > Literary`} aria-label={`KDP category ${i + 1}`} value={listing.kdpCategories[i] ?? ''} onChange={(e) => change((l) => { const c = [...l.kdpCategories]; while (c.length <= i) c.push(''); c[i] = e.target.value; l.kdpCategories = c; })} />)}
               </div>
             </Field>
             <div style={{ height: 12 }} />
-            <div className="row"><span className="label grow">BISAC subjects (IngramSpark, Draft2Digital)</span><button className="btn small" onClick={() => change((l) => { l.bisac.push({ code: '', heading: '' }); })}><Plus size={13} /> Add</button></div>
+            <div data-field="listing.bisac">
+            <div className="row"><span className="label">BISAC subjects (IngramSpark, Draft2Digital)</span><HelpLink topic="bisac" /><span className="grow" /><button className="btn small" onClick={() => change((l) => { l.bisac.push({ code: '', heading: '' }); })}><Plus size={13} /> Add</button></div>
             <div className="small faint" style={{ margin: '2px 0 6px' }}>The full BISAC list is licensed and cannot be bundled. Look the code up at bisg.org and type it here.</div>
             {listing.bisac.map((b, i) => (
               <div className="row" key={i} style={{ marginTop: 6 }}>
-                <input className="input" style={{ width: 130 }} placeholder="FIC019000" value={b.code} onChange={(e) => change((l) => { l.bisac[i].code = e.target.value.toUpperCase(); })} />
-                <input className="input" placeholder="FICTION / Literary" value={b.heading} onChange={(e) => change((l) => { l.bisac[i].heading = e.target.value; })} />
-                <button className="btn ghost icon" title="Remove" onClick={() => change((l) => { l.bisac.splice(i, 1); })}><Trash2 size={14} /></button>
+                <input className="input" style={{ width: 130 }} placeholder="FIC019000" aria-label={`BISAC code ${i + 1}`} value={b.code} onChange={(e) => change((l) => { l.bisac[i].code = e.target.value.toUpperCase(); })} />
+                <input className="input" placeholder="FICTION / Literary" aria-label={`BISAC heading ${i + 1}`} value={b.heading} onChange={(e) => change((l) => { l.bisac[i].heading = e.target.value; })} />
+                <button aria-label="Remove this subject category" className="btn ghost icon" title="Remove" onClick={() => change((l) => { l.bisac.splice(i, 1); })}><Trash2 size={14} /></button>
               </div>
             ))}
+            </div>
             <div style={{ height: 12 }} />
-            <span className="label">Thema subjects (used worldwide, and in ONIX)</span>
+            <div className="row"><span className="label">Thema subjects (used worldwide, and in ONIX)</span><HelpLink topic="thema" /></div>
             {listing.thema.map((code) => (
               <div className="row small" key={code} style={{ marginTop: 4 }}>
                 <span className="badge accent">{code}</span><span className="grow">{themaPath(thema, code) || 'Unknown code'}</span>
-                <button className="btn ghost icon small" title="Remove" onClick={() => change((l) => { l.thema = l.thema.filter((c) => c !== code); })}><Trash2 size={13} /></button>
+                <button aria-label={`Remove the Thema code ${code}`} className="btn ghost icon small" title="Remove" onClick={() => change((l) => { l.thema = l.thema.filter((c) => c !== code); })}><Trash2 size={13} /></button>
               </div>
             ))}
-            <div className="row" style={{ marginTop: 8 }}>
+            <div className="row" style={{ marginTop: 8 }} data-field="listing.thema">
               <Search size={14} className="dim" />
-              <input className="input" placeholder="Search Thema: historical fiction, memoir, FB..." value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input className="input" placeholder="Search Thema: historical fiction, memoir, FB..." aria-label="Search Thema subjects" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
             {hits.map((h) => (
               <button key={h.code} className="thema-hit" disabled={listing.thema.includes(h.code)} onClick={() => change((l) => { l.thema.push(h.code); })}>
@@ -169,20 +194,20 @@ export function ListingTab() {
           <div className="card">
             <h2>Audience and declarations</h2>
             <div className="grid3">
-              <Field label="Written for">
+              <Field label="Written for" name="listing.audience">
                 <select className="select" value={listing.audience.kind} onChange={(e) => change((l) => { l.audience.kind = e.target.value as Listing['audience']['kind']; })}>
                   <option value="general">Adults (general)</option><option value="young-adult">Young adults</option><option value="children">Children</option>
                 </select>
               </Field>
-              <Field label="Reading age from"><input className="input" type="number" min={0} max={18} value={listing.audience.ageMin ?? ''} onChange={(e) => change((l) => { l.audience.ageMin = e.target.value ? Number(e.target.value) : null; })} /></Field>
-              <Field label="Reading age to"><input className="input" type="number" min={0} max={18} value={listing.audience.ageMax ?? ''} onChange={(e) => change((l) => { l.audience.ageMax = e.target.value ? Number(e.target.value) : null; })} /></Field>
+              <Field label="Reading age from" name="listing.ageMin"><input className="input" type="number" min={0} max={18} value={listing.audience.ageMin ?? ''} onChange={(e) => change((l) => { l.audience.ageMin = e.target.value ? Number(e.target.value) : null; })} /></Field>
+              <Field label="Reading age to" name="listing.ageMax"><input className="input" type="number" min={0} max={18} value={listing.audience.ageMax ?? ''} onChange={(e) => change((l) => { l.audience.ageMax = e.target.value ? Number(e.target.value) : null; })} /></Field>
             </div>
             <div className="checks" style={{ marginTop: 10 }}>
-              <label className="check"><input type="checkbox" checked={listing.audience.adult} onChange={(e) => change((l) => { l.audience.adult = e.target.checked; })} /> Contains explicit content unsuitable for readers under 18</label>
-              <label className="check"><input type="checkbox" checked={listing.ownRights} onChange={(e) => change((l) => { l.ownRights = e.target.checked; })} /> I hold the publishing rights (not a public domain work)</label>
+              <label className="check" data-field="listing.adult"><input type="checkbox" checked={listing.audience.adult} onChange={(e) => change((l) => { l.audience.adult = e.target.checked; })} /> Contains explicit content unsuitable for readers under 18</label>
+              <label className="check" data-field="listing.ownRights"><input type="checkbox" checked={listing.ownRights} onChange={(e) => change((l) => { l.ownRights = e.target.checked; })} /> I hold the publishing rights (not a public domain work)</label>
             </div>
             <div style={{ marginTop: 10 }}>
-              <Field label="Content made with AI tools (KDP asks at upload)">
+              <Field label="Content made with AI tools (KDP asks at upload)" name="listing.aiContent">
                 <Seg value={listing.aiContent} onChange={(v) => change((l) => { l.aiContent = v; })} options={[
                   { value: 'none', label: 'None' },
                   { value: 'assisted', label: 'AI assisted', title: 'You wrote it; tools helped to edit, check or brainstorm. KDP does not ask you to declare this.' },
@@ -221,7 +246,7 @@ export function ListingTab() {
               <button className="btn small primary" onClick={() => void exportAll()}><FileDown size={13} /> Write all sheets and ONIX</button>
             </div>
             <p className="dim small">Every field of the platform's form, in order, filled in from this book. Copy field by field while you set up the title.</p>
-            <select className="select" value={current ? `${current.formatId}|${current.platform}` : ''} onChange={(e) => { const [formatId, platform] = e.target.value.split('|'); void showSheet({ formatId, platform: platform as PlatformId }); }}>
+            <select className="select" aria-label="Listing sheet for" data-field="listing.sheet" value={current ? `${current.formatId}|${current.platform}` : ''} onChange={(e) => { const [formatId, platform] = e.target.value.split('|'); void showSheet({ formatId, platform: platform as PlatformId }); }}>
               {targets.map((t) => <option key={`${t.formatId}|${t.platform}`} value={`${t.formatId}|${t.platform}`}>{t.label}</option>)}
             </select>
             {!sheet && current && <button className="btn small" style={{ marginTop: 8 }} onClick={() => void showSheet(current)}>Show the sheet</button>}
@@ -229,7 +254,7 @@ export function ListingTab() {
               <div className="sheet">
                 {sheet.fields.map((f, i) => (
                   <div key={i} className="sheet-row">
-                    <div className="sheet-label">{f.label}{f.value && <button className="btn ghost icon small" title="Copy" onClick={() => copy(f.value, toast, f.label)}><ClipboardCopy size={12} /></button>}</div>
+                    <div className="sheet-label">{f.label}{f.value && <button aria-label={`Copy ${f.label}`} className="btn ghost icon small" title="Copy" onClick={() => copy(f.value, toast, f.label)}><ClipboardCopy size={12} /></button>}</div>
                     <div className={`sheet-value selectable${f.long ? ' long' : ''}`}>{f.value || <span className="faint">(empty)</span>}</div>
                     {f.note && <div className="small faint">{f.note}</div>}
                   </div>

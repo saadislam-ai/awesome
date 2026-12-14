@@ -3,7 +3,7 @@
  *
  *   Borderless Studio/            (default: inside Documents)
  *     library.json                which book folders belong to the library
- *     publisher.json              imprint, default author, currency, donation settings
+ *     publisher.json              imprint, default author, currency
  *     isbns.json                  the ISBN register
  *     specs/                      your edited copies of the platform spec files
  *     books/<book folder>/        new books are created here (books can live elsewhere too)
@@ -50,6 +50,11 @@ export interface AppSettings {
   };
   /** Book folders in which the user has switched Git version history on. Git is never run anywhere else. */
   gitBooks: string[];
+  /**
+   * Screen choices remembered for each book (open tab, last listing sheet and
+   * the like), keyed by the book's id. Kept here, never in book.json.
+   */
+  bookMemory: Record<string, Record<string, unknown>>;
   /** Optional AI assistant. Off unless switched on here. */
   ai: {
     enabled: boolean;
@@ -80,6 +85,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lastBook: '',
   backup: { dir: '', auto: true, keep: 10 },
   gitBooks: [],
+  bookMemory: {},
   ai: { enabled: false, provider: 'ollama', ollamaUrl: 'http://localhost:11434', ollamaModel: 'llama3.1', claudeModel: 'claude-opus-5-5', claudeApiKey: '' },
 };
 
@@ -95,7 +101,6 @@ export interface PublisherProfile {
   baseCurrency: string;
   /** IngramSpark wholesale discount you use, percent. */
   ingramDiscountPercent: number;
-  donation: { enabled: boolean; charity: string; note: string };
 }
 
 export const DEFAULT_PUBLISHER: PublisherProfile = {
@@ -109,7 +114,6 @@ export const DEFAULT_PUBLISHER: PublisherProfile = {
   defaultLanguage: 'en-AU',
   baseCurrency: 'AUD',
   ingramDiscountPercent: 30,
-  donation: { enabled: false, charity: '', note: '' },
 };
 
 export interface BookSummary {
@@ -145,7 +149,12 @@ export async function loadSettings(host: Host): Promise<AppSettings> {
   if (!(await host.exists(p))) return structuredClone(DEFAULT_SETTINGS);
   try {
     const raw = await readJson<Partial<AppSettings>>(host, p);
-    return { ...structuredClone(DEFAULT_SETTINGS), ...raw, ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(raw.backup ?? {}) }, gitBooks: Array.isArray(raw.gitBooks) ? raw.gitBooks : [] };
+    const memory = raw.bookMemory && typeof raw.bookMemory === 'object' && !Array.isArray(raw.bookMemory) ? raw.bookMemory : {};
+    return {
+      ...structuredClone(DEFAULT_SETTINGS), ...raw,
+      ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(raw.backup ?? {}) },
+      gitBooks: Array.isArray(raw.gitBooks) ? raw.gitBooks : [], bookMemory: memory,
+    };
   } catch {
     // A damaged settings file must never stop the app from starting.
     return structuredClone(DEFAULT_SETTINGS);
@@ -158,6 +167,32 @@ export async function saveSettings(host: Host, settings: AppSettings): Promise<v
   await writeJson(host, joinPath(userData, SETTINGS_FILE), settings);
 }
 
+/**
+ * What is at the place where a library should be:
+ *  - "library": a folder with a library list (library.json) or a books folder,
+ *  - "folder": a folder without a library in it yet (an empty folder is one),
+ *  - "missing": nothing (moved, renamed, a drive not connected, a synced folder not downloaded),
+ *  - "file": a file, not a folder.
+ */
+export type LibraryFolderState = 'library' | 'folder' | 'missing' | 'file';
+
+export async function libraryFolderState(host: Host, dir: string): Promise<LibraryFolderState> {
+  const d = normPath(dir);
+  const st = await host.stat(d);
+  if (!st) return 'missing';
+  if (!st.isDir) return 'file';
+  if ((await host.exists(joinPath(d, 'library.json'))) || (await host.exists(joinPath(d, 'books')))) return 'library';
+  return 'folder';
+}
+
+/** Thrown by Library.open with { create: false } when the folder is not there. */
+export class LibraryMissingError extends Error {
+  constructor(readonly dir: string, readonly state: Exclude<LibraryFolderState, 'library' | 'folder'>) {
+    super(state === 'file' ? `The library folder "${dir}" is a file, not a folder.` : `The library folder "${dir}" was not found.`);
+    this.name = 'LibraryMissingError';
+  }
+}
+
 export class Library {
   private constructor(
     readonly host: Host,
@@ -165,9 +200,19 @@ export class Library {
     private file: LibraryFile,
   ) {}
 
-  /** Open the library folder, creating it (and its files) when it does not exist yet. */
-  static async open(host: Host, dir: string): Promise<Library> {
+  /**
+   * Open the library folder, creating it (and its files) when it does not
+   * exist yet. With { create: false } a folder that is not there is never
+   * made: the call throws a LibraryMissingError instead, so that a library
+   * that was moved or sits on a drive that is not connected is not replaced
+   * by a new empty one.
+   */
+  static async open(host: Host, dir: string, opts: { create?: boolean } = {}): Promise<Library> {
     const d = normPath(dir);
+    if (opts.create === false) {
+      const state = await libraryFolderState(host, d);
+      if (state === 'missing' || state === 'file') throw new LibraryMissingError(d, state);
+    }
     await host.mkdirp(joinPath(d, 'books'));
     await host.mkdirp(joinPath(d, 'specs'));
     const libPath = joinPath(d, 'library.json');
@@ -218,7 +263,9 @@ export class Library {
 
   async publisher(): Promise<PublisherProfile> {
     const raw: Partial<PublisherProfile> = await readJson<Partial<PublisherProfile>>(this.host, joinPath(this.dir, 'publisher.json')).catch(() => ({}));
-    return { ...structuredClone(DEFAULT_PUBLISHER), ...raw, donation: { ...DEFAULT_PUBLISHER.donation, ...(raw.donation ?? {}) } };
+    // Settings that older versions kept here and no longer exist are dropped.
+    const { donation: _old, ...rest } = raw as Partial<PublisherProfile> & { donation?: unknown };
+    return { ...structuredClone(DEFAULT_PUBLISHER), ...rest };
   }
 
   async savePublisher(p: PublisherProfile): Promise<void> {
