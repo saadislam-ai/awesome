@@ -39,8 +39,10 @@
  *    slower and at full speed) with every model file held back 2 s, so the
  *    panel comes and goes after the card was first placed;
  *  - a laptop window (1366x657): a reader who wheels while a clicked sample
- *    is still downloading (answered 1.5 s late) keeps their place: the app
- *    makes no scroll call after the wheel;
+ *    is still downloading (answered 1.5 s late, so no card exists yet) is
+ *    not scrolled back to the card: the app makes no scroll call after the
+ *    wheel; and a keyboard reader who presses Enter on a sample under the
+ *    results and tabs on while it downloads keeps focus where they took it;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -1552,7 +1554,7 @@ async function main() {
       // The sample image is answered 1.5 s late; the reader wheels while it
       // downloads. The card scroll that follows the click must not start: the
       // app makes no scroll call after the reader's wheel.
-      step('1366x657: a reader who scrolls while a clicked sample is still downloading keeps their place')
+      step('1366x657: a reader who scrolls while a clicked sample is still downloading is not scrolled back to the card')
       {
         const ctx = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
         await ctx.addInitScript(() => {
@@ -1590,6 +1592,7 @@ async function main() {
         slowSamples = true
         await sample.click()
         await rp.waitForTimeout(400)
+        const cardBeforeWheel = await card(rp, name).count()
         await rp.mouse.move(683, 200)
         await rp.mouse.wheel(0, 300)
         await rp.waitForFunction(
@@ -1602,6 +1605,37 @@ async function main() {
         check(
           got.wheel > 0 && got.after.length === 0,
           `early reader scroll: no app scroll after the reader's wheel (wheel at ${Math.round(got.wheel)} ms, ${got.after.length} later app scroll calls${got.after.length ? `: ${got.after.map((c) => c.what).join(', ')}` : ''})`,
+        )
+        check(cardBeforeWheel === 0, `early reader scroll: the wheel came while the sample was still downloading (no card yet: ${cardBeforeWheel === 0})`)
+
+        // Keyboard: with a result shown, Enter on a sample in the gallery under
+        // the results (answered 1.5 s late), then Tab on while it downloads.
+        // Focus stays where the reader took it when the new card arrives.
+        const cardsBefore = await rp.locator('[data-testid="image-card"]').count()
+        const next = rp.locator('[data-testid="sample-button"]').nth(1)
+        await next.focus()
+        await rp.keyboard.press('Enter')
+        await rp.waitForTimeout(300)
+        await rp.keyboard.press('Tab')
+        const tabbed = await rp.evaluate(() => {
+          const a = document.activeElement
+          if (!a || a === document.body) return null
+          a.setAttribute('data-e2e-tabbed', '')
+          return `${a.tagName.toLowerCase()} ${(a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40)}`
+        })
+        await rp.waitForFunction(
+          (n) => {
+            const cards = [...document.querySelectorAll('[data-testid="image-card"]')]
+            return cards.length > n && cards.every((c) => ['done', 'error'].includes(c.getAttribute('data-status') ?? ''))
+          },
+          cardsBefore,
+          { timeout: RESULT_TIMEOUT },
+        )
+        await rp.waitForTimeout(1500)
+        const kept = await rp.evaluate(() => !!document.activeElement?.hasAttribute('data-e2e-tabbed') && document.activeElement?.isConnected)
+        check(
+          tabbed !== null && kept,
+          `early reader keyboard: after Enter on a sample and Tab while it downloads, focus stays where the reader took it (${tabbed ?? 'no element'}) when the new card arrives`,
         )
         await ctx.close()
       }

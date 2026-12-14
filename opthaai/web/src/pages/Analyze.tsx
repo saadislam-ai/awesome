@@ -48,7 +48,7 @@ import {
 import { useManifest, type SampleSpec } from '../lib/manifest.ts'
 import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
-import { scrollWhenReady } from '../lib/scroll.ts'
+import { readerActedSince, scrollWhenReady } from '../lib/scroll.ts'
 import { browserSupport } from '../lib/support.ts'
 import { cn } from '../lib/cn.ts'
 
@@ -136,8 +136,13 @@ export default function Analyze() {
       // Focus stays where it is when it is already inside the card: the reader
       // who answered the image type prompt with the radio group in the card
       // head keeps it on that radio (the prompt's own buttons go away, and
-      // chooseAndKeepFocus in ImageCard.tsx has put focus on the card).
-      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
+      // chooseAndKeepFocus in ImageCard.tsx has put focus on the card). It
+      // also stays where the reader took it after the click (a keyboard
+      // reader who tabbed on while a sample downloaded), unless it was lost
+      // with the element that had it (the gallery gives way to the results).
+      const active = document.activeElement
+      const lost = !active || active === document.body
+      if (!el.contains(active) && (lost || !readerActedSince(scrollRequest.at))) el.focus({ preventScroll: true })
       // Always to the top, and held there while the page above the card
       // settles; the hold ends at the reader's first scroll. The download
       // panel (first analysis only) comes and goes above the results, often

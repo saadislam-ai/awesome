@@ -26,6 +26,11 @@ if (typeof window !== 'undefined') {
   }
 }
 
+/** True when the reader used the wheel, touch, a key or the pointer after `t` (a `performance.now()` time). */
+export function readerActedSince(t: number): boolean {
+  return lastReaderInputAt > t
+}
+
 /**
  * Scrolls the element returned by `find` to the top of the viewport as soon
  * as it exists, then keeps it there for `holdMs` while content above it is
@@ -72,7 +77,7 @@ export function scrollWhenReady(
 
   const tick = () => {
     if (cancelled) return
-    if (since !== undefined && lastReaderInputAt > since) return stop()
+    if (since !== undefined && readerActedSince(since)) return stop()
     const el = find()
     if (el) {
       // The page moved since our last scroll while its height stayed the same:
