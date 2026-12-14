@@ -271,6 +271,28 @@ function mapImages(blocks: Block[], map: Map<string, string>): Block[] {
   });
 }
 
+/**
+ * Title page data with the logo picture pointing at its prepared copy in the
+ * build folder. A picture that could not be prepared (missing or unusable;
+ * already reported) is left off, so the page is still typeset.
+ */
+function stagedTitleData(data: Record<string, unknown>, map: Map<string, string>): Record<string, unknown> {
+  const logo = data.logo as { kind?: string; file?: string } | null | undefined;
+  if (!logo || logo.kind !== 'file' || !logo.file) return data;
+  const staged = map.get(logo.file);
+  return { ...data, logo: staged ? { kind: 'file', file: staged } : null };
+}
+
+/** Every picture the interior places: the pictures of the text, and a picture file used as the title page logo. */
+function interiorImages(assembled: AssembledBook): string[] {
+  const list = new Set(assembled.stats.images);
+  for (const sec of assembled.sections) {
+    const logo = sec.kind === 'title-page' ? (sec.data.logo as { kind?: string; file?: string } | null | undefined) : null;
+    if (logo && logo.kind === 'file' && logo.file) list.add(logo.file);
+  }
+  return [...list];
+}
+
 const DISPLAY_KINDS = new Set(['half-title', 'title-page', 'copyright', 'dedication', 'epigraph', 'toc', 'part', 'also-by', 'index']);
 
 /** Height of one line of the running head or folio, in points, with a little air. */
@@ -391,7 +413,7 @@ export function buildInteriorSpec(
       tocLabel: sec.tocLabel,
       head: sec.head,
       blocks: mapImages(blocks, imageMap),
-      data: sec.data,
+      data: sec.kind === 'title-page' ? stagedTitleData(sec.data, imageMap) : sec.data,
       toc: sec.toc,
       recto: sec.recto,
       firstOfZone: first,
@@ -564,7 +586,7 @@ export async function buildInterior(host: Host, assembled: AssembledBook, opts: 
   await host.mkdirp(opts.buildDir);
   await copyLib(host, opts.typstLibDir, joinPath(opts.buildDir, 'lib'));
   await host.writeText(joinPath(opts.buildDir, 'main.typ'), MAIN_TYP);
-  const { map: imageMap, staged: stagedImages } = await stageImages(host, assembled.stats.images, opts, warnings);
+  const { map: imageMap, staged: stagedImages } = await stageImages(host, interiorImages(assembled), opts, warnings);
   const pdfStandard = opts.pdfx ? 'PDF/X-1a:2001' : null;
   const outTmp = joinPath(opts.buildDir, 'interior.pdf');
 
@@ -711,7 +733,7 @@ export async function renderInteriorPreview(host: Host, assembled: AssembledBook
   await host.mkdirp(opts.buildDir);
   await copyLib(host, opts.typstLibDir, joinPath(opts.buildDir, 'lib'));
   await host.writeText(joinPath(opts.buildDir, 'main.typ'), MAIN_TYP);
-  const { map: imageMap } = await stageImages(host, assembled.stats.images, opts, warnings);
+  const { map: imageMap } = await stageImages(host, interiorImages(assembled), opts, warnings);
   const outDir = joinPath(opts.buildDir, 'pages');
   if (await host.exists(outDir)) await host.remove(outDir);
   await host.mkdirp(outDir);

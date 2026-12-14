@@ -137,6 +137,11 @@ p.book-series { text-indent: 0; text-align: center; font-size: 0.9em; letter-spa
 p.book-author { text-indent: 0; text-align: center; font-size: 1.25em; margin: 2em 0 0.5em 0; }
 p.book-contributor { text-indent: 0; text-align: center; font-style: italic; }
 p.book-imprint { text-indent: 0; text-align: center; font-size: 0.9em; letter-spacing: 0.1em; text-transform: uppercase; margin-top: 5em; }
+/* Publisher logo above the imprint name. The width is set in em so it follows the reader's text size;
+   Kindle ignores max-width and max-height, and no background colour is set (sepia and night themes). */
+div.publisher-logo { text-align: center; text-indent: 0; margin: 4em 0 0.5em 0; }
+div.publisher-logo img { width: 4.5em; height: auto; }
+p.publisher-name { text-indent: 0; text-align: center; font-size: 0.9em; letter-spacing: 0.1em; text-transform: uppercase; margin: 0; }
 
 section.copyright p { text-indent: 0; text-align: left; font-size: 0.85em; margin: 0 0 0.8em 0; -webkit-hyphens: none; hyphens: none; }
 section.dedication, section.epigraph { margin: 20% 10% 0 10%; }

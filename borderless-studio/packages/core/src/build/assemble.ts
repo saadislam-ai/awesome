@@ -6,7 +6,7 @@
  * produced from metadata.
  */
 import {
-  authorsLine, baseLanguage, getFormat, primaryAuthor,
+  authorsLine, baseLanguage, getFormat, primaryAuthor, resolveImprintLogo,
   type Binder, type BinderNode, type Book, type BookFormat, type SectionKind,
 } from '../model/book';
 import { applyDesignOverride, type Design } from '../model/design';
@@ -308,7 +308,7 @@ export function assembleBook(
           imprint: book.imprint,
           imprintPlace: book.publisherCity,
           series: book.series ? smart(seriesLine(book)) : '',
-          logo: typeof node.data?.logo === 'string' ? node.data.logo : null,
+          logo: titlePageLogo(book, isPrint),
           titleSizePt: book.title.length > 34 ? 24 : book.title.length > 20 ? 28 : 32,
         };
         sec.title = smart(book.title);
@@ -446,6 +446,22 @@ export function assembleBook(
     warnings.push({ severity: 'info', code: 'no-hyphenation', message: `Words are not hyphenated in ${lang.name}; lines break between words.` });
   }
   return { book, format, design, strings: s, sections: cleaned, warnings, stats };
+}
+
+/** What stands above the imprint name on a printed title page: the built-in mark, a picture file, or nothing. */
+export type TitlePageLogo = { kind: 'mark' } | { kind: 'file'; file: string } | null;
+
+/**
+ * The logo of a printed title page, from the book's logo setting. Ebooks get
+ * their logo as a picture of their own (see the EPUB builder), so the title
+ * page data of an ebook edition carries none.
+ */
+export function titlePageLogo(book: Book, isPrint: boolean): TitlePageLogo {
+  if (!isPrint || book.imprintLogo?.titlePage === false) return null;
+  const logo = resolveImprintLogo(book);
+  if (logo.kind === 'built-in') return { kind: 'mark' };
+  if (logo.kind === 'file') return { kind: 'file', file: logo.file };
+  return null;
 }
 
 function roleLabel(role: string): string {

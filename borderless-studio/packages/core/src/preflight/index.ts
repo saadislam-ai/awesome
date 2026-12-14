@@ -534,6 +534,10 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
     add({ id: 'cover-spine', group: 'cover', title: 'Spine width', status: 'pass', detail: `${g.spineWidthIn} in for ${g.pages} pages (${g.spineBasis}).` });
   }
   if (!g.spineTextAllowed && g.spineTextReason) add({ id: 'spine-text', group: 'cover', title: 'Spine text', status: 'info', detail: `No text on the spine. ${g.spineTextReason}` });
+  // A logo that was left off for lack of room is worth a note: the cover is still fine to upload.
+  for (const w of input.buildWarnings ?? []) {
+    if (w.code === 'spine-logo' || w.code === 'back-logo') add({ id: w.code, group: 'cover', title: w.code === 'spine-logo' ? 'Publisher logo on the spine' : 'Publisher logo on the back cover', status: 'info', detail: w.message });
+  }
 
   // --- Barcode -------------------------------------------------------------
   if (input.barcodeBox) {

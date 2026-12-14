@@ -26,13 +26,14 @@ Built for Borderless Publishing, Sydney.
 5. [Build the installers](#build-the-installers)
 6. [Signing the installers](#signing-the-installers)
 7. [How a book is stored](#how-a-book-is-stored)
-8. [Updating the platform spec files](#updating-the-platform-spec-files)
-9. [Platform rules you should verify yourself](#platform-rules-you-should-verify-yourself)
-10. [The optional writing assistant](#the-optional-writing-assistant)
-11. [Backups and versions](#backups-and-versions)
-12. [Tests](#tests)
-13. [Design decisions in plain English](#design-decisions-in-plain-english)
-14. [Licences of bundled material](#licences-of-bundled-material)
+8. [The publisher logo](#the-publisher-logo)
+9. [Updating the platform spec files](#updating-the-platform-spec-files)
+10. [Platform rules you should verify yourself](#platform-rules-you-should-verify-yourself)
+11. [The optional writing assistant](#the-optional-writing-assistant)
+12. [Backups and versions](#backups-and-versions)
+13. [Tests](#tests)
+14. [Design decisions in plain English](#design-decisions-in-plain-english)
+15. [Licences of bundled material](#licences-of-bundled-material)
 
 ## What works today
 
@@ -68,7 +69,7 @@ npm run cli -- tools                        show which helper tools were found
 | --- | --- |
 | Library | All books; new book, import a manuscript, add an existing folder, series |
 | Write | The text with binder and inspector (details, review of changes, spelling and style check, assistant, history, search). The switch at the top changes to the outline, the index cards or the story bible; the split screen button keeps a second document in view |
-| Book | Details, editions (trim, paper, ISBN, large print), interior design with live pages, front and back matter, backups and versions |
+| Book | Details (with the publisher logo), editions (trim, paper, ISBN, large print), interior design with live pages, front and back matter, backups and versions |
 | Cover | Cover design for every edition, ebook cover, 3D picture |
 | Export | Interiors, covers and ebooks with their checks; samples and advance copies; Word files; ebook preview and Kindle Previewer |
 | Publish | Prices, listing, ISBNs, checklist, marketing kit, audiobook preparation |
@@ -278,6 +279,59 @@ The folder is friendly to git: text files only, stable ordering, and the
 The app also keeps a small search index (SQLite) in its own data folder. It
 is only a cache and is rebuilt from the book folders whenever needed.
 
+## The publisher logo
+
+Every book carries the logo of its publisher without anyone placing it by
+hand.
+
+**Which logo.** Book, Details has a "Publisher logo" setting next to the
+imprint:
+
+| Choice | What the book gets |
+| --- | --- |
+| Automatic | The Borderless Publishing mark when the imprint is Borderless Publishing (capitals and extra spaces do not matter), and no logo for any other imprint. This is the default, also for books made before the setting existed |
+| Borderless Publishing mark | The mark, whatever the imprint is called |
+| My own picture | A PNG or JPEG of your own. It is copied into the `images` folder of the book |
+| No logo | Nothing, anywhere |
+
+**Where it appears.**
+
+* Title page: above the imprint name. The mark is 0.5 in and takes the
+  colour of the text. A picture of your own is 0.55 in high and never wider
+  than 40 % of the text block. The logo only uses empty space on the page,
+  so the page count of a book never changes because of it. Untick "On the
+  title page" to leave it off.
+* Spine: at the foot, with its lower edge 0.4 in above the lower edge of the
+  cover. With 0.3 in or more of usable width it stands upright, at 0.85 of
+  that width and never more than 0.36 in. From 0.2 in up to 0.3 in it is
+  turned with the text, at 0.8 of the width. On a narrower spine, or where
+  the platform allows nothing on the spine, it is left off, and the Cover
+  screen and the preflight of the cover say so. The row of spine text ends 0.15 in
+  before the logo, and is set smaller when it would not fit.
+* Back cover: 0.32 in, at the foot, to the left of the imprint name and the
+  website. It stays there on its own when the imprint name is switched off.
+* Ebook: above the imprint name on the title page, as an ordinary picture on
+  a white ground (`images/publisher-logo.png` inside the EPUB), which every
+  reading app can show. In a night mode the picture keeps its white ground.
+  Untick "In the ebook" to leave it out.
+
+The Cover screen has two switches of its own, "Publisher logo on the spine"
+and "Publisher logo on the back cover". A finished wrap picture that already
+contains all the text gets no logo, like the rest of the text.
+
+**Sizes and colours.** A size is the side of the square the mark is drawn
+in; the drawing itself is about 0.97 of that wide and 0.71 high. Below 0.28 in the
+simpler small-size form of the mark is used (three thicker lines in place of
+four). On a cover the solid page of the mark takes the colour of the spine
+and back cover text, and the lines take the accent colour when the accent is
+clear against the background (a contrast of 3 to 1 or more); otherwise the
+whole mark is one colour. A picture of your own is placed at the same sizes
+and is never recoloured.
+
+The mark is drawn by `resources/typst/lib/brand.typ`, with the same shapes
+as the brand kit. The ebook picture is `resources/brand/publisher-logo.png`;
+`npx tsx scripts/make-brand-assets.ts` makes it again from the drawing.
+
 ## Updating the platform spec files
 
 The rules of each platform live in `specs/`:
@@ -482,6 +536,10 @@ book folder; the app runs Git only in folders you switched it on for.
 * large print checks on a real large print build
 * the marketing kit (the finished sell sheet and quote cards are measured)
   and the audiobook plan
+* the publisher logo: old book files, the title page, the spine of a thin,
+  a narrow and a wide book, the back cover, a picture of the publisher's
+  own, and one small book built from start to finish with and without the
+  logo (same page count, EPUB through EPUBCheck)
 * the writing assistant, without any network: word by word differences as
   tracked changes, the prompts, and both services played by a stand-in,
   including a wrong key, a busy service and a declined request

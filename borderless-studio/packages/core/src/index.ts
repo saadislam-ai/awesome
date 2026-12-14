@@ -46,6 +46,7 @@ export * from './preflight/index';
 export * from './cover/geometry';
 export * from './cover/barcode';
 export * from './cover/model';
+export * from './cover/logo';
 export * from './cover/build';
 export * from './cover/template';
 export * from './image/warp';

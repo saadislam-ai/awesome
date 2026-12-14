@@ -13,7 +13,7 @@ import { decodePng, encodePng, flattenAlpha } from '../image/png';
 import type { Inline } from '../markdown/ir';
 import { parseMarkdown } from '../markdown/parse';
 import { bookTextStyle, smartenBlocks, smartenText } from '../markdown/typography';
-import { authorsLine, type Book, type BookFormat } from '../model/book';
+import { authorsLine, resolveImprintLogo, type Book, type BookFormat } from '../model/book';
 import { finalizePrint } from '../pdf/finalize';
 import type { PdfxOptions, PdfxSummary } from '../pdf/pdfx';
 import { typstCompile, parseTypstLog } from '../typeset/interior';
@@ -22,6 +22,7 @@ import { hashString } from '../util/text';
 import { PDFDocument } from 'pdf-lib';
 import { layoutBarcode, priceAddon } from './barcode';
 import { COVER_KIND_LABEL, inset, type CoverGeometry, type Rect } from './geometry';
+import { LOGO_RULES, logoColours, planBackLogo, planSpineLogo, type LogoArt, type PlacedLogo } from './logo';
 import { contrastRatio, hexToRgb, type CoverDesign } from './model';
 
 export interface CoverBuildInput {
@@ -44,8 +45,12 @@ export interface CoverRenderOptions {
   guides?: boolean;
   /** Converts a screen colour to inks (needed for cmyk mode). */
   toCmyk?: (r: number, g: number, b: number) => Cmyk;
-  /** Staged picture paths, relative to the build folder. */
-  images: { front: string | null; wrap: string | null };
+  /**
+   * Staged picture paths, relative to the build folder. `logo` is the
+   * publisher's own logo picture with its size in pixels, when the book uses
+   * a picture file as its logo; the built-in mark needs no file.
+   */
+  images: { front: string | null; wrap: string | null; logo?: { path: string; widthPx: number; heightPx: number } | null };
   /** Render only the front cover on a page of this size (ebook cover), inches. */
   frontOnly?: { widthIn: number; heightIn: number };
 }
@@ -161,6 +166,42 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
   }
 
   const wrapOnly = Boolean(opts.images.wrap) && design.art.wrapHasText && !opts.frontOnly;
+
+  // Publisher logo: the built-in mark or the book's own picture, on the spine and the back cover.
+  // A finished wrap picture with its own text gets no logo, like the other text; the ebook cover has neither panel.
+  let spineLogo: Record<string, unknown> | null = null;
+  let spineText: Rect | null = null;
+  let backLogo: Record<string, unknown> | null = null;
+  const resolved = resolveImprintLogo(book);
+  const staged = opts.images.logo ?? null;
+  const logoArt: LogoArt | null = resolved.kind === 'built-in' ? { kind: 'mark' } : resolved.kind === 'file' && staged ? { kind: 'file', ...staged } : null;
+  if (logoArt && !wrapOnly && !opts.frontOnly) {
+    // Spine and back cover share one background and one text colour.
+    const tones = logoColours(backText, design.colors.accent, backBackground);
+    const forTypst = (l: PlacedLogo): Record<string, unknown> => ({
+      kind: l.kind, small: l.form === 'small', form: l.form, turned: l.turned, size: l.sizeIn, box: l.box, file: l.file,
+      page: colour(tones.page, 'text'), lines: colour(tones.lines, 'text'), pageHex: tones.page, linesHex: tones.lines,
+    });
+    if (design.spine.showLogo) {
+      const plan = planSpineLogo(g, logoArt);
+      if (plan.logo) {
+        spineLogo = forTypst(plan.logo);
+        spineText = plan.textArea;
+      } else if (plan.reason) {
+        warnings.push({ severity: 'info', code: 'spine-logo', message: plan.reason });
+      }
+    }
+    if (design.back.showLogo) {
+      // The foot of the back cover: level with the lower edge of the barcode, or just above the safe edge when there is none.
+      const drawn = barcode ? (barcode.box as Rect) : null;
+      const footBottom = drawn ? drawn.y + drawn.h : g.safe.back.y + g.safe.back.h - 0.1;
+      // The area kept for the barcode stays clear even when the barcode is not drawn (a platform may print its own there).
+      const plan = planBackLogo(g, logoArt, footBottom, g.barcode);
+      if (plan.logo) backLogo = { ...forTypst(plan.logo), gap: LOGO_RULES.backCoverGapIn };
+      else if (plan.reason) warnings.push({ severity: 'info', code: 'back-logo', message: plan.reason });
+    }
+  }
+
   const spec = {
     meta: { title: book.subtitle ? `${book.title}: ${book.subtitle}` : book.title, author: authorsLine(book), kind: COVER_KIND_LABEL[g.kind] },
     lang: book.language.split(/[-_]/)[0],
@@ -188,6 +229,9 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       title: design.spine.showTitle ? title : '',
       author: design.spine.showAuthor ? author : '',
       imprint: design.spine.showImprint ? imprint : '',
+      /** Where the turned row of text runs when a logo takes the foot end; null means the whole safe area. */
+      text: spineText,
+      logo: spineLogo,
     },
     back: {
       headline: smartenText(design.back.headline, bookTextStyle(book)),
@@ -195,6 +239,7 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       bio: paragraphsOf(design.back.bio, book),
       imprint: design.back.showImprint ? imprint : '',
       website: design.back.showWebsite ? (input.website ?? book.publisherWebsite ?? '') : '',
+      logo: backLogo,
       align: design.back.align,
     },
     flaps: { front: paragraphsOf(design.flaps.front, book), back: paragraphsOf(design.flaps.back, book) },
@@ -241,18 +286,43 @@ async function prepareEnv(env: CoverEnv): Promise<void> {
  * contain transparency. Returns the path relative to the build folder.
  */
 export async function stageCoverImage(env: CoverEnv, relPath: string | null, background: [number, number, number], warnings: BuildWarning[]): Promise<string | null> {
+  return (await stagePicture(env, relPath, background, warnings, 'cover'))?.path ?? null;
+}
+
+/**
+ * Stage the book's own logo picture for the spine and the back cover, when
+ * the book uses a picture file as its publisher logo. The built-in mark is
+ * drawn by the cover library and needs no file. The picture is flattened
+ * onto the colour of the back cover and spine, where it is placed.
+ */
+export async function stageCoverLogo(env: CoverEnv, input: CoverBuildInput, warnings: BuildWarning[]): Promise<{ path: string; widthPx: number; heightPx: number } | null> {
+  const logo = resolveImprintLogo(input.book);
+  if (logo.kind !== 'file') return null;
+  const { design } = input;
+  if (!design.spine.showLogo && !design.back.showLogo) return null;
+  if (design.art.wrap && design.art.wrapHasText) return null;
+  return stagePicture(env, logo.file, hexToRgb(design.colors.backBackground ?? design.colors.background), warnings, 'logo');
+}
+
+async function stagePicture(
+  env: CoverEnv, relPath: string | null, background: [number, number, number], warnings: BuildWarning[], what: 'cover' | 'logo',
+): Promise<{ path: string; widthPx: number; heightPx: number } | null> {
   if (!relPath) return null;
   const { host } = env;
   const abs = /^([A-Za-z]:)?\//.test(relPath) ? relPath : joinPath(env.projectDir, relPath);
   const stat = await host.stat(abs);
   if (!stat || !stat.isFile) {
-    warnings.push({ severity: 'fail', code: 'cover-art-missing', message: `The cover picture "${relPath}" was not found.` });
+    warnings.push(what === 'logo'
+      ? { severity: 'fail', code: 'logo-missing', message: `The publisher logo picture "${relPath}" was not found in the book folder. Choose it again on the Book screen, under Details.` }
+      : { severity: 'fail', code: 'cover-art-missing', message: `The cover picture "${relPath}" was not found.` });
     return null;
   }
   const bytes = await host.readBinary(abs);
   const info = imageInfo(bytes);
   if (info.format !== 'png' && info.format !== 'jpeg') {
-    warnings.push({ severity: 'fail', code: 'cover-art-type', message: `The cover picture "${relPath}" must be a PNG or JPEG file.` });
+    warnings.push(what === 'logo'
+      ? { severity: 'fail', code: 'logo-type', message: `The publisher logo picture "${relPath}" must be a PNG or JPEG file.` }
+      : { severity: 'fail', code: 'cover-art-type', message: `The cover picture "${relPath}" must be a PNG or JPEG file.` });
     return null;
   }
   const key = hashString(`${relPath}|${stat.size}|${Math.round(stat.mtimeMs)}|${background.join(',')}`);
@@ -265,7 +335,7 @@ export async function stageCoverImage(env: CoverEnv, relPath: string | null, bac
   } else if (!(await host.exists(joinPath(env.buildDir, name)))) {
     await host.copy(abs, joinPath(env.buildDir, name));
   }
-  return name;
+  return { path: name, widthPx: info.width, heightPx: info.height };
 }
 
 export interface CoverPdfResult {
@@ -308,6 +378,7 @@ export async function buildCoverPdf(
   const images = {
     front: await stageCoverImage(env, input.design.art.front, bg, warnings),
     wrap: await stageCoverImage(env, input.design.art.wrap, bg, warnings),
+    logo: await stageCoverLogo(env, input, warnings),
   };
   const built = buildCoverSpec(input, { mode: 'cmyk', toCmyk: opts.toCmyk, images });
   warnings.push(...built.warnings);
@@ -349,6 +420,7 @@ export async function renderCoverPreview(env: CoverEnv, input: CoverBuildInput, 
   const images = {
     front: await stageCoverImage(env, input.design.art.front, bg, warnings),
     wrap: await stageCoverImage(env, input.design.art.wrap, bg, warnings),
+    logo: await stageCoverLogo(env, input, warnings),
   };
   const built = buildCoverSpec(input, { mode: 'rgb', guides: opts.guides ?? true, images });
   warnings.push(...built.warnings);

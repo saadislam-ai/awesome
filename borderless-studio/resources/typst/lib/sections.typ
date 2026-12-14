@@ -4,6 +4,7 @@
 #import "core.typ": *
 #import "blocks.typ": *
 #import "page.typ": *
+#import "brand.typ": brand-mark
 
 // Marker that the table of contents collects.
 #let toc-mark(sec, level: 1) = {
@@ -69,10 +70,30 @@
     v(0.5em)
     text(size: 10.5pt, style: "italic", line)
   }
-  v(1fr)
-  if d.at("logo", default: none) != none {
-    image("/" + d.logo, height: 0.55in)
-    v(0.5em)
+  let logo = d.at("logo", default: none)
+  if logo == none {
+    v(1fr)
+  } else {
+    // The publisher's logo stands at the foot of the empty stretch between the author and the
+    // imprint name. The stretch takes exactly the room it took without a logo, and the logo is
+    // drawn only when the stretch is high enough for it, so a logo can never push anything to
+    // another page.
+    block(width: 100%, height: 1fr, above: 0pt, below: 0pt, layout(size => {
+      let art = if logo.kind == "file" {
+        // A picture of the book's own: 0.55 in high, but never wider than 40 % of the text block.
+        let natural = image("/" + logo.file, height: 0.55in)
+        if measure(natural).width > size.width * 0.4 { image("/" + logo.file, width: size.width * 0.4) } else { natural }
+      } else {
+        // The built-in mark, 0.5 in, in the colour of the text.
+        brand-mark(0.5in, page: text.fill, lines: text.fill)
+      }
+      let gap = 0.12in
+      if measure(art).height + gap <= size.height {
+        // A block of exactly the size of the stretch, so that "bottom" means the foot of the stretch.
+        block(width: size.width, height: size.height, above: 0pt, below: 0pt,
+          align(center + bottom, pad(bottom: gap, art)))
+      }
+    }))
   }
   text(size: 10.5pt, tracking: 0.08em, sc(cfg, d.imprint, which: "heading"))
   if d.at("imprintPlace", default: "") != "" {

@@ -1,8 +1,9 @@
 /** Book details: title, people, publisher, copyright and the house style for text. */
-import { Plus, Trash2 } from 'lucide-react';
-import { LANGUAGES, changeBookLanguage, languageInfo } from '@borderless/core';
+import { ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { HOUSE_IMPRINT, LANGUAGES, basename, changeBookLanguage, extname, joinPath, languageInfo, resolveImprintLogo, slugify, type ImprintLogoSource } from '@borderless/core';
 import { LanguageNotes, LanguageSelect } from '../../ui/language';
 import { useBookEditor } from '../../ui/useBook';
+import { useStore } from '../../state/store';
 import { Field, Seg } from '../../ui/kit';
 
 /** Spelling dictionaries: the three English ones, the ones bundled for other languages, and Bangla (added to the library). */
@@ -12,10 +13,35 @@ const SPELLING: [string, string][] = [
   ['bn', 'Bangla'],
 ];
 const ROLES = ['author', 'editor', 'illustrator', 'translator', 'foreword', 'introduction', 'contributor'];
+/** Picture types the page layout and the ebook can both take. */
+const LOGO_TYPES = ['png', 'jpg', 'jpeg'];
 
 export function DetailsTab() {
-  const { book, update } = useBookEditor();
+  const { project, book, update } = useBookEditor();
+  const host = useStore((s) => s.host);
+  const toast = useStore((s) => s.toast);
   const lang = languageInfo(book.language);
+  const logo = book.imprintLogo;
+  const hasLogo = resolveImprintLogo(book).kind !== 'none';
+
+  const pickLogo = async () => {
+    const file = await host.ui?.pickFile('Choose the logo picture (PNG or JPEG)', [{ name: 'Pictures', extensions: LOGO_TYPES }]);
+    if (!file) return;
+    const ext = extname(file).toLowerCase();
+    if (!LOGO_TYPES.includes(ext.replace(/^\./, ''))) {
+      toast('fail', 'The logo must be a PNG or JPEG picture.');
+      return;
+    }
+    try {
+      // The picture is copied into the book folder, so the book stays complete when it is moved or backed up.
+      const rel = `images/publisher-logo-${slugify(basename(file).replace(/\.[^.]+$/, ''), 40) || 'picture'}${ext}`;
+      await host.mkdirp(joinPath(project.dir, 'images'));
+      await host.copy(file, joinPath(project.dir, rel));
+      update((b) => { b.imprintLogo.source = 'file'; b.imprintLogo.file = rel; });
+    } catch (e) {
+      toast('fail', `The picture could not be copied into the book folder: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
   return (
     <div className="page-narrow">
       <div className="card">
@@ -61,6 +87,31 @@ export function DetailsTab() {
         <h2>Publisher and copyright</h2>
         <div className="grid3">
           <Field label="Imprint"><input className="input" value={book.imprint} onChange={(e) => update((b) => { b.imprint = e.target.value; })} /></Field>
+          <Field label="Publisher logo">
+            <select className="select" aria-label="Publisher logo" value={logo.source} onChange={(e) => update((b) => { b.imprintLogo.source = e.target.value as ImprintLogoSource; })}>
+              <option value="auto">Automatic</option>
+              <option value="built-in">{`${HOUSE_IMPRINT} mark`}</option>
+              <option value="file">My own picture</option>
+              <option value="none">No logo</option>
+            </select>
+          </Field>
+          <div className="checks" style={{ justifyContent: 'flex-end', paddingBottom: 2 }}>
+            <label className="check"><input type="checkbox" disabled={!hasLogo} checked={logo.titlePage} onChange={(e) => update((b) => { b.imprintLogo.titlePage = e.target.checked; })} /> On the title page</label>
+            <label className="check"><input type="checkbox" disabled={!hasLogo} checked={logo.ebook} onChange={(e) => update((b) => { b.imprintLogo.ebook = e.target.checked; })} /> In the ebook</label>
+          </div>
+        </div>
+        {logo.source === 'file' && (
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn small" onClick={() => void pickLogo()}><ImagePlus size={13} /> Choose a picture</button>
+            {logo.file
+              ? <span className="small dim selectable">{basename(logo.file)}</span>
+              : <span className="small dim">No picture chosen yet, so the book has no logo.</span>}
+          </div>
+        )}
+        <div className="small dim" style={{ marginTop: 6 }}>
+          On the title page, spine, back cover and in the ebook. Automatic: the {HOUSE_IMPRINT} mark for that imprint, no logo for others.
+        </div>
+        <div className="grid3" style={{ marginTop: 12 }}>
           <Field label="City"><input className="input" value={book.publisherCity} onChange={(e) => update((b) => { b.publisherCity = e.target.value; })} /></Field>
           <Field label="Country"><input className="input" value={book.publisherCountry} onChange={(e) => update((b) => { b.publisherCountry = e.target.value; })} /></Field>
           <Field label="Website"><input className="input" value={book.publisherWebsite} onChange={(e) => update((b) => { b.publisherWebsite = e.target.value; })} /></Field>

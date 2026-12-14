@@ -6,7 +6,7 @@ import type { Host } from '../host';
 import { strictestRules, type InteriorRules } from '../calc/geometry';
 import { FONT_CATALOG } from '../fonts/catalog';
 import type { CriticView } from '../markdown/critic';
-import { getFormat, type PlatformId } from '../model/book';
+import { getFormat, resolveImprintLogo, type PlatformId } from '../model/book';
 import { displayIsbn, type IsbnRegister } from '../isbn';
 import { LAYOUT } from '../project/layout';
 import type { Project } from '../project/store';
@@ -294,6 +294,49 @@ export async function findEbookCover(ctx: BuildContext): Promise<EpubImage | und
   return undefined;
 }
 
+/** The built-in mark as a picture for ebooks: 600 x 600 pixels, opaque, on white (made by scripts/make-brand-assets.ts). */
+export const EBOOK_LOGO_RESOURCE = 'brand/publisher-logo.png';
+
+/**
+ * The publisher logo for the title page of an ebook, or nothing when the
+ * book has no logo or the logo is switched off for the ebook. A picture of
+ * the book's own that has a transparent background is flattened onto white:
+ * Kindle does the same when it converts the file, and Apple Books shows
+ * transparent areas in black in night mode.
+ */
+export async function loadEbookLogo(ctx: BuildContext, warnings: BuildWarning[]): Promise<EpubImage | undefined> {
+  const book = ctx.project.book;
+  if (book.imprintLogo?.ebook === false) return undefined;
+  const logo = resolveImprintLogo(book);
+  if (logo.kind === 'none') return undefined;
+  if (logo.kind === 'built-in') {
+    const p = joinPath(ctx.resourcesDir, EBOOK_LOGO_RESOURCE);
+    if (!(await ctx.host.exists(p))) {
+      warnings.push({ severity: 'warn', code: 'logo-missing', message: 'The picture of the publisher logo for ebooks is missing from the app files, so this ebook has no logo on its title page.' });
+      return undefined;
+    }
+    return { data: await ctx.host.readBinary(p), mediaType: 'image/png' };
+  }
+  const abs = /^([A-Za-z]:)?\//.test(logo.file) ? logo.file : ctx.project.path(logo.file);
+  if (!(await ctx.host.exists(abs))) {
+    warnings.push({ severity: 'fail', code: 'logo-missing', message: `The publisher logo picture "${logo.file}" was not found in the book folder. Choose it again on the Book screen, under Details.` });
+    return undefined;
+  }
+  const bytes = await ctx.host.readBinary(abs);
+  const info = imageInfo(bytes);
+  if (info.format !== 'png' && info.format !== 'jpeg') {
+    warnings.push({ severity: 'fail', code: 'logo-type', message: `The publisher logo picture "${logo.file}" must be a PNG or JPEG file.` });
+    return undefined;
+  }
+  if (info.width * info.height > 3_200_000) {
+    warnings.push({ severity: 'warn', code: 'logo-size', message: `The publisher logo picture is ${info.width} x ${info.height} pixels. Stores refuse pictures of more than 3.2 million pixels inside an ebook; 600 x 600 is plenty for a logo.` });
+  }
+  if (info.format === 'png' && (info.hasAlpha || (info.bitsPerChannel ?? 8) > 8)) {
+    return { data: encodePng(flattenAlpha(decodePng(bytes))), mediaType: 'image/png' };
+  }
+  return { data: bytes, mediaType: info.format === 'png' ? 'image/png' : 'image/jpeg' };
+}
+
 async function loadFonts(ctx: BuildContext, family: string): Promise<EpubFont[]> {
   const info = FONT_CATALOG.find((f) => f.family === family);
   if (!info) return [];
@@ -320,8 +363,9 @@ export async function exportEpub(ctx: BuildContext, opts: EpubExportOptions): Pr
   const images = await loadImages(ctx, assembled.stats.images, warnings);
   const cover = await findEbookCover(ctx);
   const fonts = format.ebook.embedFonts ? await loadFonts(ctx, assembled.design.bodyFont) : [];
+  const publisherLogo = await loadEbookLogo(ctx, warnings);
   const result = buildEpub(assembled, {
-    images, cover, coverPage: opts.coverPage ?? false, fonts,
+    images, cover, publisherLogo, coverPage: opts.coverPage ?? false, fonts,
     description: opts.description, subjects: opts.subjects, modified: opts.modified,
     fallbackUuid: `urn:uuid:${uuidFromId(project.book.id)}`,
   });

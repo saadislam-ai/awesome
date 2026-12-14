@@ -50,6 +50,11 @@ export const CoverDesignSchema = z.object({
       /** The wrap picture already contains title, author and back text: add nothing but the barcode. */
       wrapHasText: z.boolean().default(true),
       authorPhoto: z.string().nullable().default(null),
+      /**
+       * Not used. The publisher logo is a setting of the book (imprintLogo in book.json) and is
+       * switched on or off for the spine and the back cover below. The field stays so that cover
+       * files written by earlier versions still load.
+       */
       logo: z.string().nullable().default(null),
     })
     .default({}),
@@ -68,6 +73,8 @@ export const CoverDesignSchema = z.object({
       showTitle: z.boolean().default(true),
       showAuthor: z.boolean().default(true),
       showImprint: z.boolean().default(true),
+      /** The publisher logo at the foot of the spine, when the spine is wide enough for it. */
+      showLogo: z.boolean().default(true),
     })
     .default({}),
   back: z
@@ -78,6 +85,8 @@ export const CoverDesignSchema = z.object({
       bio: z.string().default(''),
       showImprint: z.boolean().default(true),
       showWebsite: z.boolean().default(true),
+      /** The publisher logo beside the imprint name at the foot of the back cover. */
+      showLogo: z.boolean().default(true),
       align: z.enum(['left', 'justify']).default('left'),
     })
     .default({}),

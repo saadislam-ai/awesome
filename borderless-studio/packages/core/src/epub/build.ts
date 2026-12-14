@@ -42,6 +42,12 @@ export interface EpubOptions {
   /** Pictures used in the text, keyed by the path written in the manuscript. */
   images?: Map<string, EpubImage>;
   cover?: EpubImage;
+  /**
+   * The publisher's logo for the title page: one opaque PNG or JPEG picture
+   * (no transparency, white background), placed with a plain img tag above
+   * the imprint name. The imprint name stays live text.
+   */
+  publisherLogo?: EpubImage;
   /** Add the cover as the first page inside the book. Off for retailers (they add their own). */
   coverPage?: boolean;
   fonts?: EpubFont[];
@@ -164,6 +170,11 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
   const missingAlt: string[] = [];
   let noteCount = 0;
 
+  // The publisher logo: PNG or JPEG only (every store takes both; SVG is not safe on Kindle or Apple Books).
+  const logoExt = opts.publisherLogo?.mediaType === 'image/png' ? 'png' : opts.publisherLogo?.mediaType === 'image/jpeg' ? 'jpg' : null;
+  const logoHref = logoExt ? `images/publisher-logo.${logoExt}` : null;
+  let logoUsed = false;
+
   const sections = assembled.sections.filter((s) => !['half-title', 'toc'].includes(s.kind));
   let seq = 0;
   let indexSection: { sec: AssembledSection; file: string; seq: number } | null = null;
@@ -202,7 +213,14 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
       if (d.series) add(`<p class="book-series">${escapeXmlText(d.series)}</p>`);
       add(`<p class="book-author">${escapeXmlText(d.author)}</p>`);
       for (const c of d.contributors ?? []) add(`<p class="book-contributor">${escapeXmlText(c)}</p>`);
-      add(`<p class="book-imprint">${escapeXmlText(d.imprint)}</p>`);
+      if (logoHref) {
+        // The picture is decorative (the name follows as text), so its description is empty.
+        logoUsed = true;
+        add(`<div class="publisher-logo"><img src="../${logoHref}" alt=""/></div>`);
+        add(`<p class="publisher-name">${escapeXmlText(d.imprint)}</p>`);
+      } else {
+        add(`<p class="book-imprint">${escapeXmlText(d.imprint)}</p>`);
+      }
       add('</section>');
     } else {
       const display = sec.kind === 'copyright' || sec.kind === 'dedication' || sec.kind === 'epigraph' || sec.kind === 'also-by';
@@ -419,7 +437,7 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
   meta.push(`<meta property="dcterms:modified">${modified}</meta>`);
   // Accessibility metadata (schema.org vocabulary, as recommended by EPUB Accessibility 1.1).
   meta.push('<meta property="schema:accessMode">textual</meta>');
-  if (anyImages || opts.cover) meta.push('<meta property="schema:accessMode">visual</meta>');
+  if (anyImages || opts.cover || logoUsed) meta.push('<meta property="schema:accessMode">visual</meta>');
   if (!anyImages || missingAlt.length === 0) meta.push('<meta property="schema:accessModeSufficient">textual</meta>');
   for (const f of ['structuralNavigation', 'tableOfContents', 'readingOrder', 'displayTransformability']) {
     meta.push(`<meta property="schema:accessibilityFeature">${f}</meta>`);
@@ -428,7 +446,9 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
   meta.push('<meta property="schema:accessibilityHazard">none</meta>');
   const summary =
     `This publication has a navigable table of contents, a logical reading order and text that can be resized and restyled by the reader.` +
-    (anyImages ? (missingAlt.length === 0 ? ' All images have text descriptions.' : ' Some images do not have text descriptions.') : ' It contains no images apart from the cover.');
+    (anyImages
+      ? (missingAlt.length === 0 ? ' All images have text descriptions.' : ' Some images do not have text descriptions.')
+      : logoUsed ? ' It contains no images apart from the cover and the publisher logo on the title page, which is decoration.' : ' It contains no images apart from the cover.');
   meta.push(`<meta property="schema:accessibilitySummary">${escapeXmlText(summary)}</meta>`);
   if (opts.cover) meta.push('<meta name="cover" content="cover-image"/>');
   meta.push(`<meta name="generator" content="${escapeXml(opts.generator ?? 'Borderless Studio')}"/>`);
@@ -488,6 +508,10 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
     const svg = e.img.mediaType === 'image/svg+xml';
     manifest.push(`<item id="${e.id}" href="${e.href}" media-type="${e.img.mediaType}"/>`);
     zip[`OEBPS/${e.href}`] = svg ? e.img.data : [e.img.data, { level: 0 }];
+  }
+  if (logoUsed && logoHref && opts.publisherLogo) {
+    manifest.push(`<item id="publisher-logo" href="${logoHref}" media-type="${opts.publisherLogo.mediaType}"/>`);
+    zip[`OEBPS/${logoHref}`] = [opts.publisherLogo.data, { level: 0 }];
   }
   const fonts = opts.fonts ?? [];
   fonts.forEach((f, i) => {

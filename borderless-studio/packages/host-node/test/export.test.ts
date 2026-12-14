@@ -198,8 +198,10 @@ describe('EPUB of the sample book', () => {
     expect(nav).toContain('epub:type="landmarks"');
     expect(nav).toContain('epub:type="bodymatter"');
     expect((nav.match(/<li>/g) ?? []).length).toBeGreaterThan(20);
-    // Three pictures in the text; the cover picture is there too once the cover builder has made one.
-    expect(names.filter((n) => n.startsWith('OEBPS/images/') && !/cover\./.test(n))).toHaveLength(3);
+    // Three pictures in the text; the cover picture is there too once the cover builder has made one,
+    // and so is the publisher logo of the title page (the sample book carries the house imprint).
+    expect(names.filter((n) => n.startsWith('OEBPS/images/') && !/cover\./.test(n) && !/publisher-logo\./.test(n))).toHaveLength(3);
+    expect(names).toContain('OEBPS/images/publisher-logo.png');
   });
 
   it('uses the ebook ISBN on the copyright page, not a print ISBN', () => {

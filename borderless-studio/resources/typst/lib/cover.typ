@@ -7,6 +7,8 @@
 //
 // Nothing here uses transparency, so the print file can become PDF/X-1a.
 
+#import "brand.typ": brand-mark
+
 #let col(spec, v) = if spec.mode == "cmyk" {
   cmyk(v.at(0) * 1%, v.at(1) * 1%, v.at(2) * 1%, v.at(3) * 1%)
 } else {
@@ -169,28 +171,70 @@
   else { front-classic(spec) }
 }
 
+// ---- Publisher logo ------------------------------------------------------
+
+// The publisher's logo at the place the app worked out (cover.json): the
+// built-in mark, drawn in the colours of this cover, or the book's own
+// picture, which is never recoloured. `l.box` is where the visible logo lies;
+// a turned logo is rotated with the spine text.
+#let logo(spec, l) = {
+  if l == none { return }
+  // Before turning, the logo is as wide as its box is high.
+  let w = (if l.turned { l.box.h } else { l.box.w }) * 1in
+  let h = (if l.turned { l.box.w } else { l.box.h }) * 1in
+  let body = if l.kind == "file" {
+    image("/" + l.file, width: w, height: h, fit: "contain")
+  } else {
+    brand-mark(l.size * 1in, page: col(spec, l.page), lines: col(spec, l.lines), small: l.small)
+  }
+  at(l.box.x, l.box.y, if l.turned { rotate(90deg, reflow: true, body) } else { body })
+}
+
 // ---- Spine ---------------------------------------------------------------
 
 #let spine(spec) = {
   let sp = spec.spine
   if not sp.textAllowed or spec.panels.safeSpine == none { return }
   let s = spec.panels.safeSpine
-  let long = s.h * 1in
+  let mark = sp.at("logo", default: none)
+  // The row of text: the whole safe area, or the part above the logo when the logo takes the foot end.
+  let r = sp.at("text", default: none)
+  if r == none or mark == none { r = s }
+  let long = r.h * 1in
   let across = s.w * 1in
   // Capital letters fill about two thirds of the type size; they are centred across the spine.
-  let size = calc.min(15pt, across * 1.05)
-  if size < 5pt { return }
-  let colour = col(spec, spec.colors.backText)
-  let cell(body, where) = align(where + horizon, body)
-  // Spine text reads from the top of the book to the bottom (the convention for English language books).
-  at(s.x, s.y, rotate(90deg, reflow: true, box(width: long, height: across, inset: (x: calc.min(0.2in, long * 0.03)), {
-    set text(font: spec.fonts.title, size: size, fill: colour, top-edge: "cap-height", bottom-edge: "baseline", hyphenate: false)
-    grid(columns: (1fr, auto, 1fr), column-gutter: size, rows: across,
-      cell(text(size: size * 0.8, tracking: 0.05em, upper(sp.author)), left),
-      cell(title-text(spec, sp.title), center),
-      cell(text(size: size * 0.7, tracking: 0.05em, upper(sp.imprint)), right),
-    )
-  })))
+  let largest = calc.min(15pt, across * 1.05)
+  if largest >= 5pt and long > 0pt {
+    let colour = col(spec, spec.colors.backText)
+    let cell(body, where) = align(where + horizon, body)
+    // A little air at both ends of the row. At the foot end the gap before the logo already gives it.
+    let head = calc.min(0.2in, s.h * 1in * 0.03)
+    let foot = if mark != none { 0pt } else { head }
+    let set-in(size, body) = text(font: spec.fonts.title, size: size, fill: colour, top-edge: "cap-height", bottom-edge: "baseline", hyphenate: false, body)
+    let author(size) = set-in(size * 0.8, text(tracking: 0.05em, upper(sp.author)))
+    let title(size) = set-in(size, title-text(spec, sp.title))
+    let imprint(size) = set-in(size * 0.7, text(tracking: 0.05em, upper(sp.imprint)))
+    context {
+      // The title stands in the middle, so each side has half of what the title leaves. When the
+      // longer side does not fit, the whole row is set smaller until it does: text never wraps,
+      // and never runs into the logo.
+      let needed(size) = measure(title(size)).width + 2 * size + 2 * calc.max(measure(author(size)).width, measure(imprint(size)).width)
+      let size = largest
+      let n = 0
+      while needed(size) > long - head - foot and size > 5pt and n < 60 {
+        size = size * 0.97
+        n += 1
+      }
+      // Spine text reads from the top of the book to the bottom (the convention for English language books).
+      at(r.x, r.y, rotate(90deg, reflow: true, box(width: long, height: across, inset: (left: head, right: foot),
+        grid(columns: (1fr, auto, 1fr), column-gutter: size, rows: across,
+          cell(author(size), left),
+          cell(title(size), center),
+          cell(imprint(size), right),
+        ))))
+    }
+  }
+  logo(spec, mark)
 }
 
 // ---- Back cover ------------------------------------------------------------
@@ -225,19 +269,33 @@
   if b.blurb.len() > 0 or b.headline != "" or b.bio.len() > 0 {
     at(s.x + inset-x, s.y + s.h * 0.03, box(width: tw, height: text-h, fit(tw, text-h * 0.96, 11.5pt, 7.5pt, body)))
   }
-  // Imprint and website at the bottom left, level with the barcode.
+  // Publisher logo, imprint and website at the bottom left, level with the barcode.
   let lines = (b.imprint, b.website).filter(x => x != "")
+  let mark = b.at("logo", default: none)
   if lines.len() > 0 {
     let foot-w = if spec.barcode != none { calc.max(0.6, spec.barcode.box.x - 0.2 - (s.x + inset-x)) * 1in } else { tw }
     // The last line stands level with the bottom of the barcode.
     let foot-bottom = if spec.barcode != none { spec.barcode.box.y + spec.barcode.box.h } else { s.y + s.h - 0.1 }
-    at(s.x + inset-x, s.y, box(width: foot-w, height: (foot-bottom - s.y) * 1in, align(bottom + left, {
+    // With a logo the lines start to its right.
+    let shift = if mark != none { mark.box.w + mark.gap } else { 0 }
+    let foot-text = {
       set text(font: spec.fonts.body, size: 8.5pt, fill: colour, hyphenate: false)
       set par(leading: 0.5em)
       text(tracking: 0.08em, size: 8pt, upper(b.imprint))
-      if b.website != "" { linebreak(); text(size: 7.5pt, b.website) }
-    })))
+      if b.website != "" {
+        if b.imprint != "" or mark == none { linebreak() }
+        text(size: 7.5pt, b.website)
+      }
+    }
+    context {
+      let width = calc.max(0.2in, foot-w - shift * 1in)
+      // Beside a logo, lines that are lower than the logo are centred on it; taller text keeps
+      // its last line level with the foot of the logo.
+      let lift = if mark != none { calc.max(0pt, (mark.box.h * 1in - measure(box(width: width, foot-text)).height) / 2) } else { 0pt }
+      at(s.x + inset-x + shift, s.y, box(width: width, height: (foot-bottom - s.y) * 1in - lift, align(bottom + left, foot-text)))
+    }
   }
+  logo(spec, mark)
 }
 
 // ---- Barcode ---------------------------------------------------------------

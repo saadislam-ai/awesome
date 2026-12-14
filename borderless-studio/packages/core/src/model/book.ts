@@ -151,6 +151,30 @@ export const HistoryEntrySchema = z.object({
 });
 export type HistoryEntry = z.infer<typeof HistoryEntrySchema>;
 
+/** The imprint whose books carry the built-in mark when the logo setting is "auto". */
+export const HOUSE_IMPRINT = 'Borderless Publishing';
+
+export const IMPRINT_LOGO_SOURCES = ['auto', 'built-in', 'file', 'none'] as const;
+export type ImprintLogoSource = (typeof IMPRINT_LOGO_SOURCES)[number];
+
+/** The publisher's logo of a book: where it comes from and where inside the book it appears. */
+export const ImprintLogoSchema = z.object({
+  /**
+   * auto: the built-in mark when the imprint is Borderless Publishing, no logo for any other imprint.
+   * built-in: always the built-in mark.
+   * file: the picture named in `file`.
+   * none: no logo anywhere.
+   */
+  source: z.enum(IMPRINT_LOGO_SOURCES).default('auto'),
+  /** A PNG or JPEG picture inside the book folder, for example images/publisher-logo-my-press.png. */
+  file: z.string().nullable().default(null),
+  /** Print the logo above the imprint name on the title page. */
+  titlePage: z.boolean().default(true),
+  /** Show the logo on the title page of the ebook. */
+  ebook: z.boolean().default(true),
+});
+export type ImprintLogo = z.infer<typeof ImprintLogoSchema>;
+
 export const BookSchema = z.object({
   schema: z.literal(1).default(1),
   id: z.string(),
@@ -164,7 +188,9 @@ export const BookSchema = z.object({
   /** BCP 47 language tag of the main text, for example en-AU or bn. */
   language: z.string().default('en-AU'),
   genre: z.enum(GENRES).default('novel'),
-  imprint: z.string().default('Borderless Publishing'),
+  imprint: z.string().default(HOUSE_IMPRINT),
+  /** Publisher logo. Books written before this setting existed load as "auto". */
+  imprintLogo: ImprintLogoSchema.default({}),
   publisherCity: z.string().default('Sydney'),
   publisherCountry: z.string().default('Australia'),
   publisherWebsite: z.string().default(''),
@@ -410,6 +436,37 @@ export function authorsLine(book: Book): string {
   if (authors.length <= 1) return authors[0] ?? '';
   if (authors.length === 2) return `${authors[0]} and ${authors[1]}`;
   return `${authors.slice(0, -1).join(', ')} and ${authors[authors.length - 1]}`;
+}
+
+/** Is this imprint name the house imprint? Spaces around the name, repeated spaces and letter case do not matter. */
+export function isHouseImprint(name: string): boolean {
+  const tidy = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  return tidy(name) === tidy(HOUSE_IMPRINT);
+}
+
+/** The logo a book carries: the built-in mark, a picture file of its own, or nothing. */
+export type ResolvedLogo = { kind: 'built-in' } | { kind: 'file'; file: string } | { kind: 'none' };
+
+/**
+ * Work out which logo a book carries. "auto" gives the built-in mark only to
+ * books under the house imprint, so a book published under another imprint
+ * name never carries this mark by accident. A book object without the setting
+ * (made before it existed) behaves as "auto".
+ */
+export function resolveImprintLogo(book: Pick<Book, 'imprint'> & { imprintLogo?: Partial<ImprintLogo> }): ResolvedLogo {
+  const setting = book.imprintLogo ?? {};
+  switch (setting.source ?? 'auto') {
+    case 'none':
+      return { kind: 'none' };
+    case 'built-in':
+      return { kind: 'built-in' };
+    case 'file': {
+      const file = (setting.file ?? '').trim();
+      return file ? { kind: 'file', file } : { kind: 'none' };
+    }
+    default:
+      return isHouseImprint(book.imprint ?? '') ? { kind: 'built-in' } : { kind: 'none' };
+  }
 }
 
 export function getFormat(book: Book, formatId: string): BookFormat {

@@ -53,6 +53,7 @@ export function CoverView() {
   const [preview, setPreview] = useState<{ path: string; stamp: number } | null>(null);
   const [plan, setPlan] = useState<CoverPlan | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
+  const [logoNotes, setLogoNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<{ cover: CoverExport; preflight: PreflightReport } | null>(null);
@@ -75,6 +76,8 @@ export function CoverView() {
       if (id !== request.current) return;
       setPlan(res.plan);
       setProblems([...res.plan.problems, ...res.warnings.filter((w) => w.severity === 'fail').map((w) => w.message)]);
+      // Why the publisher logo was left off the spine or the back cover, when it was.
+      setLogoNotes(res.warnings.filter((w) => w.code === 'spine-logo' || w.code === 'back-logo').map((w) => w.message));
       setPreview(res.ok ? { path: res.pngPath, stamp: Date.now() } : null);
     } catch (e) {
       if (id === request.current) setProblems([e instanceof Error ? e.message : String(e)]);
@@ -281,9 +284,11 @@ export function CoverView() {
                 <label className="check"><input type="checkbox" checked={design.back.align === 'justify'} onChange={(e) => change((d) => { d.back.align = e.target.checked ? 'justify' : 'left'; })} /> Justify the back cover text</label>
                 <label className="check"><input type="checkbox" checked={design.back.showImprint} onChange={(e) => change((d) => { d.back.showImprint = e.target.checked; })} /> Imprint name on the back</label>
                 <label className="check"><input type="checkbox" checked={design.back.showWebsite} onChange={(e) => change((d) => { d.back.showWebsite = e.target.checked; })} /> Website on the back</label>
+                <label className="check"><input type="checkbox" checked={design.back.showLogo} onChange={(e) => change((d) => { d.back.showLogo = e.target.checked; })} /> Publisher logo on the back cover</label>
                 <label className="check"><input type="checkbox" checked={design.spine.showAuthor} onChange={(e) => change((d) => { d.spine.showAuthor = e.target.checked; })} /> Author on the spine</label>
                 <label className="check"><input type="checkbox" checked={design.spine.showTitle} onChange={(e) => change((d) => { d.spine.showTitle = e.target.checked; })} /> Title on the spine</label>
                 <label className="check"><input type="checkbox" checked={design.spine.showImprint} onChange={(e) => change((d) => { d.spine.showImprint = e.target.checked; })} /> Imprint on the spine</label>
+                <label className="check"><input type="checkbox" checked={design.spine.showLogo} onChange={(e) => change((d) => { d.spine.showLogo = e.target.checked; })} /> Publisher logo on the spine</label>
               </div>
             </div>
           </details>
@@ -340,6 +345,7 @@ export function CoverView() {
             </div>
             {problems.map((p, i) => <div key={i} className="notice fail small selectable" style={{ margin: '8px 10px 0' }}><CircleAlert size={14} /> {p}</div>)}
             {plan?.cautions.map((c, i) => <div key={i} className="notice small" style={{ margin: '8px 10px 0' }}><Info size={14} /> {c}</div>)}
+            {logoNotes.map((n, i) => <div key={`logo-${i}`} className="notice small" style={{ margin: '8px 10px 0' }}><Info size={14} /> {n}</div>)}
             <div className={`cover-stage${busy ? ' stale' : ''}`}>
               {preview && <FileImage path={preview.path} version={preview.stamp} alt="Cover preview" className="cover-img" />}
             </div>
