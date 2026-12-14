@@ -117,7 +117,7 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
   const listing: Listing = await loadListing(ctx.project);
   const description = listing.description.trim() ? descriptionPlain(listing.description, book).text.split(/\n{2,}/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
   const about = assembled.sections.find((s) => s.kind === 'about-author');
-  const bio = (publisher?.authorBio ?? '').trim() || (about ? blocksText(about.blocks).split('\n')[0].trim() : '');
+  const bio = (about ? blocksText(about.blocks).split('\n')[0].trim() : '') || (publisher?.authorBio ?? '').trim();
 
   // Prices and page counts are stated only when the app knows them: prices from the plan under Publish, pages from the last builds.
   const pages = await knownPageCounts(ctx);
@@ -144,7 +144,7 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
 
   const used = new Set(book.formats.filter((f) => f.enabled).flatMap((f) => f.platforms.map((p) => `${f.type === 'ebook' ? 'ebook' : 'print'}:${p}`)));
   const order: string[] = [];
-  if (used.has('print:ingramspark')) order.push('Bookshops and libraries can order the printed editions from Ingram, quoting the ISBN.');
+  if (used.has('print:ingramspark')) order.push('Bookshops and libraries can order the printed book from Ingram, quoting the ISBN.');
   if (used.has('print:kdp') || used.has('ebook:kdp')) order.push(`Available from Amazon${used.has('ebook:kdp') ? ', in print and for Kindle' : ''}.`);
   if (used.has('ebook:draft2digital')) order.push('The ebook is also sold by other ebook stores and library services through Draft2Digital.');
 
@@ -300,8 +300,8 @@ export async function exportMarketingKit(ctx: BuildContext, opts: MarketingOptio
     bio: facts.bio,
     order: facts.order,
     editions: facts.editions,
-    'edition-head': ['Edition', 'ISBN', 'Size', 'Pages', 'Price'],
-    labels: { details: 'About the book', author: 'About the author', order: 'How to order', editions: 'Editions' },
+    'edition-head': ['Format', 'ISBN', 'Size', 'Pages', 'Price'],
+    labels: { details: 'About the book', author: 'About the author', order: 'How to order', editions: 'Formats' },
     footer: [facts.imprint, facts.place, facts.website].filter(Boolean).join('   |   '),
   };
   await host.writeText(joinPath(buildDir, 'sheet.json'), JSON.stringify(sheet));

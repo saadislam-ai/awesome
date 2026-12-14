@@ -150,7 +150,7 @@
     if cap != none {
       v(0.5 * leading(cfg), weak: true)
       set par(justify: false, first-line-indent: 0pt, leading: 0.5em)
-      text(size: 0.86em, style: "italic", render-inlines(cfg, cap, rb: rb))
+      context text(size: at-least-7pt(0.86em), style: "italic", render-inlines(cfg, cap, rb: rb))
     }
   }
   v(pitch(cfg), weak: true)
@@ -168,8 +168,10 @@
   })
   let cell(c) = render-inlines(cfg, c, rb: rb)
   let pad(row) = row + range(cols - row.len()).map(_ => ())
-  let content = {
-    set text(size: 0.88em, number-type: "lining", number-width: "tabular", hyphenate: false)
+  let content = context {
+    // Table text is a little smaller than the body, but never below 7 pt.
+    let size = at-least-7pt(0.88em)
+    set text(size: size, number-type: "lining", number-width: "tabular", hyphenate: false)
     set par(justify: false, first-line-indent: 0pt, leading: 0.45em)
     table(
       columns: range(cols).map(_ => auto),
@@ -177,7 +179,7 @@
       stroke: none,
       inset: (x: 0.6em, y: 0.42em),
       table.hline(stroke: 0.8pt + ink),
-      table.header(..pad(b.head).map(c => text(font: cfg.fonts.sans, weight: "semibold", size: 0.95em, cell(c)))),
+      table.header(..pad(b.head).map(c => text(font: cfg.fonts.sans, weight: "semibold", size: calc.max(7pt, 0.95 * size), cell(c)))),
       table.hline(stroke: 0.4pt + ink),
       ..b.rows.map(r => pad(r).map(cell)).flatten(),
       table.hline(stroke: 0.8pt + ink),
@@ -187,7 +189,7 @@
   v(pitch(cfg), weak: true)
   on-grid(cfg, align(center, {
     content
-    if cap != none { v(0.3em); text(size: 0.86em, style: "italic", render-inlines(cfg, cap, rb: rb)) }
+    if cap != none { v(0.3em); context text(size: at-least-7pt(0.86em), style: "italic", render-inlines(cfg, cap, rb: rb)) }
   }))
   v(pitch(cfg), weak: true)
 }
@@ -205,11 +207,13 @@
     stroke: (left: 2.2pt + ink),
     {
       if label != none {
-        block(below: 0.55em, text(font: cfg.fonts.sans, weight: "bold", size: 0.86em, tracking: 0.03em, label))
+        block(below: 0.55em, context text(font: cfg.fonts.sans, weight: "bold", size: at-least-7pt(0.86em), tracking: 0.03em, label))
       }
-      set text(size: 0.94em)
-      set par(first-line-indent: 0pt, spacing: 0.75em, leading: 0.52em)
-      rb(cfg, b.c, ctx: (in-box: true))
+      context {
+        set text(size: at-least-7pt(0.94em))
+        set par(first-line-indent: 0pt, spacing: 0.75em, leading: 0.52em)
+        rb(cfg, b.c, ctx: (in-box: true))
+      }
     },
   )
   v(pitch(cfg), weak: true)
@@ -243,8 +247,8 @@
 
 // ---------------------------------------------------------------- endnotes list
 
-#let notes-block(cfg, b, rb) = {
-  set text(size: 0.88em)
+#let notes-block(cfg, b, rb) = context {
+  set text(size: at-least-7pt(0.88em))
   set par(first-line-indent: 0pt, leading: 0.5em, spacing: 0.6em, justify: cfg.design.justify)
   let title = b.at("title", default: none)
   if title != none {
@@ -342,8 +346,9 @@
     } else if t == "typed" {
       typed-block(cfg, b, render-blocks, ctx)
     } else if t == "code" {
+      // Typst prints raw text at 0.8 of the size around it, so the code is 0.64 of the body, never under 7 pt.
       block(width: 100%, above: blank-gap(cfg), below: blank-gap(cfg),
-        text(font: cfg.fonts.mono, size: 0.8em, hyphenate: false, raw(b.v, block: true)))
+        context text(font: cfg.fonts.mono, size: at-least-7pt(0.64em) / 0.8, hyphenate: false, raw(b.v, block: true)))
     } else if t == "notes" {
       notes-block(cfg, b, render-blocks)
     } else if t == "pagebreak" {

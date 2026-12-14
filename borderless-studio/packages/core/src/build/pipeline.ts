@@ -31,7 +31,8 @@ import { bookMockup } from '../cover/mockup';
 import { readingDirection, reversesPages } from '../cover/direction';
 import { buildDocx, type DocxLayout } from '../docx/write';
 import { decodePng, encodePng, flattenAlpha } from '../image/png';
-import { ebookCoverSourceProblem, formatPreflight, manuscriptChecks, preflightCover, preflightEpub, preflightInterior, remarkCheck, summarise, type EbookCoverSource, type ManuscriptDoc, type PreflightReport } from '../preflight/index';
+import { platformAcceptsLanguage } from '../metadata/platforms';
+import { ebookCoverSourceProblem, formatPreflight, languageInWords, manuscriptChecks, preflightCover, preflightEpub, preflightInterior, remarkCheck, summarise, type EbookCoverSource, type ManuscriptDoc, type PreflightReport } from '../preflight/index';
 import type { PlatformSpec } from '../specs/schema';
 import { assembleBook, type AlsoByGroup, type AssembledBook, type BuildWarning } from './assemble';
 import { retireOlderExports } from './results';
@@ -349,7 +350,7 @@ async function takeOwnPdf(ctx: BuildContext, source: string, rel: string, interi
 /** Use a finished interior PDF of the publisher's own for a print edition. The book is saved. */
 export async function chooseOwnInterior(ctx: BuildContext, formatId: string, source: string): Promise<{ ok: boolean; problem?: string; own?: OwnPdf }> {
   const format = getFormat(ctx.project.book, formatId);
-  if (format.type === 'ebook') throw new Error('An ebook is made from the manuscript. Choose a paperback or hardcover edition for an interior PDF.');
+  if (format.type === 'ebook') throw new Error('An ebook is made from the manuscript. Choose a paperback or hardcover format for an interior PDF.');
   const res = await takeOwnPdf(ctx, source, ownPdfPath(formatId, 'interior'), true);
   if (!res.ok) return res;
   format.ownInterior = res.own;
@@ -360,7 +361,7 @@ export async function chooseOwnInterior(ctx: BuildContext, formatId: string, sou
 /** Use a finished cover PDF of the publisher's own for an edition, platform and cover kind. The book is saved. */
 export async function chooseOwnCover(ctx: BuildContext, target: { formatId: string; platform: PlatformId; kind: CoverKind }, source: string): Promise<{ ok: boolean; problem?: string; own?: OwnPdf }> {
   const format = getFormat(ctx.project.book, target.formatId);
-  if (format.type === 'ebook') throw new Error('An ebook has no print cover. Choose a paperback or hardcover edition.');
+  if (format.type === 'ebook') throw new Error('An ebook has no print cover. Choose a paperback or hardcover format.');
   const res = await takeOwnPdf(ctx, source, ownPdfPath(target.formatId, { platform: target.platform, kind: target.kind }), false);
   if (!res.ok) return res;
   format.ownCovers = { ...(format.ownCovers ?? {}), [`${target.platform}/${target.kind}`]: res.own };
@@ -374,7 +375,7 @@ export async function chooseOwnCover(ctx: BuildContext, target: { formatId: stri
  * folder and checked there.
  */
 export async function checkOwnInterior(ctx: BuildContext, formatId: string, platform: PlatformId): Promise<{ interior: InteriorExport; report: PreflightReport }> {
-  if (!ownInteriorInUse(getFormat(ctx.project.book, formatId))) throw new Error('This edition is typeset from the manuscript; it has no interior PDF of your own to check.');
+  if (!ownInteriorInUse(getFormat(ctx.project.book, formatId))) throw new Error('This format is typeset from the manuscript; it has no interior PDF of your own to check.');
   const outFile = ctx.project.path(LAYOUT.buildDir, `own-${formatId}-${platform}`, 'interior.pdf');
   const interior = await exportInterior(ctx, { formatId, platform, outFile });
   return { interior, report: await preflightInteriorFile(ctx, interior, platform) };
@@ -404,9 +405,12 @@ export interface InteriorPreviewExport extends InteriorPreview {
 export async function previewInterior(ctx: BuildContext, req: InteriorPreviewRequest): Promise<InteriorPreviewExport> {
   const { project, specs, host } = ctx;
   const format = getFormat(project.book, req.formatId);
-  if (format.type === 'ebook') throw new Error('The ebook edition has no pages to preview. Choose a paperback or hardcover edition.');
+  if (format.type === 'ebook') throw new Error('The ebook has no pages to preview. Choose a paperback or hardcover format.');
   const type = format.type;
-  const platforms = (req.platforms ?? format.platforms).filter((p) => specs.platforms[p]?.print?.formats[type]);
+  const ticked = (req.platforms ?? format.platforms).filter((p) => specs.platforms[p]?.print?.formats[type]);
+  // A platform that does not accept the book's language for this format will not print it: its rules and its name are left out.
+  const platforms = ticked.filter((p) => platformAcceptsLanguage(specs.platforms[p], type, project.book.language));
+  const refused = ticked.filter((p) => !platforms.includes(p)).map((p) => specs.platforms[p]!.displayName);
   const rules = combinedRules(specs, platforms, type);
   const problems: string[] = [];
   let trim: { id: string; widthIn: number; heightIn: number } | null = null;
@@ -419,7 +423,11 @@ export async function previewInterior(ctx: BuildContext, req: InteriorPreviewReq
     // No platform offers this size: still show the pages, so the design can be judged.
     const m = /^([\d.]+)x([\d.]+)$/.exec(format.trim);
     trim = { id: format.trim, widthIn: m ? Number(m[1]) : 6, heightIn: m ? Number(m[2]) : 9 };
-    if (platforms.length === 0) problems.push('No print platform is selected for this edition, so general print rules are used for the preview.');
+    if (platforms.length === 0) {
+      problems.push(refused.length
+        ? `${refused.join(' and ')} ${refused.length === 1 ? 'does' : 'do'} not accept ${type}s in ${languageInWords(project.book.language)}, so general print rules are used for the preview.`
+        : 'No print platform is ticked for this format, so general print rules are used for the preview.');
+    }
   }
   const assembled = await assembleProject(ctx, { formatId: req.formatId, criticView: req.criticView });
   const known = platforms.length ? await lastPageCount(ctx, req.formatId, platforms[0]) : null;
@@ -752,7 +760,7 @@ export async function planCover(ctx: BuildContext, target: CoverTarget): Promise
   const format = getFormat(ctx.project.book, target.formatId);
   const spec = ctx.specs.platforms[target.platform];
   if (!spec?.print) throw new Error(missingRulesMessage(target.platform, 'print'));
-  if (format.type === 'ebook') throw new Error('Choose a paperback or hardcover edition for a print cover.');
+  if (format.type === 'ebook') throw new Error('Choose a paperback or hardcover format for a print cover.');
   let pages = target.pages ?? (await lastPageCount(ctx, target.formatId, target.platform));
   if (!pages) {
     const interior = await exportInterior(ctx, { formatId: target.formatId, platform: target.platform });

@@ -34,11 +34,14 @@ export function ListingTab() {
   const toastError = useStore((s) => s.toastError);
   const rememberForBook = useStore((s) => s.rememberForBook);
   const recallForBook = useStore((s) => s.recallForBook);
+  const publisher = useStore((s) => s.publisher);
   const [listing, setListing] = useState<Listing | null>(null);
+  // The first paragraph of the book's About the Author page, when it has one.
+  const [aboutPage, setAboutPage] = useState('');
   const [thema, setThema] = useState<ThemaEntry[]>([]);
   const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState<ListingSheet | null>(null);
-  // The sheet chosen last time for this book ("listingSheet": "<edition id>|<platform>") comes back.
+  // The sheet chosen last time for this book ("listingSheet": "<format id>|<platform>") comes back.
   const [target, setTarget] = useState<{ formatId: string; platform: PlatformId } | null>(() => {
     const [formatId, platform] = recallForBook<string>('listingSheet', '').split('|');
     return formatId && platform ? { formatId, platform: platform as PlatformId } : null;
@@ -55,9 +58,11 @@ export function ListingTab() {
   useEffect(() => {
     void (async () => {
       const loaded = await loadListing(project);
-      // An empty "About the author" is filled from the About the Author page.
+      // An empty "About the author" is filled from the About the Author page, or else from Settings, Publisher (as the Cover screen does).
       const sources = await readBackCoverSources(project).catch(() => null);
-      const filled = sources ? fillListingBio(loaded, sources.aboutPage) : null;
+      const page = sources?.aboutPage ?? '';
+      setAboutPage(page);
+      const filled = fillListingBio(loaded, page || (useStore.getState().publisher?.authorBio ?? '').trim());
       if (filled) {
         setListing(filled);
         void trackSave('listing', saveListing(project, filled), { what: 'The listing could not be saved.' });
@@ -132,7 +137,7 @@ export function ListingTab() {
       await saveListing(project, listing);
       const settings = await loadPricing(project);
       const res = await exportListingFiles(await buildContext(), listing, settings);
-      toast('ok', `${res.files.length} files written to the exports folder: a listing sheet for each edition and platform, and one ONIX file.`);
+      toast('ok', `${res.files.length} files written to the exports folder: a listing sheet for each format and platform, and one ONIX file.`);
       void host.ui?.revealPath(res.onixPath);
     } catch (e) {
       toastError('The listing sheets and the ONIX file were not written.', e);
@@ -159,6 +164,8 @@ export function ListingTab() {
   issues.sort((a, b) => order[a.issue.severity] - order[b.issue.severity]);
   const problems = checked ? sendOutProblems(book, specs?.platforms ?? {}, checked.register ?? null, checked.plan) : [];
   const bioFromPage = listing.authorBioFrom === 'about-page' && listing.authorBio.trim() !== '';
+  // A book without an About the Author page takes the text of Settings, Publisher.
+  const bioFromSettings = bioFromPage && !aboutPage && Boolean(publisher);
 
   return (
     <div style={{ maxWidth: 1180, margin: '0 auto' }}>
@@ -184,7 +191,8 @@ export function ListingTab() {
             <div style={{ height: 10 }} />
             <Field
               label="About the author" name="listing.authorBio"
-              hint={bioFromPage ? 'Taken from your About the Author page. Edit it here to use different words.' : "For IngramSpark's contributor biography and for ONIX."}
+              hint={bioFromSettings ? 'Taken from Settings, Publisher, About the author. Edit it here to use different words for this book.'
+                : bioFromPage ? 'Taken from your About the Author page. Edit it here to use different words.' : "For IngramSpark's contributor biography and for ONIX."}
             >
               <textarea className="textarea" rows={3} value={listing.authorBio} onChange={(e) => change((l) => { l.authorBio = e.target.value; l.authorBioFrom = e.target.value.trim() ? '' : 'none'; })} />
             </Field>

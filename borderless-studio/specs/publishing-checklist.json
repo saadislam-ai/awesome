@@ -198,7 +198,7 @@
         "ebook"
       ],
       "title": "Deposit the ebook with the National Library of Australia through NED",
-      "detail": "Within one month of publication, upload one DRM free copy (EPUB preferred, under 1 GB) at National edeposit using the ebook ISBN. This also meets the digital deposit for the State Library of NSW, and the NLA then does not need the print edition.",
+      "detail": "Within one month of publication, upload one DRM free copy (EPUB preferred, under 1 GB) at National edeposit using the ebook ISBN. This also meets the digital deposit for the State Library of NSW, and the NLA then does not need a printed copy.",
       "url": "https://ned.gov.au/ned/",
       "_meta": {
         "verified": true,
@@ -217,7 +217,7 @@
         "hardcover"
       ],
       "title": "Send one printed copy to the National Library of Australia if there is no ebook",
-      "detail": "Within one month of publication (Copyright Act 1968). Address: Legal Deposit, National Library of Australia, Parkes Place, Canberra ACT 2600. Not needed when the ebook edition was deposited through NED.",
+      "detail": "Within one month of publication (Copyright Act 1968). Address: Legal Deposit, National Library of Australia, Parkes Place, Canberra ACT 2600. Not needed when the ebook was deposited through NED.",
       "url": "https://www.library.gov.au/services/publishers-and-self-publishers/legal-deposit",
       "_meta": {
         "verified": true,
@@ -255,7 +255,7 @@
         "paperback",
         "hardcover"
       ],
-      "title": "Offer the print edition to the University of Sydney Library",
+      "title": "Offer the printed book to the University of Sydney Library",
       "detail": "NSW legal deposit also names the University of Sydney Library. Offer the title through its legal deposit form; the library replies with what to send.",
       "url": "https://www.library.sydney.edu.au/",
       "_meta": {

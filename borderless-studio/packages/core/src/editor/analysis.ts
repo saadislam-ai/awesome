@@ -54,9 +54,68 @@ function syllables(word: string): number {
 
 interface Sentence { from: number; to: number; words: number }
 
+/**
+ * The paragraphs of a document, counted as they are printed: every line of
+ * prose is a paragraph, unless the line before ends with a line break (a
+ * backslash or two spaces). A stanza of verse or a typed passage (lines up to
+ * an empty line) counts once. Headings, tables, code and notes are not
+ * paragraphs of the text.
+ */
+export function countParagraphs(source: string, masked = maskMarkdown(source, { hideDeletions: true })): number {
+  const src = source.split('\n');
+  const shown = masked.split('\n');
+  const keep: boolean[] = [];
+  let fence: string | null = null;
+  let inNote = false;
+  let goesOn = false;
+  let inStanza = false;
+  let count = 0;
+  for (let i = 0; i < src.length; i++) {
+    const line = src[i];
+    if (fence) {
+      if (line.trimStart().startsWith(fence)) fence = null;
+      continue;
+    }
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      fence = f[1];
+      goesOn = false;
+      continue;
+    }
+    const open = /^\s*:{3,}\s*([A-Za-z][\w-]*)/.exec(line);
+    if (open || /^\s*:{3,}\s*$/.test(line)) {
+      if (open) keep.push(/^(?:verse|typed)$/i.test(open[1]));
+      else keep.pop();
+      goesOn = inStanza = false;
+      continue;
+    }
+    if (!line.trim()) {
+      goesOn = inStanza = false;
+      if (!/^(?: {4}|\t)/.test(src[i + 1] ?? '')) inNote = false;
+      continue;
+    }
+    if (/^\[\^[^\]]+\]:/.test(line)) inNote = true;
+    else if (inNote && !/^(?: {4}|\t)/.test(line)) inNote = false;
+    const prose = /\p{L}/u.test(shown[i] ?? '');
+    const block = /^\s{0,3}(?:#{1,6}(?:\s|$)|\||::|=+\s*$|-+\s*$)/.test(line);
+    if (inNote || block || !prose) {
+      goesOn = false;
+      continue;
+    }
+    if (keep.some(Boolean)) {
+      if (!inStanza) count++;
+      inStanza = true;
+      continue;
+    }
+    if (!goesOn) count++;
+    goesOn = /(?:\\| {2,})$/.test(line);
+  }
+  return count;
+}
+
 function sentencesOf(masked: string): Sentence[] {
   const out: Sentence[] = [];
-  const re = /[^.!?\u2026\n]+(?:[.!?\u2026]+["'\u201D\u2019)]*|\n\n|$)/g;
+  const re = /[^.!?\u2026\n]+(?:[.!?\u2026]+["'\u201D\u2019)]*|\n|$)/g;
   for (const m of masked.matchAll(re)) {
     const text = m[0];
     const words = (text.match(WORD_RE) ?? []).length;
@@ -81,7 +140,7 @@ export function analyseStyle(source: string, opts: StyleOptions = {}): StyleRepo
   const findings: Finding[] = [];
   const tokens = [...masked.matchAll(WORD_RE)].map((m) => ({ word: m[0], from: m.index, to: m.index + m[0].length }));
   const sentences = sentencesOf(masked);
-  const paragraphs = masked.split(/\n\s*\n/).filter((p) => /[\p{L}]/u.test(p)).length;
+  const paragraphs = countParagraphs(source, masked);
   const longLimit = opts.longSentenceWords ?? 40;
   const counts = { adverbs: 0, passive: 0, fillers: 0, longSentences: 0, repeats: 0, cliches: 0 };
 

@@ -20,11 +20,13 @@ import { BookTitle } from '../App';
 import { FailNotice, Field, Seg } from '../ui/kit';
 import { describeFailure } from '../ui/errors';
 import { FileImage } from '../ui/FileImage';
+import { FileName, PathText } from '../ui/PathText';
 import { IngramSpineFields } from '../ui/IngramSpine';
 import { PreflightList, PreflightVerdict } from '../ui/PreflightList';
 import { usePictureChooser } from '../ui/PdfPicture';
 import { SaveSign } from '../ui/SaveSign';
 import { saveBookNow } from '../ui/useBook';
+import { coverTarget, formatChanged, madePictureState, type ShownFormat } from './coverResults';
 
 function Colour(props: { label: string; value: string | null; fallback?: string; optional?: boolean; onChange: (v: string | null) => void }) {
   const value = props.value ?? props.fallback ?? '#000000';
@@ -72,6 +74,8 @@ type ArtSize = { path: string; px: PixelSize } | null;
 export function CoverView() {
   const project = useStore((s) => s.project)!;
   const specs = useStore((s) => s.specs);
+  // The author text of Settings, Publisher: used when the book has no About the Author page and no author text in its listing.
+  const publisherBio = useStore((s) => s.publisher?.authorBio ?? '').trim();
   const host = useStore((s) => s.host);
   const buildContext = useStore((s) => s.buildContext);
   const toast = useStore((s) => s.toast);
@@ -131,8 +135,15 @@ export function CoverView() {
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<{ cover: CoverExport; preflight: PreflightReport } | null>(null);
   // The ebook covers made, with the size of the front picture they were made from.
-  const [ebook, setEbook] = useState<{ list: (EbookCoverResult & { platform: PlatformId })[]; stamp: number; front: PixelSize | null }>({ list: [], stamp: 0, front: null });
-  const [mockup, setMockup] = useState<{ path: string; stamp: number } | null>(null);
+  // Changes made on this screen to the design, the sizes or the cover PDF: a picture made at an earlier count is out of date.
+  const [changes, setChanges] = useState(0);
+  const [ebook, setEbook] = useState<{ list: (EbookCoverResult & { platform: PlatformId })[]; stamp: number; front: PixelSize | null; changes: number }>({ list: [], stamp: 0, front: null, changes: 0 });
+  // The 3D picture, with the format, platform and kind of cover it shows.
+  const [mockup, setMockup] = useState<{ path: string; stamp: number; changes: number; target: string } | null>(null);
+  const targetKey = coverTarget(format?.id, platform, kind);
+  // A 3D picture of another format, platform or kind of cover is not shown (it is still in the exports folder).
+  const mockupState = mockup ? madePictureState(mockup, { changes, target: targetKey }) : 'hidden';
+  const showMockup = Boolean(mockup && !ebookMode && mockupState !== 'hidden');
   const [art, setArt] = useState<{ front: ArtSize; wrap: ArtSize }>({ front: null, wrap: null });
   const [artRun, setArtRun] = useState(0);
   const request = useRef(0);
@@ -154,7 +165,8 @@ export function CoverView() {
         const loaded = await loadCoverDesign(project);
         const found = await readBackCoverSources(project).catch(() => null);
         if (!alive) return;
-        const filled = found ? fillBackCover(loaded, found) : loaded;
+        const settingsBio = (useStore.getState().publisher?.authorBio ?? '').trim();
+        const filled = found ? fillBackCover(loaded, { ...found, listingBio: found.listingBio || settingsBio }) : loaded;
         setSources(found);
         setDesign(filled);
         if (filled !== loaded) {
@@ -248,14 +260,17 @@ export function CoverView() {
 
   // Redraw shortly after the spine width, the template size or the ISBN is changed on this screen or elsewhere.
   const bookKey = format && !ebookMode ? JSON.stringify([format.isbn, format.platformOptions.ingramspark ?? null, format.trim, format.paper, format.ink, format.binding]) : '';
-  const drawnKey = useRef(bookKey);
+  const drawnKey = useRef<ShownFormat>({ id: format?.id ?? '', key: bookKey });
   useEffect(() => {
-    if (bookKey === drawnKey.current) return;
-    drawnKey.current = bookKey;
+    if (bookKey === drawnKey.current.key) return;
+    const shown = { id: format?.id ?? '', key: bookKey };
+    if (formatChanged(drawnKey.current, shown)) setChanges((n) => n + 1);
+    drawnKey.current = shown;
     const t = window.setTimeout(() => { if (design) void draw(design); }, 500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey]);
+  useEffect(() => { if (ownRev) setChanges((n) => n + 1); }, [ownRev]);
 
   // Check the publisher's own cover PDF against what the platform needs for this format and page count.
   // It waits for the preview's layout, so the interior is never built twice at the same time for the page count.
@@ -323,6 +338,7 @@ export function CoverView() {
     fn(next);
     setDesign(next);
     setResult(null);
+    setChanges((n) => n + 1);
     markPending('cover');
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
@@ -409,13 +425,14 @@ export function CoverView() {
 
   const buildEbook = async () => {
     if (!design) return;
+    const madeAt = changes;
     setBuilding(true);
     try {
       if (!(await flush())) return;
       const ctx = await buildContext();
       const list: (EbookCoverResult & { platform: PlatformId })[] = [];
       for (const p of ebookPlatforms) list.push(await exportEbookCover(ctx, { formatId: ebookFormat?.id, platform: p, design }));
-      setEbook({ list, stamp: Date.now(), front: art.front && art.front.path === design.art.front ? art.front.px : null });
+      setEbook({ list, stamp: Date.now(), front: art.front && art.front.path === design.art.front ? art.front.px : null, changes: madeAt });
       const failed = list.find((r) => !r.ok);
       toast(failed ? 'warn' : 'ok', failed ? (failed.warnings[0]?.message ?? 'An ebook cover could not be made.') : list.length > 1 ? 'The ebook covers are in the exports folder.' : 'The ebook cover is in the exports folder.');
     } catch (e) {
@@ -431,12 +448,14 @@ export function CoverView() {
       refuseSpine();
       return;
     }
+    const madeAt = changes;
+    const target = targetKey;
     setBuilding(true);
     try {
       if (!(await flush())) return;
       const res = await exportMockup(await buildContext(), { formatId: format.id, platform, kind: kind === 'dust-jacket' ? 'dust-jacket' : kind });
       if (res.ok) {
-        setMockup({ path: res.whitePath, stamp: Date.now() });
+        setMockup({ path: res.whitePath, stamp: Date.now(), changes: madeAt, target });
         toast('ok', 'The 3D pictures are in the exports folder (one see-through, one on white).');
       } else {
         toastError('The 3D picture could not be made.', res.warnings.find((w) => w.severity === 'fail')?.message ?? 'The cover could not be laid out.');
@@ -495,10 +514,15 @@ export function CoverView() {
     ? 'Taken from the description on Publish, Listing. Change it here to use other words on the cover; the description stays as it is.'
     : null;
   const offerListing = Boolean(sources?.description && design.back.blurbFrom !== 'listing' && design.back.blurb.trim() !== sources.description);
-  const bioSource = sources?.aboutPage ? { text: sources.aboutPage, from: 'about-page' as const, label: 'Use the About the Author page' } : sources?.listingBio ? { text: sources.listingBio, from: 'listing' as const, label: 'Use the author text of the listing' } : null;
+  const bioSource = sources?.aboutPage ? { text: sources.aboutPage, from: 'about-page' as const, label: 'Use the About the Author page' }
+    : sources?.listingBio ? { text: sources.listingBio, from: 'listing' as const, label: 'Use the author text of the listing' }
+      : publisherBio ? { text: publisherBio, from: 'listing' as const, label: 'Use the author text of Settings' } : null;
+  // The text came from Settings, Publisher (straight, or through a listing that took it from there).
+  const bioFromSettings = design.back.bioFrom === 'listing' && Boolean(publisherBio) && design.back.bio.trim() === publisherBio && (!sources?.listingBio || sources.listingBio === publisherBio);
   const bioNote = design.back.bio.trim()
     ? design.back.bioFrom === 'about-page' ? 'Taken from your About the Author page. Change it here to use other words on the cover; the page stays as it is.'
-      : design.back.bioFrom === 'listing' ? 'Taken from "About the author" on Publish, Listing. Change it here to use other words on the cover.' : null
+      : bioFromSettings ? 'Taken from Settings, Publisher, About the author. Change it here to use other words on this cover.'
+        : design.back.bioFrom === 'listing' ? 'Taken from "About the author" on Publish, Listing. Change it here to use other words on the cover.' : null
     : null;
   const offerBio = Boolean(bioSource && design.back.bioFrom !== bioSource.from && design.back.bio.trim() !== bioSource.text);
   const useListingText = () => { if (sources?.description) change((d) => { d.back.blurb = sources.description; d.back.blurbFrom = 'listing'; }); };
@@ -508,7 +532,7 @@ export function CoverView() {
   // The texts taken from the book when the screen was opened, while they are still as taken.
   const blurbTaken = Boolean(filled?.blurb && design.back.blurbFrom === 'listing');
   const bioTaken = Boolean(filled?.bio && (design.back.bioFrom === 'about-page' || design.back.bioFrom === 'listing'));
-  const bioPlace = design.back.bioFrom === 'about-page' ? 'your About the Author page' : 'the author text on Publish, Listing';
+  const bioPlace = design.back.bioFrom === 'about-page' ? 'your About the Author page' : bioFromSettings ? 'Settings, Publisher' : 'the author text on Publish, Listing';
   const filledText = blurbTaken && bioTaken
     ? `The back cover text was taken from the description on Publish, Listing, and "About the author" from ${bioPlace}. Change them on the left, under Back cover and spine, to use other words on the cover.`
     : blurbTaken ? 'The back cover text was taken from the description on Publish, Listing. Change it on the left, under Back cover and spine, to use other words on the cover.'
@@ -557,7 +581,7 @@ export function CoverView() {
                 {own ? (
                   <div style={{ marginTop: 10 }}>
                     <div className="row wrap">
-                      <FileText size={14} /><b className="selectable">{own.name || basename(own.file)}</b>
+                      <FileText size={14} /><b className="selectable"><FileName name={own.name || basename(own.file)} /></b>
                       <span className="small dim">{own.widthIn} x {own.heightIn} in, {own.pages === 1 ? '1 page' : `${own.pages} pages`}</span>
                       <div className="grow" />
                       <button className="btn small" disabled={ownBusy} onClick={() => void chooseOwn()}><FileUp size={13} /> Choose another file</button>
@@ -577,7 +601,7 @@ export function CoverView() {
                 ) : (
                   <div className="small dim" style={{ marginTop: 8 }}>
                     {ownRecord?.file
-                      ? `Your PDF "${ownRecord.name || basename(ownRecord.file)}" is kept in the book folder. Click "My own cover PDF" to use it again.`
+                      ? <>Your PDF &quot;<FileName name={ownRecord.name || basename(ownRecord.file)} />&quot; is kept in the book folder. Click &quot;My own cover PDF&quot; to use it again.</>
                       : 'Built from the design below. If a designer made the whole cover for you, click "My own cover PDF" and choose their file.'}
                   </div>
                 )}
@@ -807,7 +831,7 @@ export function CoverView() {
             {guides && ebookMode && preview && (
               <div className="preview-foot small dim"><span style={{ color: '#00965a' }}>Green dashes</span>: keep the title and the author&apos;s name inside, away from the edges. The guides are not in the ebook cover file.</div>
             )}
-            {(result || mockup || ebook.list.length > 0) && (
+            {(result || showMockup || ebook.list.length > 0) && (
               <div className="cover-results" aria-label="Files made">
                 {result && !ebookMode && (
                   <div className="cover-result">
@@ -822,19 +846,21 @@ export function CoverView() {
                         </>
                       )}
                     </div>
-                    {result.cover.pdfPath && <div className="small faint selectable" style={{ marginTop: 4 }}>{result.cover.pdfPath}</div>}
+                    {result.cover.pdfPath && <div className="small faint selectable" style={{ marginTop: 4 }}><PathText path={result.cover.pdfPath} /></div>}
                     <PreflightList report={result.preflight} />
                   </div>
                 )}
-                {mockup && !ebookMode && (
+                {showMockup && mockup && (
                   <div className="cover-result">
                     <div className="row"><b>3D picture</b><div className="grow" /><button className="btn small" onClick={() => void host.ui?.revealPath(mockup.path)}>Show in folder</button></div>
+                    {mockupState === 'before' && <BuiltBefore again="Make it again" busy={building} onAgain={() => void buildMockup()} />}
                     <FileImage path={mockup.path} version={mockup.stamp} alt="The book at an angle" className="cover-mockup" />
                   </div>
                 )}
                 {ebook.list.length > 0 && (
                   <div className="cover-result">
                     <b>{ebook.list.length > 1 ? 'Ebook covers' : 'Ebook cover'}</b>
+                    {madePictureState({ changes: ebook.changes, target: '' }, { changes, target: '' }) === 'before' && <BuiltBefore again={ebook.list.length > 1 ? 'Make them again' : 'Make it again'} busy={building} onAgain={() => void buildEbook()} />}
                     <div className="ebook-covers">
                       {ebook.list.map((e) => {
                         const small = e.ok && ebook.front ? judgeEbookPicture(ebook.front, { widthPx: e.widthPx, heightPx: e.heightPx }) : null;
@@ -859,5 +885,15 @@ export function CoverView() {
         </div>
       </div>
     </>
+  );
+}
+
+/** A picture made before the last change on this screen, marked the way Export marks a file built before a change. */
+function BuiltBefore(props: { again: string; busy: boolean; onAgain: () => void }) {
+  return (
+    <div className="row wrap small built-before">
+      <span className="export-stale"><AlertTriangle size={13} /> Built before your last change.</span>
+      <button type="button" className="btn small" disabled={props.busy} onClick={props.onAgain}>{props.again}</button>
+    </div>
   );
 }

@@ -1,3 +1,5 @@
+import { keepSpaceBreaks } from './lines';
+
 /** What every importer produces: a list of documents in reading order, ready to become binder items. */
 export interface ImportedItem {
   title: string;
@@ -47,7 +49,8 @@ export function kindFromTitle(title: string, seenChapter: boolean): ImportedItem
 
 /** Tidy Markdown produced by an importer: no trailing spaces, at most one blank line in a row, one newline at the end. */
 export function tidyMarkdown(md: string): string {
-  return md.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  // A line break typed as two spaces is kept, written with a backslash, before the spaces at line ends go.
+  return keepSpaceBreaks(md).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
 /** Characters that mean something in Markdown are escaped so imported prose reads as it was written. */

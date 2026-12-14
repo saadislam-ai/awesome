@@ -1,5 +1,6 @@
 /** Importing plain text and Markdown files, and turning HTML (from EPUBs) and RTF (from Scrivener) into Markdown. */
 import { emptyImport, escapeMarkdown, kindFromTitle, tidyMarkdown, type ImportedBook, type ImportedItem } from './model';
+import { brokenForWidth, joinWrappedBlock, unwrapMarkdown, wrapWidth } from './lines';
 import { parseXml, textOf, type XmlNode } from './xml';
 
 const CHAPTER_LINE = /^(chapter|part|book)\s+([ivxlcdm]+|\d+|[a-z-]+)\b.{0,80}$|^(prologue|epilogue|foreword|preface|introduction|acknowledge?ments|afterword|dedication|about the author)$/i;
@@ -8,7 +9,11 @@ function titleOf(fileName: string): string {
   return fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
 }
 
-/** Markdown: every level 1 heading starts a new document (level 2 when the file has no level 1 headings). */
+/**
+ * Markdown: every level 1 heading starts a new document (level 2 when the
+ * file has no level 1 headings). A file whose paragraphs are wrapped at a
+ * fixed width has each paragraph joined into one line, as the app writes it.
+ */
 export function importMarkdown(source: string, fileName = ''): ImportedBook {
   const out = emptyImport();
   const text = source.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '');
@@ -20,6 +25,7 @@ export function importMarkdown(source: string, fileName = ''): ImportedBook {
     out.title = /^title:\s*["']?(.+?)["']?\s*$/m.exec(fm[1])?.[1] ?? '';
     out.author = /^author:\s*["']?(.+?)["']?\s*$/m.exec(fm[1])?.[1] ?? '';
   }
+  body = unwrapMarkdown(body);
   const level = /^# \S/m.test(body) ? 1 : /^## \S/m.test(body) ? 2 : 0;
   const items: ImportedItem[] = [];
   let seenChapter = false;
@@ -45,25 +51,60 @@ export function importMarkdown(source: string, fileName = ''): ImportedBook {
   return out;
 }
 
+const SCENE_LINE = /^(\*\s*){3,}$|^#$|^-{3,}$|^~{3,}$/;
+/** A line that is a paragraph of its own however the file was wrapped: a chapter heading or a scene break. */
+const standsAlone = (line: string): boolean => (line.length < 90 && CHAPTER_LINE.test(line)) || SCENE_LINE.test(line);
+
+/**
+ * The paragraphs of a plain text file. With blank lines between paragraphs,
+ * the lines of each block are joined where the file was wrapped at a fixed
+ * width; shorter lines (verse, an address) keep their breaks, as "\n". With
+ * no blank lines, each line is a paragraph, unless the file was wrapped: then
+ * a line goes on with the next unless it ends short or the next is indented.
+ */
+export function plainTextParagraphs(text: string): string[] {
+  const lines = text.split('\n');
+  const pairsOf = (block: string[]): [string, string][] => {
+    const kept = block.map((l) => l.trim()).filter(Boolean);
+    const pairs: [string, string][] = [];
+    for (let i = 0; i + 1 < kept.length; i++) if (!standsAlone(kept[i]) && !standsAlone(kept[i + 1])) pairs.push([kept[i], kept[i + 1]]);
+    return pairs;
+  };
+  if (/\n\s*\n/.test(text.trim())) {
+    // A heading typed directly above its text is a block of its own.
+    const blocks = text.split(/\n\s*\n/).flatMap((b) => {
+      const ls = b.split('\n').filter((l) => l.trim());
+      return ls.length > 1 && standsAlone(ls[0].trim()) ? [[ls[0]], ls.slice(1)] : [ls];
+    });
+    const width = wrapWidth(blocks.flatMap(pairsOf));
+    return blocks.map((b) => joinWrappedBlock(b, width, standsAlone));
+  }
+  const width = wrapWidth(pairsOf(lines));
+  if (width === null) return lines.map((l) => l.trim());
+  const indents = lines.some((l) => /^\s+\S/.test(l));
+  const out: string[] = [];
+  let prev = '';
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) continue;
+    const goesOn = out.length > 0 && !standsAlone(t) && !standsAlone(prev) && brokenForWidth(prev, t, width) && !(indents && /^\s/.test(line));
+    if (goesOn) out[out.length - 1] += ` ${t}`;
+    else out.push(t);
+    prev = t;
+  }
+  return out;
+}
+
 /**
  * Plain text. Paragraphs are separated by blank lines, or by single line
- * breaks when the file has no blank lines; lines such as "Chapter 3" start a
- * new document; a line of asterisks is a scene break.
+ * breaks when the file has no blank lines; a file wrapped at a fixed width
+ * has the lines of each paragraph joined again. Lines such as "Chapter 3"
+ * start a new document; a line of asterisks is a scene break.
  */
 export function importPlainText(source: string, fileName = ''): ImportedBook {
   const out = emptyImport();
   const text = source.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').replace(/[ \t]+$/gm, '');
-  const blankSeparated = /\n\s*\n/.test(text.trim());
-  const lines = text.split('\n');
-  // In a file with blank lines between paragraphs, a single line break inside a paragraph is only where the
-  // typist's line ended: long lines are joined again. Short lines (verse, an address) keep their breaks.
-  const rejoin = (p: string): string => {
-    const parts = p.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (parts.length < 2) return parts.join('');
-    const wrapped = parts.slice(0, -1).some((l) => l.length >= 55);
-    return wrapped ? parts.join(' ') : parts.join('\n');
-  };
-  const paragraphs = blankSeparated ? text.split(/\n\s*\n/).map(rejoin) : lines.map((l) => l.trim());
+  const paragraphs = plainTextParagraphs(text);
   const items: ImportedItem[] = [];
   let current: { title: string; lines: string[] } = { title: '', lines: [] };
   let seenChapter = false;
@@ -79,7 +120,7 @@ export function importPlainText(source: string, fileName = ''): ImportedBook {
     if (oneLine && p.length < 90 && CHAPTER_LINE.test(p)) {
       flush();
       current = { title: p, lines: [] };
-    } else if (oneLine && /^(\*\s*){3,}$|^#$|^-{3,}$|^~{3,}$/.test(p)) current.lines.push('***');
+    } else if (oneLine && SCENE_LINE.test(p)) current.lines.push('***');
     else current.lines.push(escapeMarkdown(p).replace(/^\s+/gm, '').replace(/\n/g, '\\\n'));
   }
   flush();

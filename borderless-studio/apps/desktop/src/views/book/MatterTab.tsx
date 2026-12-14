@@ -14,7 +14,7 @@ import { trackSave } from '../../state/saving';
 const HINTS: Partial<Record<SectionKind, string>> = {
   'half-title': 'The title alone on the first page.',
   'title-page': 'Title, subtitle, author and imprint.',
-  copyright: 'Copyright notice, ISBN of the edition, publisher and edition statement.',
+  copyright: 'Copyright notice, the ISBN of the format, publisher and edition statement.',
   dedication: 'A short dedication on its own page.',
   epigraph: 'A quotation before the text. Put the source on the last line, after a hyphen.',
   toc: 'Built from the parts and chapters, with the real page numbers.',
@@ -124,7 +124,7 @@ export function MatterTab() {
 
       <div className="card">
         <h2>Copyright page</h2>
-        <p className="dim small">The page shows only the ISBN of the edition being built. Title, author, year, imprint and edition statement come from the Details tab.</p>
+        <p className="dim small">The page shows only the ISBN of the format being built, for example the paperback. Title, author, year, imprint and edition statement come from the Details tab.</p>
         <Field label="Rights statement">
           <textarea className="textarea" rows={4} value={book.copyright.rightsStatement} onChange={(e) => update((b) => { b.copyright.rightsStatement = e.target.value; })} />
         </Field>

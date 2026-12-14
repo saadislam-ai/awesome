@@ -344,7 +344,7 @@ function QuickForm(props: { file: string; text: string; onChange: (next: string)
   const rates = quickRates(props.text, type);
   return (
     <details className="spec-quick" open>
-      <summary><b>Printing costs and royalties</b> <span className="dim small">(the numbers that change most)</span></summary>
+      <summary><b>{props.file === 'ingramspark.json' ? 'Printing costs, wholesale discount and fee' : 'Printing costs and royalties'}</b> <span className="dim small">(the numbers that change most)</span></summary>
       <div className="row wrap" style={{ gap: 8, margin: '8px 0' }}>
         <select className="select small" style={{ width: 'auto' }} aria-label="Format" value={type} onChange={(e) => setType(e.target.value as 'paperback' | 'hardcover')}>
           <option value="paperback">Paperback</option>

@@ -14,6 +14,7 @@ import {
 } from '@borderless/core';
 import { useStore } from '../state/store';
 import { Modal, fmtNumber } from '../ui/kit';
+import { PathText } from '../ui/PathText';
 
 const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${fmtNumber(Math.max(1, Math.round(bytes / 1024)))} KB`);
 /** "Backup of 14 Dec 2026, 09:12 (automatic)". */
@@ -157,7 +158,7 @@ export function RestoreDialog(props: { book?: BookSummary; onClose: () => void }
           A backup is restored as a separate book, with "restored copy" and the date of the backup in its title. Your books are not changed.
         </p>
       )}
-      <div className="small faint" style={{ marginBottom: 8 }}>Backup folder: <span className="selectable">{dir}</span></div>
+      <div className="small faint" style={{ marginBottom: 8 }}>Backup folder: <PathText className="selectable" path={dir} /></div>
       {backups === null ? (
         <div className="row small dim" role="status"><Loader2 size={14} className="spin" /> Looking for backups...</div>
       ) : backups.length === 0 ? (

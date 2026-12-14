@@ -46,7 +46,7 @@ export async function loadLargePrintSpec(host: Host, bundledSpecsDir: string, us
 
 export interface LargePrintInput {
   spec: LargePrintSpec;
-  /** The design as built for this edition (book design with the edition's own settings applied). */
+  /** The design as built for this format (book design with the format's own settings applied). */
   design: Design;
   format: Pick<BookFormat, 'coverFinish' | 'label'>;
   /** Number of passages in italics in the text, when known. */
@@ -69,7 +69,7 @@ export function largePrintChecks(input: LargePrintInput): Check[] {
 
   const size = design.fontSizePt;
   if (size < r.minBodySizePt) {
-    add({ id: 'lp-size', title: 'Large print: type size', status: 'fail', detail: `The body text is set in ${pt(size)}. Large print starts at ${pt(r.minBodySizePt)}; ${pt(r.idealBodySizePt)} is the size to aim for.`, fix: `Set the type size of this edition to at least ${r.minBodySizePt} pt. ${where}` });
+    add({ id: 'lp-size', title: 'Large print: type size', status: 'fail', detail: `The body text is set in ${pt(size)}. Large print starts at ${pt(r.minBodySizePt)}; ${pt(r.idealBodySizePt)} is the size to aim for.`, fix: `Set the type size of the large print format to at least ${r.minBodySizePt} pt. ${where}` });
   } else if (size < r.idealBodySizePt) {
     add({ id: 'lp-size', title: 'Large print: type size', status: 'info', detail: `The body text is set in ${pt(size)}, which meets the minimum of ${pt(r.minBodySizePt)}. ${pt(r.idealBodySizePt)} is the size the guidance prefers, at the price of more pages.` });
   } else {
@@ -77,15 +77,15 @@ export function largePrintChecks(input: LargePrintInput): Check[] {
   }
 
   add(design.lineHeight < r.minLineHeight
-    ? { id: 'lp-leading', title: 'Large print: line spacing', status: 'warn', detail: `Lines are set ${design.lineHeight} times the type size apart. Lines closer than ${r.minLineHeight} are hard to tell apart for readers with low vision.`, fix: `Set the line height of this edition to ${r.minLineHeight} or more. ${where}` }
+    ? { id: 'lp-leading', title: 'Large print: line spacing', status: 'warn', detail: `Lines are set ${design.lineHeight} times the type size apart. Lines closer than ${r.minLineHeight} are hard to tell apart for readers with low vision.`, fix: `Set the line height of the large print format to ${r.minLineHeight} or more. ${where}` }
     : { id: 'lp-leading', title: 'Large print: line spacing', status: 'pass', detail: `Lines are set ${design.lineHeight} times the type size apart.` });
 
   add(design.justify && !r.allowJustified
-    ? { id: 'lp-align', title: 'Large print: alignment', status: 'warn', detail: 'The text is justified (both edges straight). That makes the spaces between words uneven, which is tiring to follow in large type.', fix: `Switch justification off for this edition, so lines are even on the left only. ${where}` }
+    ? { id: 'lp-align', title: 'Large print: alignment', status: 'warn', detail: 'The text is justified (both edges straight). That makes the spaces between words uneven, which is tiring to follow in large type.', fix: `Switch justification off for the large print format, so lines are even on the left only. ${where}` }
     : { id: 'lp-align', title: 'Large print: alignment', status: 'pass', detail: design.justify ? 'The text is justified.' : 'The text is aligned to the left, with even spaces between words.' });
 
   add(design.hyphenate && !r.allowHyphenation
-    ? { id: 'lp-hyphens', title: 'Large print: words split at line ends', status: 'warn', detail: 'Hyphenation is on, so words are split across two lines. Readers who use magnification see only part of a line at a time and lose split words.', fix: `Switch hyphenation off for this edition. ${where}` }
+    ? { id: 'lp-hyphens', title: 'Large print: words split at line ends', status: 'warn', detail: 'Hyphenation is on, so words are split across two lines. Readers who use magnification see only part of a line at a time and lose split words.', fix: `Switch hyphenation off for the large print format. ${where}` }
     : { id: 'lp-hyphens', title: 'Large print: words split at line ends', status: 'pass', detail: design.hyphenate ? 'Words may be split at line ends.' : 'Words are not split at line ends.' });
 
   const face = fontInfo(design.bodyFont);

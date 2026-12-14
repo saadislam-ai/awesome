@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { strToU8, unzipSync, zipSync, strFromU8 } from 'fflate';
 import {
-  addImportToProject, bundledSpecsDir, cleanTitle, createBook, exportDocx, exportEpub, htmlToMarkdown, importDocx, importEpub, importFile, importMarkdown,
+  addImportToProject, bundledSpecsDir, cleanTitle, createBook, exportDocx, exportEpub, htmlToMarkdown, importDocx, importEpub, importFile, importMarkdown, fillNewBookFromImport,
   importPlainText, loadSpecs, openBook, roundedWordCount, rtfToMarkdown, textNodes, type BuildContext,
 } from '@borderless/core';
 import { NodeHost, REPO_ROOT } from '../src/nodeHost';
@@ -249,5 +249,31 @@ describe('other importers', () => {
     expect(await project.readDoc(front.children!.find((n) => n.kind === 'dedication')!.id)).toBe('For you.\n');
     expect(textNodes(project.binder).length).toBeGreaterThan(before);
     await expect(importFile(host, `${tmp}/nothing.xyz`)).rejects.toThrow(/cannot be imported/);
+  });
+
+  it('makes a chapter without scene breaks a plain chapter, and one with breaks a chapter in scenes, and the book still builds', async () => {
+    const project = await createBook(host, { parentDir: tmp, title: 'Scenes', author: 'A. Writer', genre: 'novel' });
+    const md = '# Chapter One: The Ferry\n\nOne paragraph.\nAnother paragraph.[^a]\n\n[^a]: A note on the ferry.\n\n# Chapter Two: Rain\n\nFirst scene.[^b]\n\n* * *\n\nSecond scene.\n\n***\n\nThird scene.\n\n[^b]: A note on the first scene.\n';
+    const summary = await fillNewBookFromImport(project, importMarkdown(md, 'scenes.md'));
+    expect(summary.chapters).toBe(2);
+    const body = project.binder.roots.find((r) => r.role === 'body')!;
+    const [one, two] = body.children!;
+    // A plain chapter, as New chapter makes it: its text is in the chapter itself.
+    expect(one).toMatchObject({ type: 'chapter', kind: 'chapter', title: 'The Ferry', numbered: true });
+    expect(one.children ?? []).toHaveLength(0);
+    expect(await project.readDoc(one.id)).toBe('One paragraph.\nAnother paragraph.[^a]\n\n[^a]: A note on the ferry.\n');
+    // A chapter in scenes, each note with its scene.
+    expect(two.file).toBeUndefined();
+    expect(two.children!.map((s) => `${s.kind}:${s.title}`)).toEqual(['scene:Scene 1', 'scene:Scene 2', 'scene:Scene 3']);
+    expect(await project.readDoc(two.children![0].id)).toBe('First scene.[^b]\n\n[^b]: A note on the first scene.\n');
+    expect(await project.readDoc(two.children![2].id)).toBe('Third scene.\n');
+    const reopened = await openBook(host, project.dir);
+    const built = await exportEpub({ ...ctx, project: reopened }, { formatId: 'ebook', skipCheck: true, outFile: `${tmp}/scenes.epub` });
+    expect(built.ok).toBe(true);
+    const xhtml = Object.entries(unzipSync(built.result.bytes)).filter(([n]) => n.endsWith('.xhtml')).map(([, b]) => strFromU8(b)).join('\n');
+    expect(xhtml).toContain('A note on the ferry.');
+    expect(xhtml).toContain('A note on the first scene.');
+    expect(xhtml).not.toContain('[^');
+    expect(xhtml).toContain('Third scene.');
   });
 });

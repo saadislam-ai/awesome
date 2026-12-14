@@ -516,14 +516,17 @@
     "pageCount": {
       "multiple": 2,
       "lastPageBlank": false,
+      "blankPages": "Amazon KDP refuses books with too many blank pages: no more than 4 in a row at the start or in the middle, and no more than 10 at the end.",
       "_meta": {
         "verified": true,
         "sources": [
           "kdp-G201857950",
           "kdp-G202176900",
-          "kdp-GX56BFPW4BKNPGFW"
+          "kdp-GX56BFPW4BKNPGFW",
+          "kdp-G201834260",
+          "kdp-G202145060"
         ],
-        "note": "KDP rounds the page count up to an even number. An update that changes the page count by more than 10% needs a new edition."
+        "note": "KDP rounds the page count up to an even number. An update that changes the page count by more than 10% needs a new edition. The limit on blank pages in a row (4 at the start or in the middle, 10 at the end) is from the manuscript checklist; \"Excessive blank pages\" is listed among the reasons a file is sent back."
       }
     },
     "interiorFile": {
@@ -4675,7 +4678,7 @@
         "uk",
         "yi"
       ],
-      "note": "Bengali (Bangla) is not supported for print. KDP states that paperback publishing for Indian languages is not available. Japanese paperbacks are only printed for Amazon.co.jp. Arabic and Persian are ebook only at KDP, and Urdu is not on any KDP language list."
+      "note": "Bengali (Bangla) is not supported for print. KDP states that paperback publishing for Indian languages is not available. Japanese paperbacks are only printed for Amazon.co.jp. Arabic books are ebook only at KDP. Persian books are ebook only at KDP. Urdu is not on any KDP language list."
     },
     "hardcover": {
       "supported": [

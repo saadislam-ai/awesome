@@ -70,6 +70,8 @@ export function placeOf(c: Check, where: ReportWhere, opts: { supplied?: boolean
       return formats(f, 'ink');
     case 'title':
       return details('title');
+    case 'running-head':
+      return details('runningTitle');
     case 'author':
       return details('author');
     case 'build-logo-missing':
@@ -78,6 +80,7 @@ export function placeOf(c: Check, where: ReportWhere, opts: { supplied?: boolean
       return details('logo');
     case 'margin-inside':
     case 'margin-outer':
+    case 'text-edge':
     case 'build-gutter':
       return supplied ? null : design('margins');
     case 'font-size':

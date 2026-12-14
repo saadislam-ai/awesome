@@ -20,7 +20,7 @@ export const SPEC_FILES = [
   { file: 'currencies.json', label: 'Currency rates', about: 'Rates used to show prices in other currencies; update them whenever you price a book' },
   { file: 'tax.json', label: 'Sales tax on ebooks', about: 'Tax included in ebook list prices, by country' },
   { file: 'publishing-checklist.json', label: 'Publishing checklist', about: 'The steps shown under Publish, Checklist' },
-  { file: 'large-print.json', label: 'Large print guidance', about: 'Type size, line spacing and alignment that a large print edition is checked against' },
+  { file: 'large-print.json', label: 'Large print guidance', about: 'Type size, line spacing and alignment that a large print format is checked against' },
   { file: 'audiobook.json', label: 'Audiobook requirements', about: 'Audio file requirements, credits wording and the reading speed used for estimates' },
 ] as const;
 export type SpecFileName = (typeof SPEC_FILES)[number]['file'];
@@ -105,7 +105,7 @@ export async function readSpecFile(host: Host, bundledDir: string, userDir: stri
 
 /** Save an edited spec file as the personal copy. A file with errors is refused, with the list of what is wrong. */
 export async function saveSpecFile(host: Host, userDir: string, file: string, text: string): Promise<void> {
-  if (!SPEC_FILES.some((f) => f.file === file)) throw new Error(`"${file}" is not a spec file of this app.`);
+  if (!SPEC_FILES.some((f) => f.file === file)) throw new Error(`"${file}" is not one of the app's platform rules files.`);
   const { errors } = validate(file, text);
   if (errors.length) throw new Error(`The file was not saved because it has ${errors.length === 1 ? 'an error' : 'errors'}: ${errors.slice(0, 5).join('; ')}`);
   await host.mkdirp(userDir);
@@ -114,7 +114,7 @@ export async function saveSpecFile(host: Host, userDir: string, file: string, te
 
 /** Remove the personal copy, so that the file shipped with the app is used again. */
 export async function resetSpecFile(host: Host, userDir: string, file: string): Promise<boolean> {
-  if (!SPEC_FILES.some((f) => f.file === file)) throw new Error(`"${file}" is not a spec file of this app.`);
+  if (!SPEC_FILES.some((f) => f.file === file)) throw new Error(`"${file}" is not one of the app's platform rules files.`);
   const own = joinPath(userDir, file);
   if (!(await host.exists(own))) return false;
   await host.remove(own);

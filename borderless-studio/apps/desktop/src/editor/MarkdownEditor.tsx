@@ -114,7 +114,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     const view = viewRef.current;
     const nodeId = loadedFor.current;
     if (!view || !nodeId || !dirty.current || recoveredRef.current) return;
-    keepUnsavedCopy(propsRef.current.project.dir, nodeId, view.state.doc.toString());
+    keepUnsavedCopy(propsRef.current.project, nodeId, view.state.doc.toString());
   };
 
   /** Save now. True when the text on disk is the text in the editor. */
@@ -131,7 +131,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
       await propsRef.current.project.writeDoc(nodeId, text);
       if (!dirty.current) {
         propsRef.current.onSaveState('saved');
-        if (!recoveredRef.current) dropUnsavedCopy(propsRef.current.project.dir, nodeId);
+        if (!recoveredRef.current) dropUnsavedCopy(propsRef.current.project, nodeId);
       }
       return true;
     } catch (e) {
@@ -195,15 +195,15 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     void (async () => {
       const text = await project.readDoc(nodeId);
       // Words typed before the app stopped, that never reached the file: offered back when the file is older than them.
-      const copy = readUnsavedCopy(project.dir, nodeId);
+      const copy = readUnsavedCopy(project, nodeId);
       let offer: { text: string; words: number } | null = null;
       if (copy && copy.text !== text) {
         const node = project.node(nodeId);
         const stat = node.file ? await project.host.stat(project.docPath(node)).catch(() => null) : null;
         if (!stat || stat.mtimeMs < copy.at) offer = { text: copy.text, words: countWords(maskMarkdown(copy.text)) - countWords(maskMarkdown(text)) };
-        else dropUnsavedCopy(project.dir, nodeId);
+        else dropUnsavedCopy(project, nodeId);
       } else if (copy) {
-        dropUnsavedCopy(project.dir, nodeId);
+        dropUnsavedCopy(project, nodeId);
       }
       return { text, offer };
     })().then(({ text, offer }) => {
@@ -327,7 +327,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
         const offered = recoveredRef.current;
         void project.writeDoc(id, text).then(
           () => {
-            if (!offered) dropUnsavedCopy(project.dir, id);
+            if (!offered) dropUnsavedCopy(project, id);
           },
           (e) => propsRef.current.onSaveState('error', String(e)),
         );
@@ -367,7 +367,7 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
   const leaveOut = () => {
     const nodeId = loadedFor.current;
     recoveredRef.current = false;
-    if (nodeId) dropUnsavedCopy(props.project.dir, nodeId);
+    if (nodeId) dropUnsavedCopy(props.project, nodeId);
     setRecovered(null);
     keepCopyNow();
     viewRef.current?.focus();

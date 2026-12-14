@@ -70,6 +70,8 @@ describe('interior preflight on a faulty file', () => {
     expect(find(report, 'picture-dpi').status).toBe('fail');
     expect(find(report, 'picture-dpi').detail).toMatch(/30 dpi/);
     expect(find(report, 'picture-colour').status).toBe('warn');
+    // The box is named as the Interior design tab labels it.
+    expect(find(report, 'picture-colour').fix).toBe('To see the real result, tick "Convert pictures to greyscale for black and white printing" under Book, Interior design.');
     expect(find(report, 'picture-space').status).toBe('fail');
     expect(find(report, 'text-colour').status).toBe('fail');
     // The test file writes all its text in RGB (page 8 in red), so every page is reported.
@@ -106,6 +108,9 @@ describe('book level checks', () => {
     expect(languageProblem(kdp, 'paperback', 'bn-BD')).toMatch(/^Amazon KDP does not accept paperbacks in Bangla\./);
     expect(languageProblem(kdp, 'paperback', 'bn-BD')).not.toMatch(/"bn"|Arabic|Urdu/);
     expect(languageProblem(kdp, 'paperback', 'ar')).toMatch(/Arabic/);
+    // Only the sentence about the book's own language, never one about other languages.
+    expect(languageProblem(kdp, 'paperback', 'ar')).toBe('Amazon KDP does not accept paperbacks in Arabic. Arabic books are ebook only at KDP.');
+    expect(languageProblem(kdp, 'paperback', 'bn')).toBe('Amazon KDP does not accept paperbacks in Bangla. Bengali (Bangla) is not supported for print.');
     expect(languageProblem(kdp, 'ebook', 'bn')).toMatch(/Bengali/);
     expect(languageProblem(kdp, 'paperback', 'en-AU')).toBeNull();
     expect(languageProblem(ingram, 'paperback', 'bn-BD')).toBeNull();

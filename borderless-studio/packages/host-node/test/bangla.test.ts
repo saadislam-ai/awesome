@@ -9,7 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import {
-  bundledSpecsDir, createBook, exportEpub, exportInterior, inspectPdf, loadSpecs, preflightInteriorFile,
+  bundledSpecsDir, createBook, exportEpub, exportInterior, inspectPdf, loadSpecs, preflightInteriorFile, previewInterior,
   type BuildContext, type EpubExport, type InteriorExport,
 } from '@borderless/core';
 import { NodeHost } from '../src/nodeHost';
@@ -80,6 +80,18 @@ describe('a Bangla book', () => {
     expect(language.status).toBe('fail');
     expect(language.detail).toMatch(/^Amazon KDP does not accept paperbacks in Bangla\./);
     expect(language.fix).toBe('Untick Amazon KDP for this format under Book, Formats, and sell it through IngramSpark.');
+  });
+
+  it('leaves Amazon KDP out of the page preview of the paperback, which it does not print in Bangla', async () => {
+    if (!haveTypst) return;
+    // Ticked for KDP and IngramSpark: the margins shown are IngramSpark's alone.
+    const both = await previewInterior(ctx, { formatId: 'paperback', from: 1, to: 1, ppi: 20 });
+    expect(both.platforms).toEqual(['ingramspark']);
+    expect(both.problems.join(' ')).not.toMatch(/Amazon KDP/);
+    // Ticked for KDP only: general print rules, and the reason in words.
+    const kdpOnly = await previewInterior(ctx, { formatId: 'paperback', platforms: ['kdp'], from: 1, to: 1, ppi: 20 });
+    expect(kdpOnly.platforms).toEqual([]);
+    expect(kdpOnly.problems).toContain('Amazon KDP does not accept paperbacks in Bangla, so general print rules are used for the preview.');
   });
 
   it('becomes a valid EPUB marked as Bangla, even though its file name is not plain ASCII', () => {

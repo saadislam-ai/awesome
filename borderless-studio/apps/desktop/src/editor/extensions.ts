@@ -354,11 +354,16 @@ class LineBreakWidget extends WidgetType {
 }
 const hiddenMark = Decoration.replace({});
 const lineBreakSign = Decoration.replace({ widget: new LineBreakWidget() });
+/** A picture line whose text is hidden: kept low, as the picture under it says what it is. */
+const quietPictureLine = Decoration.line({ class: 'cm-picture-quiet' });
+/** True for a line whose ::image text is hidden: a picture line the cursor is not on. */
+export const quietPicture = (text: string, cursorOnLine: boolean): boolean => !cursorOnLine && text.includes('::') && readPictureLine(text) !== null;
 
 /**
- * The * and ** around italic and bold words, and the backslash of a line
- * break, are hidden on every line except the ones the cursor or the
- * selection is on. There they show, so they can be seen and deleted on
+ * The * and ** around italic and bold words, the backslash of a line
+ * break, and the ::image line of a picture (the picture itself shows under
+ * it) are hidden on every line except the ones the cursor or the selection
+ * is on. There they show, so they can be seen, changed and deleted on
  * purpose.
  */
 function buildQuietMarks(view: EditorView): DecorationSet {
@@ -371,11 +376,26 @@ function buildQuietMarks(view: EditorView): DecorationSet {
     return n >= fromLine && n <= toLine;
   };
   const out: Range<Decoration>[] = [];
+  // Picture lines away from the cursor: their text is hidden as a whole.
+  const quiet: { from: number; to: number }[] = [];
+  for (const { from, to } of view.visibleRanges) {
+    for (let pos = from; pos <= to;) {
+      const line = state.doc.lineAt(pos);
+      if (quietPicture(line.text, near(line.from))) {
+        quiet.push({ from: line.from, to: line.to });
+        out.push(quietPictureLine.range(line.from));
+        if (line.to > line.from) out.push(hiddenMark.range(line.from, line.to));
+      }
+      pos = line.to + 1;
+    }
+  }
+  const hidden = (pos: number) => quiet.some((l) => pos >= l.from && pos <= l.to);
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
       from,
       to,
       enter: (node) => {
+        if ((node.name === 'EmphasisMark' || node.name === 'HardBreak') && hidden(node.from)) return undefined;
         if (node.name === 'EmphasisMark') {
           if (!near(node.from)) out.push(hiddenMark.range(node.from, node.to));
         } else if (node.name === 'HardBreak') {

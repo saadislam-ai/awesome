@@ -162,7 +162,7 @@ describe('marketing kit', () => {
     expect(copy).toContain('Over one long dry season, three generations learn what a border costs.');
     expect(copy).toContain('- Author: Dr Saad Islam');
     expect(copy).toMatch(/- Paperback[^\n]*ISBN 978/);
-    expect(copy).toContain('Bookshops and libraries can order the printed editions from Ingram');
+    expect(copy).toContain('Bookshops and libraries can order the printed book from Ingram');
     expect(copy).toContain('> The smell of rain came in over the river mouth');
     // The kit never mentions donations.
     expect(copy).not.toMatch(/donat/i);

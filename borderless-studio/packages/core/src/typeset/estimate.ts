@@ -110,7 +110,9 @@ export function headWidthPt(text: string, design: Design): number {
   for (const ch of text) {
     ems += (/\s/.test(ch) ? w.space : w.letter) + tracked;
   }
-  return ems * rh.sizePt;
+  // The interior never prints a running head under 7 pt, nor capitals made into small capitals (0.84 of it) under 7 pt.
+  const size = Math.max(7, rh.sizePt);
+  return ems * (style === 'fakeSmallcaps' ? Math.max(size, 7 / 0.84) : size);
 }
 
 export interface RunningHeadFit {

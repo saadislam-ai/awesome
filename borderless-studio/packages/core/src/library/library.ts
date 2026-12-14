@@ -101,8 +101,6 @@ export interface PublisherProfile {
   authorBio: string;
   defaultLanguage: string;
   baseCurrency: string;
-  /** IngramSpark wholesale discount you use, percent. */
-  ingramDiscountPercent: number;
 }
 
 export const DEFAULT_PUBLISHER: PublisherProfile = {
@@ -115,7 +113,6 @@ export const DEFAULT_PUBLISHER: PublisherProfile = {
   authorBio: '',
   defaultLanguage: 'en-AU',
   baseCurrency: 'AUD',
-  ingramDiscountPercent: 30,
 };
 
 export interface BookSummary {
@@ -280,8 +277,9 @@ export class Library {
 
   async publisher(): Promise<PublisherProfile> {
     const raw: Partial<PublisherProfile> = await readJson<Partial<PublisherProfile>>(this.host, joinPath(this.dir, 'publisher.json')).catch(() => ({}));
-    // Settings that older versions kept here and no longer exist are dropped.
-    const { donation: _old, ...rest } = raw as Partial<PublisherProfile> & { donation?: unknown };
+    // Settings that older versions kept here and no longer exist are dropped. The IngramSpark discount is
+    // chosen per book on the Pricing tab (pricing settings), so the old profile value is not read.
+    const { donation: _old, ingramDiscountPercent: _discount, ...rest } = raw as Partial<PublisherProfile> & { donation?: unknown; ingramDiscountPercent?: unknown };
     return { ...structuredClone(DEFAULT_PUBLISHER), ...rest };
   }
 

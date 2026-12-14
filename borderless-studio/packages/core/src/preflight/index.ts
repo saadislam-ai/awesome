@@ -20,7 +20,9 @@ import type { BuildWarning } from '../build/assemble';
 import type { StagedImage } from '../typeset/interior';
 import { rectInside, type CoverGeometry, type Rect } from '../cover/geometry';
 import { readingDirection, rightToLeftRules } from '../cover/direction';
+import { largerPicture, pictureForDpi, pixelText } from '../cover/pictures';
 import { languageInfo } from '../i18n/languages';
+import { runningHeadFit } from '../typeset/estimate';
 
 export type CheckStatus = 'pass' | 'info' | 'warn' | 'fail';
 export type CheckGroup = 'file' | 'pages' | 'margins' | 'fonts' | 'pictures' | 'colour' | 'book' | 'text' | 'cover' | 'ebook';
@@ -325,7 +327,7 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
   if (wrongSize.length === 0) {
     add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'pass', detail: `Every page is ${fmtIn(wantW / 72)} x ${fmtIn(wantH / 72)}${format.bleed ? ` (trim ${trim.widthIn} x ${trim.heightIn} in plus bleed)` : ''}.` });
   } else if (input.supplied) {
-    // Say what the pages are and what the edition needs, and which of the two to change.
+    // Say what the pages are and what the format needs, and which of the two to change.
     const p = report.pages.find((x) => x.number === wrongSize[0])!;
     const has = sizeIn(p.width / 72, p.height / 72);
     const which = wrongSize.length === report.pages.length ? 'The pages of this PDF are' : `Pages ${pageList(wrongSize)} of this PDF are`;
@@ -337,7 +339,7 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
       : !format.bleed && isBleed
         ? 'This PDF has bleed. Tick "Pictures run to the page edge (bleed)" for this format under Book, Formats.'
         : `Make the PDF again with the page size set to ${sizeIn(trim.widthIn, trim.heightIn)}${format.bleed ? ' and bleed' : ''}, or, if the book should have the size of the PDF, choose that trim size for this format under Book, Formats.`;
-    add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'fail', detail: `${which} ${has}. The ${format.label || format.type} edition needs pages of ${needs}.`, pages: first(wrongSize), fix });
+    add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'fail', detail: `${which} ${has}. The ${(format.label || format.type).toLowerCase()} needs pages of ${needs}.`, pages: first(wrongSize), fix });
   } else {
     add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'fail', detail: `Pages ${pageList(wrongSize)} do not have the expected size of ${fmtIn(wantW / 72)} x ${fmtIn(wantH / 72)}.`, pages: first(wrongSize), fix: 'Build the inside pages again. If it happens again, check the trim size of this format under Book, Formats.' });
   }
@@ -352,14 +354,22 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
   const limits = input.pageLimits ?? { min: rules.minPages, max: rules.maxPages };
   const count = report.pageCount;
   if (count < limits.min || count > limits.max) {
+    const few = count < limits.min;
     const fix = input.supplied
-      ? (count < limits.min
+      ? (few
         ? `Check that the PDF holds the whole book. ${name} needs at least ${limits.min} pages for this size, paper and ink; blank pages count too.`
         : 'Make the PDF again with fewer pages (a larger trim size, a smaller type size or tighter margins), or split the book.')
-      : (count < limits.min
-        ? 'Add pages, choose a smaller trim size under Book, Formats, or a larger type size under Book, Interior design.'
+      : (few
+        ? 'Add more text (an empty front or back matter page is printed once it has text), or let the text fill more pages: choose a smaller page size under Book, Formats, or a larger type size under Book, Interior design.'
         : 'Choose a larger trim size under Book, Formats, a smaller type size or tighter margins under Book, Interior design, or split the book.');
-    add({ id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: `The book has ${count} pages. ${name} prints this size, paper and ink from ${limits.min} to ${limits.max} pages.`, fix });
+    // Say plainly how many pages there are, the least the printer takes, and that blank pages are not added to make up the number.
+    const why = few && !input.supplied
+      ? ` Empty pages are left out of the book, and the app does not add blank pages just to make up the number.${spec.print?.pageCount.blankPages ? ` ${spec.print.pageCount.blankPages}` : ''}`
+      : '';
+    const detail = few
+      ? `The book has ${count} pages. ${name} needs at least ${limits.min} pages at this size, paper and ink (and prints up to ${limits.max}).${why}`
+      : `The book has ${count} pages. ${name} prints at most ${limits.max} pages at this size, paper and ink (and at least ${limits.min}).`;
+    add({ id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail, fix });
   } else if (count % rules.pageMultiple !== 0) {
     add({ id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: `The book has ${count} pages; ${name} needs a multiple of ${rules.pageMultiple}.`, fix: input.supplied ? 'Add a blank page at the end of the document and make the PDF again.' : 'Build the interior again: blank pages are added automatically.' });
   } else {
@@ -390,7 +400,15 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
   // Odd pages are right hand pages, bound on their left edge. A book read from right to left is bound on
   // the right: its odd pages are left hand pages, with the spine on their right edge.
   const rtl = readingDirection(book.language) === 'rtl';
+  // Within a point of the trim edge counts as reaching it.
+  const atEdge = (b: { x0: number; x1: number; y0: number; y1: number }, p: PdfReport['pages'][number]): boolean =>
+    b.x0 < p.trim.x0 + 1 || b.x1 > p.trim.x1 - 1 || b.y0 < p.trim.y0 + 1 || b.y1 > p.trim.y1 - 1;
+  const pictureAtEdge = (p: PdfReport['pages'][number]): boolean => report.images.some((i) => i.page === p.number && atEdge(i.box, p));
+  // Text (or, in a book without bleed, a drawn line) that runs to the edge is put right in the text, not with bleed
+  // or a picture. It is reported once, on its own, and not again as a margin problem.
+  const textAtEdge = analysed.filter((p) => (p.text && atEdge(p.text, p)) || (!format.bleed && p.ink && atEdge(p.ink, p) && !pictureAtEdge(p))).map((p) => p.number);
   for (const p of analysed) {
+    if (textAtEdge.includes(p.number)) continue;
     const spineOnLeft = (p.number % 2 === 1) !== rtl;
     const images = report.images.filter((i) => i.page === p.number);
     // Pictures that reach past the trim edge are meant to bleed; they are judged separately.
@@ -430,9 +448,41 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
       ? { id: 'bleed', group: 'margins', title: 'Bleed', status: 'pass', detail: `Pictures that run off the page extend ${fmtIn(rules.bleedIn)} past the trim.` }
       : { id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `On pages ${pageList(bleedShort)} a picture leaves the page but stops short of the bleed edge, which can leave a white sliver after trimming.`, pages: first(bleedShort), fix: BLEED_PICTURE_FIX });
   } else {
-    const touching = report.pages.filter((p) => p.ink && (p.ink.x0 < p.trim.x0 + 1 || p.ink.x1 > p.trim.x1 - 1 || p.ink.y0 < p.trim.y0 + 1 || p.ink.y1 > p.trim.y1 - 1)).map((p) => p.number);
+    // Only a picture can be made to run off the page: bleed is offered for pictures, never for text.
+    const touching = report.pages.filter((p) => p.ink && atEdge(p.ink, p) && pictureAtEdge(p) && !textAtEdge.includes(p.number)).map((p) => p.number);
     if (touching.length) {
-      add({ id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `Content reaches the page edge on pages ${pageList(touching)} but this format is set up without bleed.`, pages: first(touching), fix: 'Tick "Pictures run to the page edge (bleed)" for this format under Book, Formats, or keep pictures inside the margins.' });
+      add({ id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `A picture reaches the page edge on ${touching.length === 1 ? 'page' : 'pages'} ${pageList(touching)} but this format is set up without bleed.`, pages: first(touching), fix: 'Tick "Pictures run to the page edge (bleed)" for this format under Book, Formats, or keep pictures inside the margins.' });
+    }
+  }
+  if (textAtEdge.length) {
+    const one = textAtEdge.length === 1;
+    add({
+      id: 'text-edge', group: 'margins', title: 'Text at the page edge', status: 'fail',
+      detail: `On ${one ? 'page' : 'pages'} ${pageList(textAtEdge)} text${format.bleed ? '' : ' or a line'} runs to the edge of the page, where the printer may cut it off.`,
+      pages: first(textAtEdge),
+      fix: input.supplied
+        ? 'Keep all text inside the margins and make the PDF again.'
+        : `Look at ${one ? 'that page' : 'those pages'}: a long word or web address, or a table too wide or too long for one page, probably runs off it. In the manuscript, shorten it or let it break onto two lines, or split a long table in two; or make the margins larger under Book, Interior design.`,
+    });
+  }
+
+  // --- Running heads -----------------------------------------------------------
+  // The running head is always kept to one line; a title too long for it is cut short and ends with an ellipsis.
+  if (!input.supplied) {
+    const fit = runningHeadFit(book, format);
+    if (fit.shown && !fit.fits) {
+      const own = Boolean(book.runningTitle?.trim());
+      add({
+        id: 'running-head', group: 'pages', title: 'Running head too long', status: 'info',
+        detail: own
+          ? 'The short title for the tops of pages is too long for one line there, so it is printed cut short, ending in "...".'
+          : 'The title of the book is too long for one line at the top of the pages, so it is printed there cut short, ending in "...".',
+        fix: own
+          ? 'Shorten the "Short title for the tops of pages" under Book, Details.'
+          : 'To choose the words printed there, type a "Short title for the tops of pages" under Book, Details.',
+      });
+    } else if (fit.shown) {
+      add({ id: 'running-head', group: 'pages', title: 'Running head', status: 'pass', detail: `The ${book.runningTitle?.trim() ? 'short title' : 'title'} fits on one line at the top of the pages.` });
     }
   }
 
@@ -475,7 +525,7 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
     if (format.ink === 'bw') {
       add(colourful.length === 0
         ? { id: 'picture-colour', group: 'pictures', title: 'Pictures in a black and white book', status: 'pass', detail: 'All pictures are greyscale.' }
-        : { id: 'picture-colour', group: 'pictures', title: 'Pictures in a black and white book', status: 'warn', detail: `Colour pictures on pages ${pageList(colourful.map((i) => i.page))} will be printed in grey by the press.`, pages: first(colourful.map((i) => i.page)), fix: 'Tick "Convert pictures to greyscale in black and white editions" under Book, Interior design, to see the real result.' });
+        : { id: 'picture-colour', group: 'pictures', title: 'Pictures in a black and white book', status: 'warn', detail: `Colour pictures on pages ${pageList(colourful.map((i) => i.page))} will be printed in grey by the press.`, pages: first(colourful.map((i) => i.page)), fix: 'To see the real result, tick "Convert pictures to greyscale for black and white printing" under Book, Interior design.' });
     }
     const profiled = report.images.filter((i) => i.color.startsWith('icc-') || i.color === 'rgb' || i.color === 'cal-rgb' || i.color === 'lab');
     if (!fileRules.iccProfilesAllowed || report.pdfx) {
@@ -744,10 +794,11 @@ export function ebookCoverSourceProblem(s: EbookCoverSource): { detail: string; 
   const times = ebookCoverEnlargement(s);
   if (times <= 1.1) return null;
   const by = times < 1.95 ? `by ${Math.round((times - 1) * 100)} %` : `${Math.round(times * 10) / 10} times`;
-  const need = ebookCoverPictureNeeded(s);
+  // The same picture made larger, in its own proportions, as the Cover screen says it.
+  const need = largerPicture(s, times);
   return {
     detail: `The front picture "${s.name}" is ${s.widthPx} x ${s.heightPx} pixels. To fill the ${s.coverWidthPx} x ${s.coverHeightPx} pixel ebook cover it was enlarged ${by}, so it will look ${times < 1.5 ? 'soft' : 'blurred'} on the shop page.`,
-    fix: `Use a larger original picture: at least ${need.widthPx} x ${need.heightPx} pixels. Choose it as the front picture on the Cover screen, then build the ebook again.`,
+    fix: `Use a larger original picture: at least ${pixelText(need)}. Choose it as the front picture on the Cover screen, then build the ebook again.`,
   };
 }
 
@@ -949,7 +1000,7 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
     // A barcode in a designer's file is part of the artwork; the app cannot read it, so it says where it belongs.
     const box = `${rules.barcode.widthIn} x ${rules.barcode.heightIn} in`;
     add(rules.barcode.required
-      ? { id: 'barcode', group: 'cover', title: 'Barcode', status: 'warn', detail: `${name} needs the ISBN barcode on the back cover. The app cannot read a barcode inside a PDF of your own.`, fix: `Look at the preview: the barcode must be on the back cover, inside the green dashes, at least ${box}, in black on white. If it is missing, ask your designer to add the barcode for ISBN ${format.isbn || '(the ISBN of this edition)'}.` }
+      ? { id: 'barcode', group: 'cover', title: 'Barcode', status: 'warn', detail: `${name} needs the ISBN barcode on the back cover. The app cannot read a barcode inside a PDF of your own.`, fix: `Look at the preview: the barcode must be on the back cover, inside the green dashes, at least ${box}, in black on white. If it is missing, ask your designer to add the barcode for ISBN ${format.isbn || '(the ISBN of this format)'}.` }
       : { id: 'barcode', group: 'cover', title: 'Barcode', status: 'info', detail: rules.barcode.platformAdds ? `If this PDF has no barcode, ${name} prints its own in the orange box on the back cover (${box}): nothing important may be there. If it has one, tick "the cover has a barcode" when you upload.` : 'The app cannot read a barcode inside a PDF of your own: check it on the preview.' });
   } else if (input.barcodeBox) {
     const inside = rectInside(input.barcodeBox, g.safe.back, 0.002);
@@ -969,10 +1020,12 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
     ? { id: 'fonts-embedded', group: 'fonts', title: 'Fonts embedded', status: 'pass', detail: `All ${report.fonts.length} fonts are embedded in the file.` }
     : { id: 'fonts-embedded', group: 'fonts', title: 'Fonts embedded', status: 'fail', detail: `Not embedded: ${notEmbedded.map((f) => f.name).join(', ')}.` });
   const low = report.images.filter((i) => i.dpi + 1 < rules.minImageDpi);
+  // The size to ask for comes from the exact dots per inch (the reported figure is rounded), as on the Cover screen.
+  const exactDpi = (i: (typeof report.images)[number]): number => (i.widthPt > 0 && i.heightPt > 0 ? Math.min(i.widthPx / (i.widthPt / 72), i.heightPx / (i.heightPt / 72)) : Math.max(1, i.dpi));
   if (report.images.length) {
     add(low.length === 0
       ? { id: 'picture-dpi', group: 'pictures', title: 'Picture size', status: 'pass', detail: `Cover pictures print at ${Math.min(...report.images.map((i) => Math.round(i.dpi)))} dpi or more (${name} asks for ${rules.minImageDpi}).` }
-      : { id: 'picture-dpi', group: 'pictures', title: 'Picture size', status: low.some((i) => i.dpi < rules.minImageDpi * 0.67) ? 'fail' : 'warn', detail: low.map((i) => `A picture of ${i.widthPx} x ${i.heightPx} pixels prints at ${Math.round(i.dpi)} dpi`).join('; ') + `. ${name} asks for ${rules.minImageDpi} dpi.`, fix: `Use a larger original picture: ${low.map((i) => `at least ${Math.ceil((i.widthPx * rules.minImageDpi) / Math.max(1, i.dpi))} x ${Math.ceil((i.heightPx * rules.minImageDpi) / Math.max(1, i.dpi))} pixels instead of ${i.widthPx} x ${i.heightPx}`).join('; ')}. Choose it on the Cover screen, then build the cover again.` });
+      : { id: 'picture-dpi', group: 'pictures', title: 'Picture size', status: low.some((i) => i.dpi < rules.minImageDpi * 0.67) ? 'fail' : 'warn', detail: low.map((i) => `A picture of ${pixelText(i)} prints at ${Math.round(i.dpi)} dpi`).join('; ') + `. ${name} asks for ${rules.minImageDpi} dpi.`, fix: `Use a larger original picture: ${low.map((i) => `at least ${pixelText(pictureForDpi(i, exactDpi(i), rules.minImageDpi))} instead of ${pixelText(i).replace(/ pixels$/, '')}`).join('; ')}. Choose it on the Cover screen, then build the cover again.` });
   }
   const cmykOnly = rules.colorSpace === 'cmyk' || Boolean(report.pdfx);
   const badImages = report.images.filter((i) => !['gray', 'cmyk'].includes(i.color));

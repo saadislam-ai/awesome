@@ -1,5 +1,6 @@
 /**
- * The messages in the bottom right corner. Each has a Close button; a
+ * The messages in the bottom right corner (inside the dialog, above its
+ * buttons, while a dialog is open, so they never cover them). Each has a Close button; a
  * message with a button ("Undo", "Try again") or technical details keeps
  * them under its text. The time a message stays pauses while the pointer is
  * on it or the focus is in it; failures stay until closed. A click on the
@@ -9,9 +10,10 @@
  * alert), others when the reader is free.
  */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import { useStore, type Toast } from '../state/store';
-import { ShowDetails } from './kit';
+import { ShowDetails, useMessageSlot } from './kit';
 
 const ICONS = { info: Info, ok: CircleCheck, warn: TriangleAlert, fail: CircleAlert };
 
@@ -124,22 +126,25 @@ export function Toasts() {
   const toasts = useStore((s) => s.toasts);
   // Where the focus was before it came into the messages, to give it back when the last one is closed.
   const before = useRef<HTMLElement | null>(null);
+  // While a dialog is open the messages sit inside it, above its buttons, and take part in its keyboard order.
+  const slot = useMessageSlot();
+  const list = toasts.length > 0 && (
+    <section
+      className="toasts"
+      aria-label="Messages"
+      data-modal-free={slot ? undefined : ''}
+      onFocus={(e) => {
+        const from = e.relatedTarget;
+        if (from instanceof HTMLElement && !e.currentTarget.contains(from)) before.current = from;
+      }}
+    >
+      {toasts.map((t) => <ToastView key={t.id} t={t} back={() => before.current} />)}
+    </section>
+  );
   return (
     <>
       <Announcer toasts={toasts} />
-      {toasts.length > 0 && (
-        <section
-          className="toasts"
-          aria-label="Messages"
-          data-modal-free=""
-          onFocus={(e) => {
-            const from = e.relatedTarget;
-            if (from instanceof HTMLElement && !e.currentTarget.contains(from)) before.current = from;
-          }}
-        >
-          {toasts.map((t) => <ToastView key={t.id} t={t} back={() => before.current} />)}
-        </section>
-      )}
+      {slot && list ? createPortal(list, slot) : list}
     </>
   );
 }

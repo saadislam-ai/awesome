@@ -12,7 +12,8 @@
  * The cover geometry carries it to the cover file, the Cover screen and the
  * 3D picture. What differs between printers (the order of the interior
  * pages, the corner of the barcode, the step in their title setup) is read
- * from the "rightToLeft" section of each platform's spec file.
+ * from the "rightToLeft" section of each platform's rules (specs/*.json,
+ * shown as Platform rules on the Settings screen).
  */
 import { isRightToLeft } from '../i18n/languages';
 import type { BookFormat } from '../model/book';
@@ -25,7 +26,7 @@ export function readingDirection(language: string): ReadingDirection {
   return isRightToLeft(language) ? 'rtl' : 'ltr';
 }
 
-/** The platform's rules for right-to-left print books, or null when its spec file says nothing about them. */
+/** The platform's rules for right-to-left print books, or null when its platform rules say nothing about them. */
 export function rightToLeftRules(spec: PlatformSpec): RightToLeftSpec | null {
   return spec.print?.rightToLeft ?? null;
 }
@@ -42,9 +43,9 @@ export function rightToLeftBarcodeCorner(spec: PlatformSpec): 'spine' | 'outer' 
 
 /**
  * What the publisher must do on the platform's website when setting up a
- * right-to-left print edition, in plain words ("At IngramSpark, tick
+ * right-to-left paperback or hardcover, in plain words ("At IngramSpark, tick
  * Right-to-Left Content ..."). Empty for left-to-right books, for ebooks,
- * and for platforms whose spec file names no step.
+ * and for platforms whose rules name no step.
  */
 export function rightToLeftSetupStep(spec: PlatformSpec, format: Pick<BookFormat, 'type'>, direction: ReadingDirection): string {
   if (direction !== 'rtl' || format.type === 'ebook') return '';

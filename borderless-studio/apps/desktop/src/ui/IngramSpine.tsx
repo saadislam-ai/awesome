@@ -2,7 +2,7 @@
  * The spine width and template size that IngramSpark gives for a book. It
  * publishes no formula: its cover template generator gives the numbers for
  * the exact page count, size and paper. The same fields are on the Book
- * screen (Editions) and on the Cover screen when IngramSpark is chosen, so
+ * screen (Formats) and on the Cover screen when IngramSpark is chosen, so
  * the owner can enter them where he meets the need.
  */
 import { useEffect, useRef, useState } from 'react';

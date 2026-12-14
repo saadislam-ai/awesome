@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BookSchema, ListingSchema, PricingSettingsSchema, buildReachPlan, parseCurrencyTable, parsePlatformSpec, type ExportRecord, type SpecSet } from '@borderless/core';
-import { checkLine, readiness, readyLine, recordKeys } from '../src/views/publish/readiness';
+import { appSteps, checkLine, isbnsAssigned, readiness, readyLine, recordKeys } from '../src/views/publish/readiness';
 
 const specsDir = path.resolve(__dirname, '..', '..', '..', 'specs');
 const spec = (name: string) => parsePlatformSpec(fs.readFileSync(path.join(specsDir, `${name}.json`), 'utf8')).value!;
@@ -69,5 +69,53 @@ describe('a check as one line on Ready?', () => {
     expect(checkLine({ title: 'ISBN', detail: 'No ISBN. IngramSpark needs your own ISBN before you can upload.' })).toBe('No ISBN. IngramSpark needs your own ISBN before you can upload.');
     expect(checkLine({ title: 'Margins', detail: 'Text comes within 0.2 in of the edge on page 14.' })).toBe('Margins: Text comes within 0.2 in of the edge on page 14.');
     expect(checkLine({ title: 'Fonts embedded', detail: '' })).toBe('Fonts embedded');
+  });
+});
+
+describe('the checklist steps the app checks', () => {
+  it('marks each thing left with what kind of thing it is', () => {
+    const items = readiness({ book, platforms, register: null, listing: ListingSchema.parse({}), plan, records: {}, stamp: null })[0].items;
+    expect(items[0].kind).toBe('files');
+    expect(items.find((i) => /description is empty/.test(i.text))!.kind).toBe('listing');
+  });
+
+  it('ticks the files, the prices and the description when Ready? finds nothing left', () => {
+    const blocks = readiness({ book, platforms, register: null, listing: goodListing, plan, records: allBuilt(), stamp: null });
+    const steps = appSteps(blocks, goodListing, plan);
+    expect(steps.map((s) => [s.title, s.done])).toEqual([
+      ['Build the files and put right what their checks find', true],
+      ['Work out a price for every marketplace', true],
+      ['Write the description the shops show', true],
+    ]);
+  });
+
+  it('leaves a step open with the first thing still wrong and where to put it right', () => {
+    const empty = ListingSchema.parse({});
+    const blocks = readiness({ book, platforms, register: null, listing: empty, plan, records: {}, stamp: null });
+    const [files, prices, description] = appSteps(blocks, empty, null);
+    expect(files).toMatchObject({ done: false, detail: 'The files are not built yet.', place: { label: 'Open Export' } });
+    expect(prices).toMatchObject({ done: false, detail: 'The prices could not be worked out.' });
+    expect(description).toMatchObject({ done: false, detail: 'The description is empty.', place: { label: 'Open Publish, Listing' } });
+  });
+
+  it('ticks nothing when no format goes to a platform', () => {
+    const steps = appSteps([], goodListing, plan);
+    expect(steps[0]).toMatchObject({ done: false, detail: 'No format is set up for a platform yet.', place: { label: 'Open Book, Formats' } });
+    expect(steps[1].done).toBe(false);
+  });
+
+  it('ticks the ISBN step only when every format going to a platform has a correct ISBN of its own', () => {
+    const blocks = readiness({ book, platforms, register: null, listing: goodListing, plan, records: allBuilt(), stamp: null });
+    expect(isbnsAssigned(book, blocks)).toBe(true);
+    const typo = BookSchema.parse({ ...book, formats: [{ ...book.formats[0], isbn: '9781234567890' }] });
+    expect(isbnsAssigned(typo, blocks)).toBe(false);
+    const two = BookSchema.parse({
+      ...book,
+      formats: [book.formats[0], { id: 'hardcover', type: 'hardcover', label: 'Hardcover', trim: '6x9', paper: 'white', isbn: '978-1-234567-89-7', platforms: ['kdp'] }],
+    });
+    const twoBlocks = readiness({ book: two, platforms, register: null, listing: goodListing, plan: null, records: {}, stamp: null });
+    expect(twoBlocks).toHaveLength(2);
+    expect(isbnsAssigned(two, twoBlocks)).toBe(false);
+    expect(isbnsAssigned(book, [])).toBe(false);
   });
 });

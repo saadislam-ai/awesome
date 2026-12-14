@@ -15,6 +15,7 @@ import { importPdf } from './pdf';
 import { bundledWordTest } from './wordlist';
 import { cleanTitle, emptyImport, kindFromTitle, tidyMarkdown, type ImportedBook, type ImportedItem } from './model';
 import { htmlToMarkdown, importMarkdown, importPlainText, rtfToMarkdown } from './text';
+import { splitScenes } from './lines';
 import { child, children, descendants, parseXml, textOf, type XmlNode } from './xml';
 
 export * from './model';
@@ -24,6 +25,7 @@ export { parseXml } from './xml';
 export { importPdf, pdfNotes, pdfErrorMessage, configurePdfJs, PdfOpenError, PDF_MESSAGES, PDF_SCAN_MESSAGE, PDF_EMPTY_MESSAGE, PDF_CMAP_MESSAGE } from './pdf';
 export type { ImportPdfOptions, PdfImportResult, PdfImportReport, PdfJsSetup, PdfOpenFailure } from './pdf';
 export { bundledWordTest, wordTestFromDic, type WordTest } from './wordlist';
+export { splitScenes, unwrapMarkdown, joinWrappedBlock, wrapWidth } from './lines';
 
 /* ------------------------------------------------------------------ */
 /* EPUB                                                                */
@@ -240,7 +242,13 @@ export async function addImportToProject(project: Project, imported: ImportedBoo
       partId = part.id;
       summary.parts++;
     } else if (item.kind === 'chapter') {
-      const spec: NewNodeSpec = { type: 'chapter', kind: 'chapter', title: cleanTitle(item.title), numbered: true, children: [{ type: 'doc', kind: 'scene', title: 'Text', text: item.text }] };
+      // A chapter with scene breaks becomes a chapter in scenes; one without is a plain chapter, as New chapter makes.
+      const scenes = splitScenes(item.text);
+      const title = cleanTitle(item.title);
+      const spec: NewNodeSpec =
+        scenes.length > 1
+          ? { type: 'chapter', kind: 'chapter', title, numbered: true, children: scenes.map((text, n) => ({ type: 'doc', kind: 'scene', title: `Scene ${n + 1}`, text })) }
+          : { type: 'chapter', kind: 'chapter', title, numbered: true, text: scenes[0] ?? item.text };
       await project.addNode(partId ?? body.id, spec);
       summary.chapters++;
     } else {

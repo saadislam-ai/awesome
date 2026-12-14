@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { AlertTriangle, ArchiveRestore, FileUp, FolderOpen, FolderPlus, Library as LibraryIcon, Plus, Search } from 'lucide-react';
-import { isStale, type BookSummary } from '@borderless/core';
+import { isStale, joinPath, type BookSummary } from '@borderless/core';
 import { useStore } from '../state/store';
 import { Field, Menu, Modal, ShowDetails, fmtNumber, onMenuKey, timeAgo, type MenuItem } from '../ui/kit';
 import { ImportWizard } from './ImportWizard';
@@ -8,6 +8,8 @@ import { SeriesManager } from './SeriesManager';
 import { LanguageSelect } from '../ui/language';
 import { BookSetupFields, useBookSetup } from './NewBookParts';
 import { RestoreDialog } from './RestoreBackup';
+import { PathText } from '../ui/PathText';
+import { useFileUrl } from '../ui/FileImage';
 
 const FORMAT_SHORT: Record<string, string> = { paperback: 'Paperback', hardcover: 'Hardcover', ebook: 'Ebook' };
 /** The name of an edition with its page size, unless the name already says the size ("Paperback 6 x 9"). */
@@ -46,6 +48,13 @@ export function LibraryView() {
       await refreshBooks();
     })();
   }, [refreshBooks]);
+
+  // Once ever, after the first automatic backups: where they are kept, and the offer to choose a safer folder.
+  // Asked here rather than when a book is opened, so it never comes in the middle of starting a book.
+  useEffect(() => {
+    const t = window.setTimeout(() => void useStore.getState().askBackupPlaceOnce(), 800);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const stale = useMemo(() => Object.values(specs?.platforms ?? {}).filter((s) => s && isStale(s)), [specs]);
   const shown = books.filter((b) => !filter || `${b.title} ${b.subtitle} ${b.author} ${b.series}`.toLowerCase().includes(filter.toLowerCase()));
@@ -117,7 +126,7 @@ export function LibraryView() {
               </button>
             </div>
             <p className="five-steps">{FIVE_STEPS}</p>
-            <p className="small faint" style={{ marginTop: 18 }}>Library folder: <span className="selectable">{library?.dir}</span></p>
+            <p className="small faint" style={{ marginTop: 18 }}>Library folder: <PathText className="selectable" path={library?.dir ?? ''} /></p>
           </div>
         ) : (
           <div className="books">
@@ -126,7 +135,7 @@ export function LibraryView() {
         )}
         {books.length > 0 && (
           <p className="small faint" style={{ marginTop: 18 }}>
-            <FolderOpen size={12} style={{ verticalAlign: -2 }} /> Library folder: <span className="selectable">{library?.dir}</span>
+            <FolderOpen size={12} style={{ verticalAlign: -2 }} /> Library folder: <PathText className="selectable" path={library?.dir ?? ''} />
           </p>
         )}
       </div>
@@ -149,7 +158,7 @@ function BookCard(props: { book: BookSummary; onOpen: () => void; onMenu: (x: nu
   const b = props.book;
   const menuKey = onMenuKey<HTMLDivElement>(props.onMenu);
   const contextMenu = (e: ReactMouseEvent) => { e.preventDefault(); props.onMenu(e.clientX, e.clientY); };
-  const cover = <div className="book-cover" aria-hidden="true"><div className="t">{b.title}</div><div className="a">{b.author}</div></div>;
+  const cover = <CardCover book={b} />;
   if (b.problem) {
     const broken = b.problemKind === 'damaged' || b.problemKind === 'unreadable';
     return (
@@ -206,6 +215,38 @@ function BookCard(props: { book: BookSummary; onOpen: () => void; onMenu: (x: nu
       </div>
     </div>
   );
+}
+
+/**
+ * The picture on a book card: the book's own front cover when one has been
+ * made (the ebook cover the Cover screen and Export write to the cover
+ * folder), otherwise a plain cover with the title and the author. Only one
+ * small file is read, and only when it is there: nothing is built.
+ */
+function CardCover(props: { book: BookSummary }) {
+  const host = useStore((s) => s.host);
+  const b = props.book;
+  const [found, setFound] = useState<{ path: string; at: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setFound(null);
+    if (!b.path || b.problem) return;
+    const path = joinPath(b.path, 'cover', 'ebook-cover.jpg');
+    void host.stat(path).then(
+      (s) => { if (alive && s?.isFile && s.size > 0) setFound({ path, at: s.mtimeMs }); },
+      () => undefined,
+    );
+    return () => { alive = false; };
+  }, [host, b.path, b.problem, b.updatedAt]);
+  const url = useFileUrl(found?.path ?? null, found?.at ?? 0);
+  if (url) {
+    return (
+      <div className="book-cover has-picture" aria-hidden="true">
+        <img src={url} alt="" draggable={false} />
+      </div>
+    );
+  }
+  return <div className="book-cover" aria-hidden="true"><div className="t">{b.title}</div><div className="a">{b.author}</div></div>;
 }
 
 function NewBookWizard(props: { onClose: () => void }) {

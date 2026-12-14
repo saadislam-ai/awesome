@@ -5,20 +5,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Archive, FolderOpen, GitBranch, History, Loader2, RotateCcw } from 'lucide-react';
 import {
-  backupSlug, createBackup, gitRecord, gitStart, gitState, hasGitFolder, isRestoredCopyTitle, listBackups, normPath,
+  backupSlug, createBackup, gitRecord, gitStart, gitState, hasGitFolder, isRestoredCopyTitle, listBackups,
   type BackupInfo, type GitState,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
+import { backupsBesideBooks } from '../../state/backupPlace';
 import { saveBookNow } from '../../ui/useBook';
 import { Field, fmtNumber, timeAgo } from '../../ui/kit';
 import { useRestore } from '../RestoreBackup';
+import { PathText } from '../../ui/PathText';
 
-/** True when the backup folder is inside the library folder, so on the same drive as the books. */
-export const backupsBesideBooks = (backupDir: string, libraryDir: string): boolean => {
-  const b = normPath(backupDir).toLowerCase();
-  const l = normPath(libraryDir).toLowerCase();
-  return b === l || b.startsWith(`${l}/`);
-};
+export { backupsBesideBooks };
 
 const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${fmtNumber(Math.max(1, Math.round(bytes / 1024)))} KB`);
 const dateText = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -89,10 +86,7 @@ export function BackupTab() {
     if (file) await asCopy(file);
   });
 
-  const chooseFolder = async () => {
-    const chosen = await host.ui?.pickFolder('Choose the folder for backups (an external drive or a synced folder is a good choice)', dir);
-    if (chosen) await updateSettings({ backup: { ...settings.backup, dir: chosen } });
-  };
+  const chooseFolder = useStore((s) => s.chooseBackupFolder);
 
   const startGit = () => run('git', async () => {
     await gitStart(host, project.dir);
@@ -129,7 +123,7 @@ export function BackupTab() {
         <label className="check small" style={{ marginTop: 8 }}><input type="checkbox" checked={withExports} onChange={(e) => setWithExports(e.target.checked)} /> Include the exported files (PDF and EPUB); the backup gets larger</label>
 
         <div className="backup-settings">
-          <div className="row small" data-field="backup.folder"><span className="dim">Backup folder:</span><span className="selectable grow">{dir}</span>
+          <div className="row small" data-field="backup.folder"><span className="dim">Backup folder:</span><PathText className="selectable grow" path={dir} />
             <button className="btn small" onClick={() => void chooseFolder()}>Change</button>
             <button className="btn small" onClick={() => void host.ui?.openPath(dir)} title="Open the backup folder" aria-label="Open the backup folder"><FolderOpen size={14} /></button>
           </div>

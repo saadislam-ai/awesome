@@ -138,7 +138,7 @@
     emph(render-blocks(cfg, sec.blocks, ctx: (in-box: true)))
     if d.at("source", default: "") != "" {
       v(0.7em)
-      align(end, text(size: 0.92em, d.source))
+      align(end, context text(size: at-least-7pt(0.92em), d.source))
     }
   }))
   end-section()
@@ -261,7 +261,7 @@
           {
             if v.level > 1 { set text(size: 0.94em) }
             title
-            if leaders { box(width: 1fr, inset: (x: 0.4em), repeat(gap: 0.35em, text(size: 0.8em, "."))) } else { h(1fr) }
+            if leaders { box(width: 1fr, inset: (x: 0.4em), repeat(gap: 0.35em, context text(size: at-least-7pt(0.8em), "."))) } else { h(1fr) }
           },
           align(bottom, box(width: 2.2em, align(end, num))),
         ))
@@ -345,7 +345,7 @@
       entries.insert(term, e)
     }
     let terms = entries.keys().sorted(key: k => lower(k))
-    set text(size: 0.88em, number-type: "lining")
+    set text(size: calc.max(7pt, 0.88 * body-size(cfg)), number-type: "lining")
     set par(first-line-indent: 0pt, hanging-indent: 1.2em, justify: false, leading: 0.5em, spacing: 0.5em)
     columns(2, gutter: 1.6em, {
       let last-initial = ""

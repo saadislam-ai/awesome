@@ -13,7 +13,12 @@ import { ShowDetails } from './ui/kit';
 import { Toasts } from './ui/Toasts';
 import { FieldFocuser } from './ui/FieldFocuser';
 import { HelpPanel } from './help/HelpPanel';
+import { PathText } from './ui/PathText';
+import { useExportRun } from './views/exportRun';
+import { useReadyCount, useReadyWatcher } from './views/publish/readyLoad';
+import { railNote, railTitle } from './ui/rail';
 
+/** The buttons of the rail, top to bottom in the order of work (ui/rail.ts says what each one is). */
 const NAV: { id: View; label: string; icon: typeof PenLine; needsBook: boolean }[] = [
   { id: 'library', label: 'Library', icon: LibraryIcon, needsBook: false },
   { id: 'write', label: 'Write', icon: PenLine, needsBook: true },
@@ -36,6 +41,9 @@ export function App() {
   const helpOpen = useStore((s) => s.help.open);
   const toggleHelp = useStore((s) => s.toggleHelp);
   const openHelp = useStore((s) => s.openHelp);
+  const ready = useReadyCount();
+  const progress = useExportRun((s) => s.progress);
+  useReadyWatcher();
 
   useEffect(() => {
     void boot();
@@ -85,12 +93,19 @@ export function App() {
     <div className={`app${zen ? ' zen' : ''}`}>
       <nav className="rail" aria-label="Main">
         <div className="brand" title="Borderless Studio"><BrandMark /></div>
-        {NAV.map((n) => (
-          <button key={n.id} className={current === n.id ? 'active' : ''} aria-current={current === n.id ? 'page' : undefined} disabled={n.needsBook && !project} onClick={() => setView(n.id)} title={n.label}>
-            <n.icon size={19} />
-            {n.label}
-          </button>
-        ))}
+        {NAV.map((n) => {
+          const note = project ? railNote(n.id, { left: ready.bookDir === project.dir ? ready.left : null, any: ready.any, building: progress }) : { tip: null, badge: null, spoken: null };
+          return (
+            <button key={n.id} className={current === n.id ? 'active' : ''} aria-current={current === n.id ? 'page' : undefined} disabled={n.needsBook && !project} onClick={() => setView(n.id)} title={railTitle(n.id, note)} aria-label={note.spoken ? `${n.label}, ${note.spoken}` : undefined}>
+              <span className="rail-icon">
+                <n.icon size={19} aria-hidden="true" />
+                {note.badge && <span className="rail-badge" aria-hidden="true">{note.badge}</span>}
+                {n.id === 'export' && progress && <span className="rail-busy" aria-hidden="true" />}
+              </span>
+              {n.label}
+            </button>
+          );
+        })}
         <div className="spacer" />
         <button className={helpOpen ? 'active' : ''} aria-pressed={helpOpen} onClick={toggleHelp} title={`Help (${/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? 'Cmd' : 'Ctrl'} + / or F1)`}>
           <CircleHelp size={19} />
@@ -135,7 +150,7 @@ function LibraryMissing(props: { problem: LibraryProblem }) {
     <main className="library-missing">
       <h1 className="start-title">Your library folder was not found</h1>
       <p>The app keeps your books in this folder, and it is not there now:</p>
-      <div className="notice selectable mono">{dir}</div>
+      <div className="notice selectable mono"><PathText path={dir} /></div>
       {state === 'file' && <p>There is a file with that name where the folder should be.</p>}
       <p><b>Your books have not been deleted.</b> The folder may have been moved or renamed, or it may be on a drive or in a synced folder (such as iCloud Drive, OneDrive or Dropbox) that is not connected or not downloaded yet.</p>
       <div className="row wrap library-missing-actions">

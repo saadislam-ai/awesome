@@ -77,10 +77,10 @@ export const GETTING_STARTED: HelpEntry[] = [
     id: 'step-book',
     part: 'start',
     title: '2. Book',
-    aka: ['details', 'editions', 'interior design'],
+    aka: ['details', 'formats', 'editions', 'interior design'],
     text: [
-      'For everything about the book that is not the text: its details (title, author, language), its editions (paperback, hardcover, ebook, each with its page size, paper, ISBN and the platforms it goes to), the interior design with a live view of the real pages, the front and back matter, and backups.',
-      'First thing to do: check the title and the author on Details, then on Editions tick the editions you want and the platforms for each.',
+      'For everything about the book that is not the text: its details (title, author, language), its formats (paperback, hardcover, ebook, each with its page size, paper, ISBN and the platforms it goes to), the interior design with a live view of the real pages, the front and back matter, and backups.',
+      'First thing to do: check the title and the author on Details, then on Formats tick the formats you want and the platforms for each.',
     ],
     go: [{ label: 'Go to Book, Details', view: 'book', tab: 'details' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }],
   },
@@ -89,8 +89,8 @@ export const GETTING_STARTED: HelpEntry[] = [
     part: 'start',
     title: '3. Cover',
     text: [
-      'For the cover of each printed edition (back cover, spine and front cover in one piece), the ebook cover and a 3D picture of the book for websites.',
-      'First thing to do: choose the edition and the platform at the top, then add a front cover picture and the back cover text. "Build cover file" makes the file to upload.',
+      'For the cover of the paperback and the hardcover (back cover, spine and front cover in one piece), the ebook cover and a 3D picture of the book for websites.',
+      'First thing to do: choose the format and the platform at the top, then add a front cover picture and the back cover text. "Build cover file" makes the file to upload.',
     ],
     go: [{ label: 'Go to Cover', view: 'cover' }],
   },
@@ -100,7 +100,7 @@ export const GETTING_STARTED: HelpEntry[] = [
     title: '4. Export',
     aka: ['build', 'files', 'checks'],
     text: [
-      "For the files you upload: the interior PDF, the cover PDF and the ebook (EPUB) of every edition and platform. Each finished file is checked against that platform's rules, and every problem says what to do.",
+      "For the files you upload: the interior PDF, the cover PDF and the ebook (EPUB) of every format and platform. Each finished file is checked against that platform's rules, and every problem says what to do.",
       'First thing to do: press "Build everything", then read the check results. Samples, advance reader copies, Word files and a manuscript for submission are made here too.',
     ],
     go: [{ label: 'Go to Export', view: 'export' }],
@@ -217,7 +217,7 @@ const w = (id: string, title: string, text: string[], extra: Partial<HelpEntry> 
 
 export const GLOSSARY: HelpEntry[] = [
   w('isbn', 'ISBN', [
-    'The 13 digit number that identifies one edition of a book in shops and libraries. Each format (paperback, hardcover, ebook) needs its own ISBN. A new price, a new cover or a corrected reprint keeps its number; a new format or a substantially revised edition needs a new one.',
+    'The 13 digit number that identifies a book in shops and libraries. Each format (paperback, hardcover, ebook) needs its own ISBN. A new price, a new cover or a corrected reprint keeps its number; a new format or a substantially revised edition needs a new one.',
     'In Australia ISBNs are bought from Thorpe-Bowker, on its MyIdentifiers website. After you use one, register the title details against it there, so the book appears in Books in Print.',
     'Free ISBNs: KDP can assign a free ISBN to a paperback or hardcover, but that number can then only be used at KDP. A Kindle ebook does not need an ISBN. Draft2Digital can assign a free one. IngramSpark needs your own ISBN.',
   ], { aka: ['Thorpe-Bowker', 'MyIdentifiers', 'free ISBN'], go: [{ label: 'Go to Publish, ISBNs', view: 'publish', tab: 'isbn' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
@@ -226,7 +226,7 @@ export const GLOSSARY: HelpEntry[] = [
   ], { aka: ['page size', 'trim'], go: [{ label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('bleed', 'Bleed', [
     'Extra picture beyond the edge of the page, cut off when the book is trimmed, so that a picture that runs to the edge has no white line. KDP and IngramSpark both use 0.125 in (3 mm) of bleed on the top, bottom and outer edge.',
-    'Only switch bleed on for an edition when pictures in the text run to the edge of the page: the file is then slightly larger than the trim size. Covers always have bleed.',
+    'Only switch bleed on for a format when pictures in the text run to the edge of the page: the file is then slightly larger than the trim size. Covers always have bleed.',
   ], { go: [{ label: 'Go to Book, Formats', view: 'book', tab: 'editions' }] }),
   w('spine', 'Spine', [
     'The narrow back of the book between the front and the back cover, which shows on a shelf. The app puts the title, the author, the imprint and the publisher logo on it when the book is thick enough: KDP allows text on the spine of a paperback from 80 pages, IngramSpark from 48 pages.',
@@ -245,7 +245,7 @@ export const GLOSSARY: HelpEntry[] = [
     'The five digit add-on after the barcode carries a price in US or Canadian dollars only. Australian books use 90000, which means no price, or no add-on. Never put an Australian dollar price in the barcode.',
   ], { aka: ['EAN-13', '90000', 'price add-on'] }),
   w('interior', 'Interior', [
-    'The inside pages of the printed book, as one PDF file for each edition and platform. The Export screen makes it from your text and the interior design.',
+    'The inside pages of the printed book, as one PDF file for each format and platform. The Export screen makes it from your text and the interior design.',
   ], { go: [{ label: 'Go to Book, Interior design', view: 'book', tab: 'design' }] }),
   w('cover-wrap', 'Cover wrap', [
     'The cover of a printed book as one piece: back cover, spine and front cover side by side, with bleed around it (and, for a hardcover, the part that folds round the boards). Its width depends on the spine width.',
@@ -258,7 +258,7 @@ export const GLOSSARY: HelpEntry[] = [
     'A loose paper cover wrapped round a hardcover, with flaps folded inside the front and back cover. At IngramSpark each flap is 3.25 in wide. The Cover screen has a text for each flap.',
   ], { aka: ['jacket', 'flaps'] }),
   w('epub', 'EPUB', [
-    'The file format of ebooks. The app makes one EPUB for each ebook edition and checks it with EPUBCheck, the standard ebook checker. KDP, Draft2Digital and IngramSpark accept EPUB files.',
+    'The file format of ebooks. The app makes the EPUB of each ebook and checks it with EPUBCheck, the standard ebook checker. KDP, Draft2Digital and IngramSpark accept EPUB files.',
   ], { aka: ['ebook', 'EPUBCheck'] }),
   w('pdf-x', 'PDF/X (print-ready PDF)', [
     'A strict form of PDF made for printing presses: every font is inside the file and the colours are those of printing ink. IngramSpark asks for PDF/X-1a, and the app writes its files that way. KDP takes an ordinary PDF.',
@@ -308,8 +308,9 @@ export const GLOSSARY: HelpEntry[] = [
   ], { aka: ['price'], go: [{ label: 'Go to Publish, Prices', view: 'publish', tab: 'prices' }] }),
   w('royalty', 'Royalty', [
     "The share of the list price the platform pays you for each copy sold. For a KDP paperback in the United States it is 50% of the list price below USD 9.99 and 60% from USD 9.99, less the printing cost. KDP ebooks earn 35% or 70%, depending on the price and the marketplace.",
+    'IngramSpark pays no royalty: your share of a copy is the list price, less the wholesale discount, the printing cost and a small fee. Draft2Digital pays a royalty, as KDP does.',
     'The Prices tab works out what each copy earns. The rates are read from the platform rule files: compare one price with the platform\'s own calculator before you publish.',
-  ], { aka: ['earned per copy', 'earnings'], go: [{ label: 'Go to Publish, Prices', view: 'publish', tab: 'prices' }] }),
+  ], { aka: ['earned per copy', 'earnings', 'your share'], go: [{ label: 'Go to Publish, Prices', view: 'publish', tab: 'prices' }] }),
   w('printing-cost', 'Printing cost', [
     'What the platform charges to print one copy, taken out of the price before you are paid. It grows with the page count and is higher for colour ink and large page sizes.',
   ], { go: [{ label: 'Go to Publish, Prices', view: 'publish', tab: 'prices' }] }),

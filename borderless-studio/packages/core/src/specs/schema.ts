@@ -206,6 +206,8 @@ export const PrintSpecSchema = z.object({
     multiple: z.number().int().positive().default(2),
     /** The last page must be left empty for the printer. */
     lastPageBlank: z.boolean().default(false),
+    /** What the platform says about blank pages added to make up the page count, in plain words, for the page count check. */
+    blankPages: z.string().optional(),
     ...meta,
   }),
   interiorFile: z.object({

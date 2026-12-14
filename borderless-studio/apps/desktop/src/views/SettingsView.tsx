@@ -12,6 +12,7 @@ import { AssistantSettings } from './AssistantSettings';
 import { FontOptions } from '../editor/FontOptions';
 import { SpecFilesCard } from './SpecFiles';
 import { locationText, programFromChoice } from './toolLocation';
+import { PathText } from '../ui/PathText';
 
 const TOOLS: { id: ToolId; name: string; purpose: string; needed: boolean }[] = [
   { id: 'typst', name: 'Typst', purpose: 'Typesets print interiors, covers and graphics', needed: true },
@@ -126,8 +127,15 @@ export function SettingsView() {
                 <Field label="Website" name="publisher.website"><input className="input" defaultValue={publisher.website} onBlur={(e) => void savePublisher({ website: e.target.value })} /></Field>
                 <Field label="Base currency" name="publisher.baseCurrency"><input className="input" defaultValue={publisher.baseCurrency} onBlur={(e) => void savePublisher({ baseCurrency: e.target.value.toUpperCase().slice(0, 3) })} /></Field>
               </div>
+              <div style={{ height: 12 }} />
+              <Field
+                label="About the author" name="publisher.authorBio"
+                hint="Used for every book until you write one for that book on its About the Author page: on the back cover, in the listing and in the marketing kit."
+              >
+                <textarea className="textarea" rows={3} defaultValue={publisher.authorBio} onBlur={(e) => { if (e.target.value !== publisher.authorBio) void savePublisher({ authorBio: e.target.value }); }} />
+              </Field>
               <div className="small faint" style={{ marginTop: 10 }}>
-                <FolderOpen size={12} style={{ verticalAlign: -2 }} /> Library folder: <span className="selectable">{library?.dir}</span>{' '}
+                <FolderOpen size={12} style={{ verticalAlign: -2 }} /> Library folder: <PathText className="selectable" path={library?.dir ?? ''} />{' '}
                 <a href="#" onClick={(e) => { e.preventDefault(); void host.ui?.openPath(library!.dir); }}>Open</a>{' '}
                 <button type="button" className="link-button" data-field="settings.libraryFolder" title="Use the library in another folder, for example after moving it" onClick={() => void chooseLibraryFolder()}>Change...</button>
               </div>

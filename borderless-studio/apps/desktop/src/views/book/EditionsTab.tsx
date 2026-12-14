@@ -1,5 +1,5 @@
 /**
- * Editions: one entry for each format the book is published in (ebook,
+ * Formats (the tab id is still 'editions'): one entry for each format the book is published in (ebook,
  * paperback, hardcover, large print). Each has its own ISBN, size, paper and
  * the platforms it goes to. The choices on offer come from the platform rules
  * (Settings, Platform rules).
@@ -16,6 +16,7 @@ import { Field, Seg } from '../../ui/kit';
 import { PreflightList, PreflightVerdict } from '../../ui/PreflightList';
 import { IngramSpineFields } from '../../ui/IngramSpine';
 import { ISBN_EXPLAINED } from '../publish/isbnText';
+import { FileName } from '../../ui/PathText';
 
 interface TrimOption {
   id: string;
@@ -68,7 +69,6 @@ function uniqueId(book: Book, base: string): string {
 export function EditionsTab() {
   const { book, update } = useBookEditor();
   const specs = useStore((s) => s.specs);
-  const host = useStore((s) => s.host);
   const paperbackTrims = useMemo(() => trimOptions(specs, 'paperback'), [specs]);
   const hardcoverTrims = useMemo(() => trimOptions(specs, 'hardcover'), [specs]);
 
@@ -89,7 +89,7 @@ export function EditionsTab() {
         Each format needs its own ISBN. One manuscript and one design serve all of them: the pages are laid out again for every size.
       </p>
       {book.formats.map((f, i) => (
-        <Edition key={f.id} format={f} index={i} trims={f.type === 'hardcover' ? hardcoverTrims : paperbackTrims} specs={specs} language={book.language} onOpen={(url) => void host.ui?.openExternal(url)} />
+        <Edition key={f.id} format={f} index={i} trims={f.type === 'hardcover' ? hardcoverTrims : paperbackTrims} specs={specs} language={book.language} />
       ))}
       <div className="row wrap" style={{ marginTop: 6 }}>
         <span className="dim small">Add a format:</span>
@@ -102,7 +102,7 @@ export function EditionsTab() {
   );
 }
 
-function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]; specs: SpecSet | null; language: string; onOpen: (url: string) => void }) {
+function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]; specs: SpecSet | null; language: string }) {
   const { update } = useBookEditor();
   const goTo = useStore((s) => s.goTo);
   const names: Partial<Record<PlatformId, string>> = Object.fromEntries(PLATFORM_IDS.map((p) => [p, props.specs?.platforms[p]?.displayName ?? p]));
@@ -194,7 +194,7 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
               <label className="check" data-field={`edition.${f.id}.bleed`} title="Needed when pictures run to the edge of the page. The file is then slightly larger than the trim size.">
                 <input type="checkbox" checked={f.bleed} onChange={(e) => edit((x) => { x.bleed = e.target.checked; })} /> Pictures run to the page edge (bleed)
               </label>
-              <label className="check" data-field={`edition.${f.id}.largePrint`}><input type="checkbox" checked={f.largePrint} onChange={(e) => edit((x) => { x.largePrint = e.target.checked; })} /> Large print edition</label>
+              <label className="check" data-field={`edition.${f.id}.largePrint`}><input type="checkbox" checked={f.largePrint} onChange={(e) => edit((x) => { x.largePrint = e.target.checked; })} /> Large print</label>
             </div>
           </div>
 
@@ -358,7 +358,7 @@ function InteriorSource(props: { format: BookFormat; index: number; specs: SpecS
       {own ? (
         <div className="notice small" style={{ display: 'block', marginTop: 8 }}>
           <div className="row wrap">
-            <FileText size={14} /><b className="selectable">{own.name}</b>
+            <FileText size={14} /><b className="selectable"><FileName name={own.name} /></b>
             <span className="dim">{own.pages} pages of {own.widthIn} x {own.heightIn} in</span>
             <div className="grow" />
             {busy && <Loader2 size={13} className="spin" />}
@@ -381,7 +381,7 @@ function InteriorSource(props: { format: BookFormat; index: number; specs: SpecS
           })}
         </div>
       ) : record?.file ? (
-        <div className="small dim" style={{ marginTop: 6 }}>Your PDF &quot;{record.name}&quot; is kept in the book folder. Click &quot;My own interior PDF&quot; to use it again.</div>
+        <div className="small dim" style={{ marginTop: 6 }}>Your PDF &quot;<FileName name={record.name} />&quot; is kept in the book folder. Click &quot;My own interior PDF&quot; to use it again.</div>
       ) : null}
     </div>
   );

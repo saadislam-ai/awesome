@@ -33,10 +33,10 @@ export interface Todo {
   jobsLabel?: string;
 }
 
-/** The size of picture a check asks for ("at least 2093 x 3155 pixels"), in pixels, or 0. */
+/** The size of picture a check asks for ("at least 2,093 x 3,155 pixels"), in pixels, or 0. */
 export function pictureAskedFor(c: Check): number {
-  const m = /at least (\d+) x (\d+) pixels/.exec(c.fix ?? '');
-  return m ? Number(m[1]) * Number(m[2]) : 0;
+  const m = /at least ([\d,]+) x ([\d,]+) pixels/.exec(c.fix ?? '');
+  return m ? Number(m[1].replace(/,/g, '')) * Number(m[2].replace(/,/g, '')) : 0;
 }
 
 /**

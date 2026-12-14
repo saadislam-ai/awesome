@@ -5,7 +5,7 @@
  */
 import { create } from 'zustand';
 import {
-  DEFAULT_SETTINGS, Library, alsoByFromLibrary, autoBackupIfDue, defaultLibraryDir, libraryFolderState, loadSettings, primaryAuthor, saveSettings,
+  DEFAULT_SETTINGS, Library, alsoByFromLibrary, autoBackupIfDue, defaultLibraryDir, libraryFolderState, listBackups, loadSettings, primaryAuthor, saveSettings,
   type AppSettings, type BookSummary, type BuildContext, type Host, type Project, type PublisherProfile, type SpecSet,
 } from '@borderless/core';
 import { createHost, isTauri } from '../host';
@@ -15,6 +15,7 @@ import { describeFailure, specProblemText } from '../ui/errors';
 import { addToList, toastDuration, type ToastKind } from './toastRules';
 import { recall, remember } from './bookMemory';
 import { resetSaving } from './saving';
+import { BACKUP_PLACE_QUESTION, backupsBesideBooks, shouldAskBackupPlace } from './backupPlace';
 
 export type View = 'library' | 'write' | 'book' | 'cover' | 'export' | 'publish' | 'settings';
 export type { ToastKind };
@@ -129,6 +130,13 @@ interface State {
   reloadSpecs(): Promise<void>;
   /** Everything the engine needs to build files for the open book. */
   buildContext(): Promise<BuildContext>;
+  /**
+   * Once ever: when automatic backups have been made and they sit beside the
+   * books, say so on the Library screen and offer to choose another folder.
+   */
+  askBackupPlaceOnce(): Promise<void>;
+  /** Ask for the folder where backups go from now on, and remember it. */
+  chooseBackupFolder(): Promise<void>;
 }
 
 let toastId = 0;
@@ -142,6 +150,8 @@ let overrideDir: string | null = typeof window !== 'undefined' ? new URLSearchPa
 /** The library folder as saved in the settings file (kept apart from a ?library= folder, which is never saved). */
 let savedLibraryDir = '';
 let settingsTimer: number | null = null;
+/** The backup question is being looked into (so it is never asked twice at once). */
+let askingBackupPlace = false;
 
 /** Write the settings; a ?library= folder from development never replaces the saved one. */
 function persist(host: Host, settings: AppSettings): Promise<void> {
@@ -275,15 +285,8 @@ export const useStore = create<State>((set, get) => ({
       // The daily safety net: one backup a day when the book has changed. A failure is reported, never hidden.
       if (settings.backup.auto) {
         const backupDir = settings.backup.dir || library.backupsDir;
-        void autoBackupIfDue(project, backupDir, { keep: settings.backup.keep }).then((made) => {
-          // Library lane: once, after the first automatic backup, ask for a place off this drive when the backups sit beside the books.
-          const inLibrary = `${backupDir}/`.toLowerCase().startsWith(`${library.dir}/`.toLowerCase());
-          if (!made || !inLibrary || get().settings.backup.askedWhere) return;
-          void get().updateSettings({ backup: { ...get().settings.backup, askedWhere: true } });
-          get().toast('info', 'The first automatic backup was made. Your backups are on the same drive as your books, so if this computer is lost, both are lost. Choose a folder on another drive, iCloud Drive, OneDrive or Dropbox for them.', {
-            action: { label: 'Choose a folder', run: () => get().goTo({ view: 'book', tab: 'backup', field: 'backup.folder' }) },
-          });
-        }, (e) => {
+        // Where the backups go is asked once, later, on the Library screen (askBackupPlaceOnce): never while a book is being opened.
+        void autoBackupIfDue(project, backupDir, { keep: settings.backup.keep }).then(() => undefined, (e) => {
           const f = describeFailure('The daily backup could not be made.', e, 'Your book is not affected. Make a backup by hand under Book, Backups, or choose another backup folder there.');
           get().toast('warn', f.text, { details: f.details, action: { label: 'Open Backups', run: () => get().goTo({ view: 'book', tab: 'backup' }) } });
         });
@@ -440,6 +443,41 @@ export const useStore = create<State>((set, get) => ({
       ? alsoByFromLibrary({ id: project.book.id, series: project.book.series, author: primaryAuthor(project.book) }, await library.listBooks())
       : undefined;
     return { host, project, specs, resourcesDir: resources, isbnRegister: library ? await library.isbnRegister() : null, alsoBy, userSpecsDir: library?.specsDir };
+  },
+
+  async askBackupPlaceOnce() {
+    const { host, library, settings } = get();
+    if (!library || !settings.backup.auto || settings.backup.askedWhere || askingBackupPlace) return;
+    const backupDir = settings.backup.dir || library.backupsDir;
+    if (!backupsBesideBooks(backupDir, library.dir)) return;
+    askingBackupPlace = true;
+    try {
+      const made = await listBackups(host, backupDir).catch(() => []);
+      const now = get().settings.backup;
+      if (!shouldAskBackupPlace({ auto: now.auto, askedWhere: Boolean(now.askedWhere), backupDir, libraryDir: library.dir, automaticMade: made.some((b) => b.automatic) })) return;
+      await get().updateSettings({ backup: { ...now, askedWhere: true } });
+      get().toast('info', BACKUP_PLACE_QUESTION, {
+        action: { label: 'Choose a folder', run: () => get().chooseBackupFolder() },
+      });
+    } finally {
+      askingBackupPlace = false;
+    }
+  },
+
+  async chooseBackupFolder() {
+    const { host, library, settings } = get();
+    if (!library) return;
+    const dir = settings.backup.dir || library.backupsDir;
+    let chosen: string | null;
+    try {
+      chosen = (await host.ui?.pickFolder('Choose the folder for backups (an external drive or a synced folder is a good choice)', dir)) ?? null;
+    } catch (e) {
+      get().toastError('The folder chooser could not be opened.', e, { todo: 'Choose the backup folder later under Book, Backups.' });
+      return;
+    }
+    if (!chosen) return;
+    await get().updateSettings({ backup: { ...get().settings.backup, dir: chosen } });
+    get().toast('ok', `From now on the backups go to "${chosen}". The backups made so far stay where they are.`);
   },
 }));
 

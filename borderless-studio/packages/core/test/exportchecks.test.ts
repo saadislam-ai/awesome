@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import {
-  BinderSchema, BookSchema, assembleBook, bookChecks, buildDocx, changedSince, ebookCoverEnlargement, ebookCoverSourceProblem, exportNameTail,
+  BinderSchema, BookSchema, assembleBook, bookChecks, buildDocx, changedSince, ebookCoverEnlargement, ebookCoverSourceProblem, ebookPictureNote, exportNameTail,
   fingerprint, parsePlatformSpec, remarkCheck, retireOlderExports, stampFor, summarise, verdictText, withoutRepeats,
   type Book, type Check, type DirEntry, type Host,
 } from '../src/index';
@@ -113,9 +113,15 @@ describe('an ebook cover made from a small picture', () => {
   it('an enlarged picture is named with its size, how much it was enlarged and the size to use', () => {
     const p = ebookCoverSourceProblem({ name: 'front.jpg', widthPx: 800, heightPx: 1280, ...cover, mode: 'full' })!;
     expect(p.detail).toBe('The front picture "front.jpg" is 800 x 1280 pixels. To fill the 1600 x 2560 pixel ebook cover it was enlarged 2 times, so it will look blurred on the shop page.');
-    expect(p.fix).toMatch(/at least 1600 x 2560 pixels/);
+    expect(p.fix).toBe('Use a larger original picture: at least 1,600 x 2,560 pixels. Choose it as the front picture on the Cover screen, then build the ebook again.');
     const soft = ebookCoverSourceProblem({ name: 'f.png', widthPx: 1200, heightPx: 1920, ...cover, mode: 'full' })!;
     expect(soft.detail).toMatch(/enlarged by 33 %, so it will look soft/);
+  });
+  it('asks for the same size of picture as the Cover screen, in the picture\'s own proportions', () => {
+    const p = ebookCoverSourceProblem({ name: 'square.jpg', widthPx: 1000, heightPx: 1000, ...cover, mode: 'full' })!;
+    const screen = ebookPictureNote('square.jpg', { widthPx: 1000, heightPx: 1000 }, { widthPx: 1600, heightPx: 2560 }).text;
+    expect(p.fix).toMatch(/at least 2,560 x 2,560 pixels\./);
+    expect(screen).toMatch(/at least 2,560 x 2,560 pixels\.$/);
   });
   it('a picture in the upper part of the front needs only that part of the height', () => {
     const s = { name: 'top.jpg', widthPx: 1600, heightPx: 1408, ...cover, mode: 'top' as const };

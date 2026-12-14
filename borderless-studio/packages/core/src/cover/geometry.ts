@@ -282,7 +282,7 @@ export function coverGeometry(
     if (!rules) {
       cautions.push(`The ${name} platform rules say nothing about books read from right to left. The cover has the front on the left of the spine, as KDP and IngramSpark ask for these books; check with ${name} before you upload it.`);
     } else if (!rules.formats.includes(format.type)) {
-      cautions.push(`${name} does not print ${format.type}s that read from right to left. Publish this edition through a platform that does.`);
+      cautions.push(`${name} does not print ${format.type}s that read from right to left. Sell this ${format.type} through a platform that does.`);
     }
   }
 
@@ -301,7 +301,7 @@ export function coverGeometry(
       cautions.push(sheetNote);
     }
   } else if (spineRes.mode === 'template') {
-    cautions.push(`${name} asks for the cover in the document size of its template (printed at the bottom left of the template). Enter that size for the edition to export on the template sheet; without it the file has the size of the cover with bleed.`);
+    cautions.push(`${name} asks for the cover in the document size of its template (printed at the bottom left of the template). Enter that size for this format to export the cover on the template sheet; without it the file has the size of the cover with bleed.`);
   }
   if (spineRes.mode === 'template' && !spineMissing) cautions.push(`The spine width (${s} in) comes from the ${name} template you entered. Generate a new template whenever the page count or paper changes.`);
   if (g.barcode.x < g.back.x + m - 1e-6 || g.barcode.y < g.back.y + m - 1e-6) problems.push('The back cover is too small for the barcode box.');

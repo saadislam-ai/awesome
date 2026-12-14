@@ -811,3 +811,35 @@ button.save-sign.fail {
 @media (max-width: 760px) {
   .tool-location { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------------------ screens round: rail, messages in dialogs, checklist, cover results */
+/* The rail: a count of things left on Publish, a turning ring on Export while files are built. */
+.rail-icon { position: relative; display: inline-flex; }
+.rail-badge {
+  position: absolute; top: -6px; left: 13px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--warn); color: var(--raised); font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
+  box-shadow: 0 0 0 2px var(--sunken);
+}
+.rail-busy {
+  position: absolute; top: -6px; left: 13px; width: 14px; height: 14px; border-radius: 50%;
+  border: 2.5px solid var(--border-strong); border-top-color: var(--accent); border-right-color: var(--accent); background: var(--sunken);
+  animation: spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .rail-busy { animation: none; border-color: var(--accent); } }
+/* While a dialog is open, the messages sit inside it, between its text and its buttons. */
+.modal-messages:empty { display: none; }
+.modal-messages { padding: 0 18px 10px; flex: none; }
+.modal-messages .toasts { position: static; max-height: 30vh; overflow-y: auto; z-index: auto; }
+.modal-messages .toast { width: auto; max-width: none; box-shadow: none; }
+/* Checklist steps the app ticks itself. */
+.app-checked { display: flex; gap: 5px; align-items: baseline; color: var(--text-dim); margin-top: 2px; }
+.app-checked svg { flex: none; color: var(--accent); position: relative; top: 2px; }
+.app-checked svg.app-left { color: var(--warn); }
+.check-item.app-step input:disabled { opacity: 1; cursor: default; accent-color: var(--accent); }
+/* Pictures made on the Cover screen before the design changed. */
+.built-before { margin: 6px 0; gap: 10px; align-items: center; }
+/* A book card showing the book's own front cover. */
+.book-cover.has-picture { padding: 0; background: var(--sunken); }
+.book-cover.has-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The ::image line of a picture, hidden while the cursor is elsewhere: only a thin line is left above the picture. */
+.cm-line.cm-picture-quiet { font-size: 0.4em; line-height: 1; }

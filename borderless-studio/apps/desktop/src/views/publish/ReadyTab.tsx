@@ -5,14 +5,14 @@
  */
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CircleAlert, Loader2 } from 'lucide-react';
-import { leftOutLines, leftOutPlatforms, loadExportResults, loadListing, loadPricing, reachPlan, sourceStamp } from '@borderless/core';
+import { leftOutLines, leftOutPlatforms } from '@borderless/core';
 import { useStore } from '../../state/store';
 import { saveBookNow } from '../../ui/useBook';
 import { PlaceButton } from '../../ui/PreflightList';
 import { FailNotice } from '../../ui/kit';
 import { describeFailure } from '../../ui/errors';
-import { readiness, readyLine, type ReadyBlock } from './readiness';
-import { autoPageEstimates, withAutoEstimates } from './pageEstimates';
+import { readyLine, type ReadyBlock } from './readiness';
+import { loadReadiness, showReadyCount, thingsLeft } from './readyLoad';
 
 export function ReadyTab() {
   const project = useStore((s) => s.project)!;
@@ -25,24 +25,19 @@ export function ReadyTab() {
   useEffect(() => {
     let alive = true;
     void (async () => {
-      await saveBookNow();
-      const ctx = await buildContext();
-      const settings = await loadPricing(project);
-      const [listing, plan, results, stamp] = await Promise.all([
-        loadListing(project).catch(() => null),
-        autoPageEstimates(project).then((auto) => reachPlan(ctx, withAutoEstimates(settings, auto))).catch(() => null),
-        loadExportResults(project),
-        sourceStamp(project).catch(() => null),
-      ]);
+      saveBookNow();
+      const { blocks: found } = await loadReadiness(await buildContext());
       if (!alive) return;
-      setBlocks(readiness({ book: project.book, platforms: ctx.specs.platforms, register: ctx.isbnRegister ?? null, listing, plan, records: results.records, stamp }));
+      setBlocks(found);
       setError(null);
+      // The count on the Publish button of the rail is the same number.
+      showReadyCount(project.dir, found);
     })().catch((e) => { if (alive) setError(describeFailure('What is left before the upload could not be worked out.', e)); });
     return () => { alive = false; };
   }, [project, rev, buildContext]);
 
   const leftOut = leftOutLines(leftOutPlatforms(project.book, specs?.platforms ?? {}));
-  const left = blocks?.reduce((n, b) => n + b.items.length, 0) ?? 0;
+  const left = blocks ? thingsLeft(blocks) : 0;
 
   return (
     <div className="page-narrow">

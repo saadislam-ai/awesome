@@ -182,7 +182,7 @@ export function DesignTab() {
           <div className="checks">
             <Check label="Dotted lines to the page numbers" name="design.toc.leaders" checked={d.toc.leaders} onChange={(v) => set((x) => { x.toc.leaders = v; })} />
             <Check label="List front matter in the contents" name="design.toc.frontMatter" checked={d.toc.includeFrontMatter} onChange={(v) => set((x) => { x.toc.includeFrontMatter = v; })} />
-            <Check label="Convert pictures to greyscale in black and white editions" name="design.greyscale" title="Shows the real printed result and keeps colour data out of the print file. Your original pictures are not changed." checked={d.greyscaleImages} onChange={(v) => set((x) => { x.greyscaleImages = v; })} />
+            <Check label="Convert pictures to greyscale for black and white printing" name="design.greyscale" title="Shows the real printed result and keeps colour data out of the print file. Your original pictures are not changed." checked={d.greyscaleImages} onChange={(v) => set((x) => { x.greyscaleImages = v; })} />
           </div>
         </Group>
       </div>

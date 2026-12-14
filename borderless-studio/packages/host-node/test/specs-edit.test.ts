@@ -48,7 +48,7 @@ describe('spec file editor', () => {
     expect(inspectSpecFile('kdp.json', wrongType).errors.join(' ')).toMatch(/lastVerified/);
     await expect(saveSpecFile(host, userDir, 'kdp.json', wrongType)).rejects.toThrow(/was not saved/);
     await expect(saveSpecFile(host, userDir, 'ingramspark.json', text)).rejects.toThrow(/"platform" must be "ingramspark"/);
-    await expect(saveSpecFile(host, userDir, '../evil.json', text)).rejects.toThrow(/not a spec file/);
+    await expect(saveSpecFile(host, userDir, '../evil.json', text)).rejects.toThrow(/not one of the app's platform rules files/);
     expect(fs.existsSync(userDir)).toBe(false);
   });
 

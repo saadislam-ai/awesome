@@ -24,7 +24,10 @@ export function PreflightVerdict({ report }: { report: PreflightReport }) {
 
 export { isSupplied };
 
-/** The button that opens the place to put a check right. Actions the screen does itself need `onAction`. */
+/**
+ * The button that opens the place to put a check right. Actions the screen does itself need `onAction`.
+ * It looks like the app's other secondary buttons (a raised box with a border), so it reads as something to press.
+ */
 export function PlaceButton(props: { place: CheckPlace | null; onAction?: (action: NonNullable<CheckPlace['action']>) => void; className?: string }) {
   const goTo = useStore((s) => s.goTo);
   const selectDoc = useStore((s) => s.selectDoc);
@@ -36,7 +39,7 @@ export function PlaceButton(props: { place: CheckPlace | null; onAction?: (actio
     else if (p.doc) selectDoc(p.doc);
     else if (p.go) goTo(p.go);
   };
-  return <button type="button" className={props.className ?? 'btn ghost small where'} onClick={press}>{p.label}</button>;
+  return <button type="button" className={props.className ?? 'btn small where'} onClick={press}>{p.label}</button>;
 }
 
 export function PreflightList({ report, collapsed = true, onAction }: { report: PreflightReport; collapsed?: boolean; onAction?: (action: NonNullable<CheckPlace['action']>) => void }) {

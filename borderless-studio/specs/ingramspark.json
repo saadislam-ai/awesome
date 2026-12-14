@@ -437,6 +437,7 @@
     "pageCount": {
       "multiple": 2,
       "lastPageBlank": true,
+      "blankPages": "IngramSpark asks for a book to end with its text, without blank pages added to pad it out.",
       "_meta": {
         "verified": true,
         "sources": [

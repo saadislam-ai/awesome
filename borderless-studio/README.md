@@ -12,12 +12,12 @@ Built for Borderless Publishing, Sydney.
 * Every book is a plain folder of Markdown and JSON files plus your original
   images. You can read, edit, back up and version the folder without the app.
 * No platform rule is hard coded. Trim sizes, margins, spine formulas,
-  printing costs and royalty rates live in editable spec files, each with a
-  "last verified" date and the official page it came from.
+  printing costs and royalty rates live in editable platform rule files,
+  each with a "last verified" date and the official page it came from.
 * Your writing is never destroyed: autosave, crash safe saves, automatic
   snapshots, a copy of the open document kept on the computer while you
-  type (offered back if the app closes before the last words are saved),
-  and a trash at the foot of the binder to put chapters and scenes back.
+  type (offered back if the app closes before the last words are saved,
+  also after the book folder was moved or renamed), and a trash at the foot of the binder to put chapters and scenes back.
 
 ## Contents
 
@@ -30,7 +30,7 @@ Built for Borderless Publishing, Sydney.
 7. [How a book is stored](#how-a-book-is-stored)
 8. [The publisher logo](#the-publisher-logo)
 9. [Using your own PDF files](#using-your-own-pdf-files)
-10. [Updating the platform spec files](#updating-the-platform-spec-files)
+10. [Updating the platform rules](#updating-the-platform-rules)
 11. [Platform rules you should verify yourself](#platform-rules-you-should-verify-yourself)
 12. [The optional writing assistant](#the-optional-writing-assistant)
 13. [Backups and versions](#backups-and-versions)
@@ -46,24 +46,24 @@ The app is built in phases. After each phase it builds, runs and is usable.
 | Phase | Contents | State |
 | --- | --- | --- |
 | 1 | Library and new book wizard, writer, binder, tracked changes and comments, snapshots, search and replace, typography cleaner with dash policy, EPUB 3 export with EPUBCheck, print interior PDF for KDP and IngramSpark trim sizes | Done |
-| 2 | Book screen (details, editions, interior design with the seven templates and a live preview of real pages, front and back matter), cover builder (paperback, hardcover case, dust jacket, barcode, ebook covers, 3D picture), PDF/X-1a for print files, preflight for interiors, covers and ebooks | Done |
+| 2 | Book screen (details, formats, interior design with the seven templates and a live preview of real pages, front and back matter), cover builder (paperback, hardcover case, dust jacket, barcode, ebook covers, 3D picture), PDF/X-1a for print files, preflight for interiors, covers and ebooks | Done |
 | 3 | Publish screen: Reach First prices for every marketplace, listing editor with KDP preview and copy and paste sheets, Thema lookup, ONIX 3.0 export, ISBN register, publishing checklist with Australian legal deposit; Bangla books from typing to print | Done |
-| 4 | Word export (manuscript format and a file for stores), a manuscript for submission as a typewriter style PDF, and import of Word, PDF, Markdown, text, EPUB and Scrivener manuscripts; spellcheck (en-AU, en-GB, en-US), grammar check, style analysis and consistency check; outline, corkboard, story bible and split screen; backups, restore and optional Git history; samples, advance reader copies, in-app ebook preview and Kindle Previewer button; series manager; spec file editor; large print checks; marketing kit; audiobook preparation; optional writing assistant (off by default) | Done |
+| 4 | Word export (manuscript format and a file for stores), a manuscript for submission as a typewriter style PDF, and import of Word, PDF, Markdown, text, EPUB and Scrivener manuscripts; spellcheck (en-AU, en-GB, en-US), grammar check, style analysis and consistency check; outline, corkboard, story bible and split screen; backups, restore and optional Git history; samples, advance reader copies, in-app ebook preview and Kindle Previewer button; series manager; platform rules editor; large print checks; marketing kit; audiobook preparation; optional writing assistant (off by default) | Done |
 | 5 | Books in other languages: 39 languages in the language list (French, Spanish, Arabic, German, Portuguese, Italian, Dutch, Russian, Hindi, Persian, Urdu, Hebrew, Chinese, Japanese, Korean and more); each language's own quotation marks and French spacing; Chapter, Contents and the copyright page in English, French, Spanish, German, Italian, Portuguese, Dutch, Russian, Arabic, Hindi and Bangla; right to left books (Arabic, Persian, Urdu, Hebrew) bound on the right with mirrored page furniture and right to left ebooks; native digits; bundled Arabic, Hebrew and Devanagari fonts; French, Spanish, Portuguese, Dutch and Russian spellcheck | Done |
 
 The engine also runs without the interface, from a terminal:
 
 ```
-npm run cli -- build sample-book --all      build interiors, covers and ebooks of every edition, with preflight
+npm run cli -- build sample-book --all      build interiors, covers and ebooks of every format, with preflight
 npm run cli -- build sample-book --format paperback --platform kdp --preview
-                                            one edition for one platform, plus a cover picture with guides
+                                            one format for one platform, plus a cover picture with guides
 npm run cli -- word  sample-book            Word files: manuscript format, and one for stores that convert Word
 npm run cli -- import draft.docx ~/Books    start a book from a Word, PDF, Markdown, text, EPUB or Scrivener file
 npm run cli -- marketing sample-book        marketing copy, sell sheet and quote cards
 npm run cli -- audiobook sample-book --narrator "Name"
                                             narration scripts, recording plan and pronunciation guide
-npm run cli -- info  sample-book            show the structure, word counts and editions
-npm run cli -- specs                        show the spec files and their age
+npm run cli -- info  sample-book            show the structure, word counts and formats
+npm run cli -- specs                        show the platform rule files and their age
 npm run cli -- tools                        show which helper tools were found
 ```
 
@@ -81,6 +81,12 @@ npm run cli -- tools                        show which helper tools were found
 
 ### Help, messages and saving
 
+* **The rail** on the left is the order of the work. Resting the pointer on
+  a button says which step it is ("Step 2: details and page design"). For
+  the open book, Publish shows the number of things left before the
+  upload, the same count as its Ready? tab, worked out from what the app
+  already knows (nothing is built for it). While files are built, Export
+  shows a small turning ring, and its pointer text says "Building 3 of 7".
 * **Help** is the button with the question mark at the bottom of the rail on
   the left, or Ctrl + / (Cmd + / on a Mac), or F1. It opens a panel beside
   the screen with three parts: getting started, keyboard shortcuts, and the
@@ -94,6 +100,8 @@ npm run cli -- tools                        show which helper tools were found
   close it; the others go after a few seconds, and wait while the pointer or
   the keyboard is on them. Where there is more to know, "Show details" shows
   the technical text with a button to copy it for whoever helps you.
+  While a dialog is open, the messages appear inside it, above its
+  buttons, so they never cover them.
 * **The saved sign** at the top right of Book, Cover and Publish shows
   "Saving..." and then "Saved". If a change could not be written it shows "Not saved"
   in red: press it to see why, what to do, and "Try again".
@@ -132,7 +140,9 @@ npm run cli -- tools                        show which helper tools were found
   is shown, from the newest file in the manuscript. The book's folder shows
   when the pointer rests on the card, and "Show in folder" is in its menu.
   A card works from the keyboard: Enter opens the book, and the Menu key or
-  Shift + F10 opens its menu.
+  Shift + F10 opens its menu. Once an ebook cover has been made (on Cover
+  or Export), the card shows it as the book's picture; until then it shows
+  a plain cover with the title and the author.
 * **A damaged book.** When a book's settings file (`book.json`) cannot be
   read, its card says so, says that the chapters are safe in its folder,
   and offers "Show details", "Restore from a backup..." and "Show in folder".
@@ -225,11 +235,17 @@ each file):
 * **Back cover text.** "Back cover and spine" is open from the start. An
   empty "Back cover text" is filled from the description on Publish,
   Listing, and an empty "About the author" from the About the Author page
-  (or the author text of the listing). A note above the preview says where
+  (or the author text of the listing, or else Settings, Publisher, About
+  the author). A note above the preview says where
   the words came from, and "Show the texts" goes to them; words typed on the
   Cover screen are never replaced. With no text anywhere, a notice above
   the preview says where to add it. The legend explains the orange box on
   the back: that is where the barcode goes.
+* **Pictures made before a change.** After a change to the design, the
+  sizes or the cover PDF, the ebook covers and the 3D picture shown under
+  the preview are marked "Built before your last change", with "Make it
+  again" (or "Make them again"). A 3D picture of another format, platform
+  or kind of cover is not shown.
 * **A mistyped ISBN** never takes the cover away. The barcode box is left
   empty and a notice above the preview names the digit that is wrong, for
   example "The paperback ISBN has a typing mistake (the last digit should
@@ -359,7 +375,10 @@ each file):
   one sentence with the reason and what to do instead of a table. The
   column headings explain themselves when the pointer rests on them, and
   the royalty and tax are said in words ("50% royalty", "includes 7% tax
-  added at the checkout").
+  added at the checkout"). IngramSpark pays no royalty, so its rows say
+  "64% share", and a line under its tables explains: "Your share of a copy:
+  the list price less the wholesale discount, IngramSpark's fee and the
+  printing."
 * **Listing.** Above the sheet buttons, "Fix these before you send
   anything out" lists what is wrong in the book (no author, an ISBN with a
   typing mistake, a price below a shop's lowest) with buttons to fix it,
@@ -369,12 +388,22 @@ each file):
   the limit ("272 of 4,000 characters (KDP counts its formatting codes)").
   An empty "About the author" is filled from the About the Author page,
   with the note "Taken from your About the Author page. Edit it here to use
-  different words." Platforms that do not take the book's language are
+  different words.", or, when that page is empty, from Settings, Publisher,
+  About the author, with the note "Taken from Settings, Publisher, About
+  the author. Edit it here to use different words for this book."
+  Platforms that do not take the book's language are
   left out, with a line that says so.
 * **ISBNs.** The register is called "Your ISBNs", with a short explanation
   of what an ISBN is and examples that are valid ISBNs
   (978-0-6480000-0-6 and 978-0-6480000-1-3).
 * **Checklist** shows only the steps of platforms each format can use.
+  Its first card, "Checked by the app", holds the steps the app ticks
+  itself from the same checks as Ready?: the files built with nothing left
+  from their checks, a price for every marketplace, and the description.
+  Each says "checked by the app", and one that is not done says what is
+  left, with a button to the place to put it right. "Assign a separate
+  ISBN to this format" is ticked by the app when every format has a
+  correct ISBN of its own.
 * **Marketing** runs the same checks before making the kit, and asks
   "Make the kit anyway?" when the sell sheet would go out without an author
   name.
@@ -386,8 +415,12 @@ each file):
   look. On a Mac you can choose the app in Applications; the program inside
   it is used. EPUBCheck is its .jar file. "Use the usual one" forgets the
   choice. The choice is kept in the app settings and used from then on.
+* **Publisher** holds the imprint and, under "About the author", words
+  about the author that are used for every book until that book's own
+  About the Author page has words: on the back cover, in the listing and
+  in the marketing kit.
 * **Platform rules** are described under
-  [Updating the platform spec files](#updating-the-platform-spec-files).
+  [Updating the platform rules](#updating-the-platform-rules).
 
 ### What is different from the original plan
 
@@ -465,7 +498,7 @@ Other useful commands:
 ```
 npm test                all automated tests
 npm run typecheck       type checks
-npm run sample          builds every edition of the sample book into sample-book/exports
+npm run sample          builds every format of the sample book into sample-book/exports
 npm run bridge          lets the interface run in a normal browser for development
 ```
 
@@ -561,7 +594,7 @@ A book is a folder. Nothing in it is in a private format.
 
 ```
 my-book/
-  book.json              title, author, language, style rules, editions (trim, paper, ISBN, platforms)
+  book.json              title, author, language, style rules, formats (trim, paper, ISBN, platforms)
   manuscript/
     binder.json          the order and structure of the manuscript
     *.md                 one Markdown file per scene, chapter or section
@@ -587,7 +620,7 @@ The manuscript is ordinary Markdown with a few additions:
 | `[^1]` and `[^1]: text` | footnote |
 | `{++added++}`, `{--deleted--}`, `{~~old~>new~~}` | tracked changes (CriticMarkup) |
 | `{>>a comment<<}`, `{==highlight==}` | comments and highlights |
-| `::image[Caption]{src="images/map.png" alt="A map of the river" width="75%"}` | picture with a caption printed under it and a description for readers who cannot see it. "Insert a picture" on the Write screen copies a PNG or JPEG into `images` and writes this line; the editor shows the picture under it, and a click on it changes the description, caption or width (full, three quarters, half) |
+| `::image[Caption]{src="images/map.png" alt="A map of the river" width="75%"}` | picture with a caption printed under it and a description for readers who cannot see it. "Insert a picture" on the Write screen copies a PNG or JPEG into `images` and writes this line; the editor shows the picture under it, and a click on it changes the description, caption or width (full, three quarters, half). The line itself is hidden while the cursor is on another line, as the * marks are; move the cursor onto it (arrow keys) to see and change it |
 | `:::verse` ... `:::` | poetry, line breaks kept |
 | `:::callout` ... `:::` | boxed note (also `note`, `tip`, `warning`) |
 | `:::typed` ... `:::` | typed passage: a letter, note or telegram printed in a typewriter face (Courier Prime unless Design says otherwise), line breaks kept. The "Typed passage" button on the Write screen wraps the selected paragraphs in one |
@@ -673,7 +706,7 @@ wrap picture (Cover screen, Pictures) and the publisher logo (Book, Details)
 can be a PDF. When it has more than one page, a small picture of each page
 asks which one. Typst turns that page into a PNG next to the copy of the PDF
 (`cover/art` or `images`): at 300 dots per inch of the printed size (for a
-front picture, the largest front cover among the print editions; for a wrap
+front picture, the largest front cover among the print formats; for a wrap
 picture, the whole cover), and 1200 pixels on the longest side for a logo,
 which keeps its clear background. A PDF locked with a password, or one that
 cannot be read, is refused with a message that says what to ask for. Compared
@@ -682,7 +715,7 @@ text and fine lines are as sharp, and CMYK colours are turned into RGB a
 little differently (about 8 of 255 levels on average, more in deep cyan).
 
 **My own cover PDF.** The Cover screen has "Cover file" with "Made here" and
-"My own cover PDF", for the edition, platform and kind of cover chosen at the
+"My own cover PDF", for the format, platform and kind of cover chosen at the
 top. It is on the Cover screen, not under Formats, because a cover PDF is
 made for one platform and one page count, and that screen already shows them
 with the guides of the cover the platform needs; the PDF is shown under those
@@ -696,7 +729,7 @@ pages." The ebook cover is still made from the design on the Cover screen.
 
 **My own interior PDF.** Book, Formats has "Interior" for each paperback and
 hardcover: "Typeset from the manuscript" or "My own interior PDF". The PDF is
-checked for each platform of the edition: page size against the trim size
+checked for each platform of the format: page size against the trim size
 (with or without bleed), page count against the platform's limits, fonts
 embedded, margins and pictures. Its page count sets the spine width of the
 cover. The ebook, samples and advance reader copies are still made from the
@@ -726,10 +759,10 @@ what to ask the designer for when the file has RGB colours or transparency.
 
 Switching back is one click ("Made here", "Typeset from the manuscript"); the
 PDF stays in the book folder (`own-pdfs`) for later. In `book.json` each
-edition may have `ownInterior` and `ownCovers`; books made before have
+format may have `ownInterior` and `ownCovers`; books made before have
 neither and open unchanged.
 
-## Updating the platform spec files
+## Updating the platform rules
 
 The rules of each platform live in `specs/`:
 
@@ -741,7 +774,7 @@ The rules of each platform live in `specs/`:
 | `currencies.json` | exchange rates used by the pricing calculator, with their date |
 | `tax.json` | GST and VAT rates by market |
 | `publishing-checklist.json` | the steps of the publishing checklist, including Australian legal deposit |
-| `large-print.json` | what a large print edition is checked against: type size, line spacing, alignment (from UKAAF guidance G003) |
+| `large-print.json` | what a large print book is checked against: type size, line spacing, alignment (from UKAAF guidance G003) |
 | `audiobook.json` | audio file requirements, wording of the credits, and the reading speed used for length estimates |
 
 Each file starts with `lastVerified` and a list of `sources` (official pages).
@@ -773,7 +806,7 @@ To change a rule:
    your library and used from then on. The file that came with the app is
    never changed: **Go back to the shipped file** deletes your copy.
 
-From the source code you can check all spec files with
+From the source code you can check all platform rule files with
 `npx tsx scripts/validate-specs.ts`.
 
 The research behind the current numbers (22 to 23 November 2026), with page
@@ -783,7 +816,7 @@ by page notes, is kept in `docs/spec-research-2026-11-23/`.
 
 These points could not be fully confirmed from public official pages, could
 not be tried on a real Mac or Windows computer, or differ from what you told
-me. Where they concern a platform rule they are marked in the spec files too.
+me. Where they concern a platform rule they are marked in the rule files too.
 
 1. **IngramSpark wholesale discount of 30 percent.** Every published minimum
    is higher: 40 percent for the US and Canada, 35 percent for the UK, EU and
@@ -803,14 +836,14 @@ me. Where they concern a platform rule they are marked in the spec files too.
    that the trim marks line up. Without a template size the file has the
    size of the cover with bleed.
 3. **KDP hardcover spine and case sizes.** The help page figures contradict
-   each other, so the spec follows the official calculator. Check the
+   each other, so the rule file follows the official calculator. Check the
    calculator before ordering a hardcover proof.
 4. **Languages other than English.** Each store accepts its own list of
    languages, and the lists differ for ebooks and print. KDP does not
    support Bengali at all and does not print Arabic or Hindi; D2D Print
    states Latin based languages only; IngramSpark prints any language whose
-   fonts are embedded. The lists are in the spec files, the new book dialog
-   and the Details tab warn you, and preflight refuses an edition a store
+   fonts are embedded. The lists are in the platform rules, the new book dialog
+   and the Details tab warn you, and preflight refuses a format a store
    will not take. Check the store's current list before you publish in a
    new language. The words the app prints for you (Chapter, Contents, the
    copyright page) were translated for this app; ask a native speaker to
@@ -832,9 +865,11 @@ me. Where they concern a platform rule they are marked in the spec files too.
    the title, choose Right to left as the reading direction at KDP, and tick
    Right-to-Left Content under Print Options at IngramSpark; the Export
    screen and the publishing checklist remind you. Order a printed proof of
-   the first right to left book on each platform.
+   the first right to left book on each platform. On screen, file and
+   folder names in these scripts are kept whole, so a path always reads
+   left to right, folder by folder.
 5. **Price barcodes.** The five digit price add-on exists for US and Canadian
-   dollars only. There is no Australian dollar code, so Australian editions
+   dollars only. There is no Australian dollar code, so Australian books
    use `90000` (no price) or no add-on. The barcodes the app draws are read
    back by a scanner library in the tests, but scan the barcode on your first
    printed proof with a phone as well.
@@ -846,13 +881,13 @@ me. Where they concern a platform rule they are marked in the spec files too.
 8. **IngramSpark ebook rules and cover pixel limits.** The help centre could
    not be read; a 1600 x 2560 pixel cover is used as a safe size.
 9. **Draft2Digital Print** publishes no margin rules and no spine formula;
-   the values in its spec are cautious placeholders and its own template
+   the values in its rule file are cautious placeholders and its own template
    decides.
 10. **KDP interior colour space.** KDP states CMYK for covers only. Black text
    is exported as pure black (K only), which is correct either way.
 11. **Printing costs, royalty thresholds and fees change.** They are dated in
-    the spec files. Compare one book with each platform's own calculator
-    before you set prices.
+    the platform rule files. Compare one book with each platform's own
+    calculator before you set prices.
 12. **Audiobook file requirements.** `audiobook.json` holds the long
     standing ACX figures (loudness, peaks, noise floor, MP3 format, room
     tone, file length), but the official page needs a web browser and could
@@ -915,8 +950,9 @@ Under **Book, Backups** you can pack the whole book folder into one zip file
 backup a day by itself when the book has changed, keeping the newest ten.
 Choose a backup folder on another drive or in a synced folder. While the
 backups are on the same drive as the books, the Backups tab shows a yellow
-line with a button to choose another folder, and the first automatic backup
-says so once.
+line with a button to choose another folder, and once the first automatic
+backup has been made, the Library asks once, with "Choose a folder" (never
+at the moment a new book is first opened).
 
 Restoring always unpacks into a new folder and adds it to the library; it
 never writes over a book. The restored copy gets its own identity, a title
@@ -936,8 +972,8 @@ book folder; the app runs Git only in folders you switched it on for.
 * margin rules by page count, bleed and page size calculations
 * ISBN check digits, conversion, register rules (an ISBN is never reused)
 * the Markdown dialect, tracked changes, typography and the dash policy
-* the spec files: structure, sources, dates, and spot checks against the
-  official figures
+* the platform rule files: structure, sources, dates, and spot checks
+  against the official figures
 * colour conversion: paper white stays free of ink, black stays inside the
   ink limit, printable colours are reproduced within 2 delta E
 * cover geometry for KDP and IngramSpark paperbacks, hardcover cases and dust
@@ -953,8 +989,9 @@ book folder; the app runs Git only in folders you switched it on for.
   the Word manuscript page numbers, typewriter faces in large print, blank
   pages added to a right to left book with bleed, and an interior PDF of
   your own copied in reverse page order
-* pricing: printing cost, royalty and minimum list price for KDP (including
-  the 50 and 60 percent price thresholds), IngramSpark and Draft2Digital,
+* pricing: printing cost, royalty (for IngramSpark, your share) and
+  minimum list price for KDP (including the 50 and 60 percent price
+  thresholds), IngramSpark and Draft2Digital,
   ebook plans, tax, price endings and currency conversion, all against
   figures worked out by hand
 * listing tools: KDP description limits, keyword checks, listing sheets, and
@@ -996,7 +1033,7 @@ book folder; the app runs Git only in folders you switched it on for.
 * the grammar check with the real checker: mistakes are found at their
   exact place past Markdown and notes, Australian spelling is accepted,
   struck out text is not checked, and no dash is ever proposed
-* the spec file editor: every shipped file is valid, dated and names
+* the platform rules editor: every shipped file is valid, dated and names
   https sources; a broken file is refused with the reason
 * large print checks on a real large print build
 * typewriter faces: the catalogue facts and files of Courier Prime and

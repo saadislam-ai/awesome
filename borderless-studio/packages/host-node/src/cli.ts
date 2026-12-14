@@ -146,7 +146,7 @@ async function cmdBuild(host: NodeHost, dir: string): Promise<number> {
       continue;
     }
     const platforms = (onlyPlatform ? [onlyPlatform] : f.platforms).filter((p) => ctx.specs.platforms[p]?.print);
-    if (platforms.length === 0) console.log(`\n${f.id}: no print platform with a spec file; nothing built.`);
+    if (platforms.length === 0) console.log(`\n${f.id}: no print platform with platform rules; nothing built.`);
     for (const platform of platforms) {
       const t0 = Date.now();
       const res = await exportInterior(ctx, { formatId: f.id, platform, criticView });

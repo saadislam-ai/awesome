@@ -83,6 +83,7 @@ describe('the Before you upload card', () => {
     expect(optional).toHaveLength(1);
     expect(optional[0].fix).toMatch(/at least 1600 x 2560 pixels/);
     expect(pictureAskedFor(smallCover(1600, 2560))).toBe(1600 * 2560);
+    expect(pictureAskedFor({ ...smallCover(1600, 2560), fix: 'Use a larger original picture: at least 1,750 x 2,625 pixels.' })).toBe(1750 * 2625);
     expect(pictureAskedFor(noIsbn)).toBe(0);
   });
 

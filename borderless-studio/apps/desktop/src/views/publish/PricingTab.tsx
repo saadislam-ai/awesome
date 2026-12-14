@@ -1,7 +1,7 @@
 /**
- * Reach First prices: for every edition, platform and marketplace, the
+ * Reach First prices: for every format, platform and marketplace, the
  * lowest list price the platform accepts, what the reader pays and what is
- * left per copy. Every rate comes from the platform spec files.
+ * left per copy. Every rate comes from the platform rules (specs/*.json).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CircleAlert, ExternalLink, Info, RotateCcw } from 'lucide-react';
@@ -208,7 +208,7 @@ export function PricingTab() {
                   {blocked.reason === 'no-pages' && <div style={{ marginTop: 6 }}>{estimateInput(first.formatId, first.formatLabel)}</div>}
                 </div>
                 {blocked.reason !== 'no-pages' && (
-                  <button className="btn ghost small where" onClick={() => goTo({ view: 'book', tab: 'editions', field: `edition.${first.formatId}.${blocked.reason === 'pages' ? 'platforms' : 'trim'}` })}>Open Book, Formats</button>
+                  <button className="btn small where" onClick={() => goTo({ view: 'book', tab: 'editions', field: `edition.${first.formatId}.${blocked.reason === 'pages' ? 'platforms' : 'trim'}` })}>Open Book, Formats</button>
                 )}
               </div>
             </div>
@@ -259,7 +259,8 @@ export function PricingTab() {
                     </td>
                     <td className="right">
                       {r.earnings === null ? '' : <span style={{ color: r.earnings < 0 ? 'var(--fail)' : undefined }}>{r.earnings.toFixed(r.decimals)}</span>}
-                      {r.rate !== null && <span className="faint small" title={r.rateNote || undefined}> {Math.round(r.rate * 100)}% royalty{r.plan ? ' plan' : ''}</span>}
+                      {/* IngramSpark pays no royalty: what is left is the list price less the discount, its fee and the printing. */}
+                      {r.rate !== null && <span className="faint small" title={r.rateNote || undefined}> {Math.round(r.rate * 100)}% {r.platform === 'ingramspark' ? 'share' : `royalty${r.plan ? ' plan' : ''}`}</span>}
                       {r.earningsBase !== null && r.currency !== base && <div className="faint small">{base} {r.earningsBase.toFixed(2)}</div>}
                       {r.authorEarnings !== null && r.publisherEarnings !== null && r.earnings !== null && r.earnings > 0 && (
                         <div className="faint small" title="How the earnings of a copy are split, in the proportion of the two margins">
@@ -281,6 +282,7 @@ export function PricingTab() {
                 ))}
               </tbody>
             </table>
+            {first.platform === 'ingramspark' && <div className="small dim" style={{ marginTop: 6 }}>{first.kind === 'print' ? 'Your share of a copy: the list price less the wholesale discount, IngramSpark\'s fee and the printing. IngramSpark pays no royalty.' : 'Your share of a copy: the part of the list price IngramSpark passes on to you. IngramSpark pays no royalty.'}</div>}
             {[...new Set(rows.filter((r) => r.platform === 'ingramspark').flatMap((r) => r.notes))].slice(0, 4).map((n, i) => <div key={i} className="small dim" style={{ marginTop: 6 }}>{n}</div>)}
           </div>
         );
@@ -300,7 +302,7 @@ export function PricingTab() {
           <ul className="selectable small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
             {plan.notes.map((n, i) => <li key={i}>{n}</li>)}
             <li>Amounts in {base} use the exchange rates of {plan.ratesDate ?? 'an unknown date'} from the currency table (Settings, Platform rules). Platforms pay in their own currencies and use their own rates.</li>
-            <li>Printing costs and royalty rates are read from the platform rules (Settings, Platform rules). Compare one price of each edition with the platform's own calculator before you publish.</li>
+            <li>Printing costs and royalty rates are read from the platform rules (Settings, Platform rules). Compare one price of each format with the platform's own calculator before you publish.</li>
           </ul>
         </div>
       )}

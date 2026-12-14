@@ -77,10 +77,21 @@ export function judgeEbookPicture(px: PixelSize, cover: PixelSize): EbookPicture
  * The smallest picture in the same proportions as `px` that is large enough:
  * a picture fills its area and is cropped at the edges, so one side matches
  * the area exactly and the other is longer. `scale` is how many times larger
- * it must be.
+ * it must be. A hundredth of a pixel is allowed for, so that a size read back
+ * from a finished PDF (where positions are rounded) gives the same answer as
+ * the Cover screen.
  */
-function grown(px: PixelSize, scale: number): PixelSize {
-  return { widthPx: Math.ceil(px.widthPx * scale - 1e-6), heightPx: Math.ceil(px.heightPx * scale - 1e-6) };
+export function largerPicture(px: PixelSize, scale: number): PixelSize {
+  return { widthPx: Math.ceil(px.widthPx * scale - 0.01), heightPx: Math.ceil(px.heightPx * scale - 0.01) };
+}
+
+/**
+ * The picture to ask for when one of `px` prints at `dpi` dots per inch and
+ * `minDpi` are needed: the same picture made larger, in its own proportions.
+ * The Cover screen and the check of the cover file both say this size.
+ */
+export function pictureForDpi(px: PixelSize, dpi: number, minDpi = PICTURE_DPI): PixelSize {
+  return largerPicture(px, minDpi / Math.max(dpi, 1e-6));
 }
 
 /** A pixel size as people write it: "1,690 x 2,625 pixels". */
@@ -97,7 +108,7 @@ export function printPictureNote(name: string, px: PixelSize, area: PrintedSize,
   const size = `${name}, ${pixelText(px)}`;
   if (j.verdict === 'enough') return { verdict: j.verdict, text: `${size}: large enough (${j.dpi} dots per inch in print).` };
   const exact = Math.min(px.widthPx / Math.max(area.widthIn, 0.01), px.heightPx / Math.max(area.heightIn, 0.01));
-  const need = pixelText(grown(px, minDpi / Math.max(exact, 1e-6)));
+  const need = pixelText(pictureForDpi(px, exact, minDpi));
   return {
     verdict: j.verdict,
     text: `${size}: too small, it would print at ${j.dpi} dots per inch and look ${j.verdict === 'poor' ? 'blurred' : 'slightly soft'}. Use a picture of at least ${need}.`,
@@ -112,6 +123,6 @@ export function ebookPictureNote(name: string, px: PixelSize, cover: PixelSize):
   const scale = Math.max(cover.widthPx / Math.max(px.widthPx, 1), cover.heightPx / Math.max(px.heightPx, 1));
   return {
     verdict: j.verdict,
-    text: `${size}: too small, it is enlarged ${j.enlarged} times to fill the ${pixelText(cover)} ebook cover and looks ${j.verdict === 'poor' ? 'blurred' : 'slightly soft'} on the shop page. Use a picture of at least ${pixelText(grown(px, scale))}.`,
+    text: `${size}: too small, it is enlarged ${j.enlarged} times to fill the ${pixelText(cover)} ebook cover and looks ${j.verdict === 'poor' ? 'blurred' : 'slightly soft'} on the shop page. Use a picture of at least ${pixelText(largerPicture(px, scale))}.`,
   };
 }

@@ -32,18 +32,18 @@
 
 #let folio-text(cfg, zone) = {
   let n = counter(page).get().first()
-  text(size: cfg.design.folio.sizePt * 1pt, number-type: "lining",
+  text(size: calc.max(7pt, cfg.design.folio.sizePt * 1pt), number-type: "lining",
     fmt-number(cfg, n, style: if zone == "front" { "roman" } else { "arabic" }))
 }
 
 #let head-style(cfg, s) = {
   let rh = cfg.design.runningHeads
-  let size = rh.sizePt * 1pt
+  let size = calc.max(7pt, rh.sizePt * 1pt)
   let track = rh.trackingMilliEm / 1000 * 1em
   set text(size: size, hyphenate: false, number-type: "lining")
   if rh.style == "smallcaps" {
     if cfg.fontCaps.body.smcp { text(tracking: track, smallcaps(all: true, s)) }
-    else { text(size: 0.84em, tracking: track + 0.02em, upper(s)) }
+    else { text(size: calc.max(7pt, 0.84 * size), tracking: track + 0.02em, upper(s)) }
   } else if rh.style == "caps" {
     text(font: cfg.fonts.at(if cfg.design.headingStyle == "sans-bold" { "sans" } else { "body" }), tracking: track, upper(s))
   } else if rh.style == "italic" {

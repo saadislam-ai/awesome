@@ -32,6 +32,32 @@ const FREE = '[data-modal-free]';
 const modalStack: HTMLElement[] = [];
 
 /**
+ * While a dialog is open, the messages (ui/Toasts.tsx) are shown inside the
+ * newest one, between its text and its buttons, so that a message never
+ * covers the buttons of a dialog. This is the place they go.
+ */
+const slotListeners = new Set<() => void>();
+const notifySlots = () => { for (const l of slotListeners) l(); };
+
+/** The place for messages in the newest open dialog, or null when no dialog is open. */
+export function topMessageSlot(): HTMLElement | null {
+  const top = modalStack[modalStack.length - 1];
+  return top?.querySelector<HTMLElement>(':scope > .modal-messages') ?? null;
+}
+
+/** The place for messages in the newest open dialog, kept up to date as dialogs open and close. */
+export function useMessageSlot(): HTMLElement | null {
+  const [slot, setSlot] = useState<HTMLElement | null>(topMessageSlot);
+  useEffect(() => {
+    const listen = () => setSlot(topMessageSlot());
+    slotListeners.add(listen);
+    listen();
+    return () => { slotListeners.delete(listen); };
+  }, []);
+  return slot;
+}
+
+/**
  * A dialog. On open the focus goes to its first field (or its first button,
  * or a field marked autoFocus); Tab and Shift+Tab stay inside it; Escape
  * closes it; on close the focus goes back to what opened it.
@@ -48,6 +74,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
     const box = ref.current;
     if (!box) return;
     modalStack.push(box);
+    notifySlots();
     const top = () => modalStack[modalStack.length - 1] === box;
     if (!box.contains(document.activeElement)) {
       const body = box.querySelector<HTMLElement>('.body');
@@ -95,6 +122,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
       document.removeEventListener('focusin', onFocusIn);
       const i = modalStack.indexOf(box);
       if (i >= 0) modalStack.splice(i, 1);
+      notifySlots();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,6 +138,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
           </button>
         </header>
         <div className="body">{props.children}</div>
+        <div className="modal-messages" />
         {props.footer && <footer>{props.footer}</footer>}
       </div>
     </div>

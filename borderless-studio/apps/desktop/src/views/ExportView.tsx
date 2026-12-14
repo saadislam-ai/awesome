@@ -20,6 +20,7 @@ import { BookTitle } from '../App';
 import { FailNotice, fmtNumber } from '../ui/kit';
 import { PlaceButton, PreflightList, PreflightVerdict } from '../ui/PreflightList';
 import { placeOf } from '../ui/checkPlaces';
+import { FileName, PathText } from '../ui/PathText';
 import { needsAttention, staleParts, useExportRun, type ExportJob } from './exportRun';
 import { collectTodos, type Todo, type UploadFile } from './exportTodos';
 
@@ -252,7 +253,7 @@ function FileRow(props: RowProps) {
       {r?.skipped && <div className="notice warn small" style={{ marginTop: 8 }}><AlertTriangle size={15} /><span>{r.skipped}</span></div>}
       {props.children}
       {r?.notes?.map((n, i) => <div key={i} className="small" style={{ marginTop: 6 }}>{n}</div>)}
-      {abs && <div className="small faint selectable export-path">{abs}</div>}
+      {abs && <div className="small faint selectable export-path"><PathText path={abs} /></div>}
       {r && r.reports.length > 0 && (
         <div className="row wrap small" style={{ marginTop: 8 }}>
           {r.reports.map((p) => (
@@ -490,7 +491,7 @@ export function ExportView() {
           {moved && moved.files.length > 0 && (
             <div className="notice export-moved">
               <FolderOpen size={16} />
-              <span className="grow">Earlier files were moved to {movedRel} so that you cannot upload them by mistake ({moved.files.length} file{moved.files.length === 1 ? '' : 's'}: they had the earlier title of the book in their names).</span>
+              <span className="grow">Earlier files were moved to <PathText path={movedRel} /> so that you cannot upload them by mistake ({moved.files.length} file{moved.files.length === 1 ? '' : 's'}: they had the earlier title of the book in their names).</span>
               <button type="button" className="btn small" onClick={() => void host.ui?.revealPath(moved.folder)}>Show in folder</button>
               <button type="button" className="btn small" onClick={() => void useExportRun.getState().dismissMoved()}>OK</button>
             </div>
@@ -606,7 +607,7 @@ function PrintRows(props: {
         icon={ownInside ? <FileUp size={15} className="dim" /> : <FileText size={15} className="dim" />}
         title={<><b>{props.label}: inside pages (interior)</b>{ownInside && <> <span className="badge accent">Your own PDF</span></>}</>}
         note={ownInside
-          ? `Your own PDF "${ownInside.name}" is checked and copied, not typeset here.${avail.pages ? ` ${spec.displayName} prints ${avail.pages.min} to ${fmtNumber(avail.pages.max)} pages.` : ''}`
+          ? <>Your own PDF &quot;<FileName name={ownInside.name} />&quot; is checked and copied, not typeset here.{avail.pages ? ` ${spec.displayName} prints ${avail.pages.min} to ${fmtNumber(avail.pages.max)} pages.` : ''}</>
           : avail.pages ? `${spec.displayName} prints ${avail.pages.min} to ${fmtNumber(avail.pages.max)} pages.` : undefined}
         onBuild={() => props.onRun([interiorJob(project, specs, f, p, props.criticView)])}
         buildLabel={ownInside ? (r?.file ? 'Check and copy again' : 'Check and copy') : undefined}
@@ -649,7 +650,7 @@ function PrintRows(props: {
           <FileRow key={kind} rowKey={ck} record={cr}
             icon={ownCover ? <FileUp size={15} className="dim" /> : <ImageIcon size={15} className="dim" />}
             title={<><b>{props.label}: {COVER_ROW[kind]}</b>{ownCover && <> <span className="badge accent">Your own PDF</span></>}</>}
-            note={ownCover ? `Your own PDF "${ownCover.name}" is checked and copied, not made here.` : undefined}
+            note={ownCover ? <>Your own PDF &quot;<FileName name={ownCover.name} />&quot; is checked and copied, not made here.</> : undefined}
             onBuild={() => props.onRun([coverJob(project, specs, f, p, kind)])}
             buildLabel={ownCover ? (cr?.file ? 'Check and copy again' : 'Check and copy') : undefined}
           >
@@ -735,9 +736,9 @@ function EpubRow(props: { format: BookFormat; rowKey: string; record?: ExportRec
               <CircleAlert size={15} color={i.severity === 'warning' ? 'var(--warn)' : 'var(--fail)'} />
               <div className="selectable">
                 <div>{i.explanation}</div>
-                <div className="small dim">{i.id}: {i.message}{i.path ? ` (${i.path}${i.line ? ', line ' + i.line : ''})` : ''}</div>
+                <div className="small dim">{i.id}: {i.message}{i.path ? <> (<PathText path={i.path} />{i.line ? `, line ${i.line}` : ''})</> : ''}</div>
               </div>
-              {i.nodeId && <button className="btn ghost small where" onClick={() => selectDoc(i.nodeId!, { nodeId: i.nodeId!, from: 0, to: 0, line: i.srcLine })}>Show in "{i.nodeTitle}"</button>}
+              {i.nodeId && <button className="btn small where" onClick={() => selectDoc(i.nodeId!, { nodeId: i.nodeId!, from: 0, to: 0, line: i.srcLine })}>Show in "{i.nodeTitle}"</button>}
             </div>
           ))}
         </div>

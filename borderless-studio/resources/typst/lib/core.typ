@@ -31,11 +31,18 @@
 // Vertical space of `n` empty lines (in addition to the normal gap).
 #let line-space(cfg, n) = v(n * pitch(cfg), weak: false)
 
+// ---------------------------------------------------------------- smallest type
+
+// A size relative to the text around it (such as 0.86em), never below the
+// 7 pt that print on demand printers ask for. Call it inside `context`.
+// A raised or lowered size that is `auto` (the font's own) is taken as 0.6em.
+#let at-least-7pt(rel) = calc.max(7pt, (if rel == auto { 0.6em } else { rel }).to-absolute())
+
 // ---------------------------------------------------------------- small caps
 
 // Real small capitals when the font has them, otherwise scaled capitals.
 #let fake-sc(body) = {
-  show regex("\p{Ll}+"): m => text(size: 0.8em, tracking: 0.04em, upper(m))
+  show regex("\p{Ll}+"): m => context text(size: at-least-7pt(0.8em), tracking: 0.04em, upper(m))
   body
 }
 
@@ -188,10 +195,10 @@
     else if t == "em" { styled-emph(cfg, render-inlines(cfg, n.c, rb: rb)) }
     else if t == "strong" { styled-strong(cfg, render-inlines(cfg, n.c, rb: rb)) }
     else if t == "sc" { sc(cfg, render-inlines(cfg, n.c, rb: rb)) }
-    else if t == "sup" { super(render-inlines(cfg, n.c, rb: rb)) }
-    else if t == "sub" { sub(render-inlines(cfg, n.c, rb: rb)) }
+    else if t == "sup" { context super(size: at-least-7pt(super.size), render-inlines(cfg, n.c, rb: rb)) }
+    else if t == "sub" { context sub(size: at-least-7pt(sub.size), render-inlines(cfg, n.c, rb: rb)) }
     else if t == "mark" { render-inlines(cfg, n.c, rb: rb) }
-    else if t == "code" { text(font: cfg.fonts.mono, size: 0.88em, n.v) }
+    else if t == "code" { context text(font: cfg.fonts.mono, size: at-least-7pt(0.88em), n.v) }
     else if t == "br" { linebreak() }
     else if t == "link" {
       if cfg.links { link(n.href, render-inlines(cfg, n.c, rb: rb)) }

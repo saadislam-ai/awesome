@@ -51,6 +51,22 @@ describe('the library folder', () => {
   });
 });
 
+describe('the publisher profile', () => {
+  it('drops settings older versions kept there: the donation and the IngramSpark discount', async () => {
+    const lib = await Library.open(host, `${tmp}/profile-lib`);
+    fs.writeFileSync(`${tmp}/profile-lib/publisher.json`, JSON.stringify({ schema: 1, imprint: 'Harbour Press', city: 'Sydney', ingramDiscountPercent: 30, donation: { percent: 10 } }));
+    const p = await lib.publisher();
+    expect(p.imprint).toBe('Harbour Press');
+    expect(p.baseCurrency).toBe('AUD');
+    expect(p).not.toHaveProperty('ingramDiscountPercent');
+    expect(p).not.toHaveProperty('donation');
+    await lib.savePublisher(p);
+    const saved = JSON.parse(fs.readFileSync(`${tmp}/profile-lib/publisher.json`, 'utf8'));
+    expect(Object.keys(saved)).not.toContain('ingramDiscountPercent');
+    expect(Object.keys(saved)).not.toContain('donation');
+  });
+});
+
 describe('screen choices remembered per book in the app settings', () => {
   it('round trips the memory and survives an older or damaged settings file', async () => {
     const settings = await loadSettings(host);
