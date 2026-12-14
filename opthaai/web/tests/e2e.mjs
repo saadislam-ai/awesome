@@ -34,7 +34,10 @@
  *    of the page jumping to the drop zone under the results;
  *  - a phone (390x844) that taps a gallery sample on the first visit (the
  *    model download panel comes and goes above the card): the card ends
- *    near the top of the screen;
+ *    near the top of the screen; the same for a sample clicked on a laptop
+ *    (1366x657, CPU 4x slower) and a desktop window (1920x1000, CPU 4x
+ *    slower and at full speed) with every model file held back 2 s, so the
+ *    panel comes and goes after the card was first placed;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -1494,6 +1497,51 @@ async function main() {
           `phone gallery: the card of the tapped sample ends near the top of the screen (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
         )
         await phone.close()
+      }
+
+      // ------------------------------------------------------------------ laptop and desktop gallery sample, models held back
+      // Every model file is answered about 2 s after its request, so the
+      // download panel comes and goes above the results after the card was
+      // first placed. 1920x1000 runs twice: at full speed a card that is never
+      // scrolled ends 375px down when the panel goes, while with the CPU
+      // slowed scroll anchoring can keep such a card 160px down (inside 20%).
+      for (const { width, height, cpu } of [
+        { width: 1366, height: 657, cpu: 4 },
+        { width: 1920, height: 1000, cpu: 4 },
+        { width: 1920, height: 1000, cpu: 1 },
+      ]) {
+        const label = `${width}x${height}${cpu > 1 ? `, CPU ${cpu}x slower` : ''}`
+        step(`${label}, models held back 2 s: a sample clicked in the gallery (first analysis) ends with its card near the top`)
+        const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
+        const held = new Set([manifest.gate?.file, manifest.models.fundus.file, manifest.models.oct.file].filter(Boolean))
+        await ctx.route(
+          (url) => held.has(basename(url.pathname)),
+          async (route) => {
+            await new Promise((r) => setTimeout(r, 2000))
+            await route.continue()
+          },
+        )
+        const gp = await ctx.newPage()
+        watchErrors(gp, `gallery ${label}`, errors)
+        await gp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        if (cpu > 1) await (await ctx.newCDPSession(gp)).send('Emulation.setCPUThrottlingRate', { rate: cpu })
+        const sample = gp.locator('[data-testid="sample-button"][data-sample*="fundus"]').first()
+        const name = basename((await sample.getAttribute('data-sample')) ?? '')
+        await sample.click()
+        await gp.waitForFunction(
+          (n) => ['done', 'error'].includes(document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)?.getAttribute('data-status') ?? ''),
+          name,
+          { timeout: RESULT_TIMEOUT },
+        )
+        // Let the page settle (the download panel goes, the heatmap is drawn).
+        await gp.waitForFunction(() => !document.querySelector('[data-testid="model-download"]'), null, { timeout: RESULT_TIMEOUT })
+        await gp.waitForTimeout(1500)
+        const at = await card(gp, name).evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), y: Math.round(window.scrollY), h: window.innerHeight }))
+        check(
+          at.top >= 0 && at.top <= at.h * 0.2,
+          `${label}: the card of the clicked sample ends near the top of the window (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
+        )
+        await ctx.close()
       }
 
       // ------------------------------------------------------------------ home desktop

@@ -14,17 +14,23 @@ const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as 
 /**
  * Scrolls the element returned by `find` to the top of the viewport as soon
  * as it exists, then keeps it there for `holdMs` while content above it is
- * still loading (images, manifest data), unless the reader scrolls first.
- * Returns a function that cancels it.
+ * still loading (images, manifest data), and after that for as long as
+ * `holdWhile` returns true (at most `maxHoldMs` in all), unless the reader
+ * scrolls first. Returns a function that cancels it.
  */
 export function scrollWhenReady(
   find: () => HTMLElement | null,
   {
     holdMs = 2500,
+    holdWhile,
+    maxHoldMs = 20_000,
     intervalMs = 100,
     onFound,
   }: {
     holdMs?: number
+    /** Keeps holding after `holdMs` while this returns true (the page above the element is still changing). */
+    holdWhile?: () => boolean
+    maxHoldMs?: number
     intervalMs?: number
     /** Called once, when the element is first found (before it is scrolled to). */
     onFound?: (el: HTMLElement) => void
@@ -33,6 +39,7 @@ export function scrollWhenReady(
   let cancelled = false
   let timer = 0
   let lastY: number | null = null
+  let lastHeight = 0
   let found = false
   const start = performance.now()
 
@@ -47,16 +54,22 @@ export function scrollWhenReady(
     if (cancelled) return
     const el = find()
     if (el) {
-      // The reader (or the browser's own fragment scroll) moved the page since our last scroll: leave it.
-      if (lastY !== null && Math.abs(window.scrollY - lastY) > 4) return stop()
+      // The page moved since our last scroll while its height stayed the same:
+      // the reader (or the browser's own fragment scroll) moved it, so leave
+      // it. A move while the height changed is Chromium's scroll anchoring
+      // making up for content that changed size: keep holding.
+      const height = document.documentElement.scrollHeight
+      if (lastY !== null && Math.abs(window.scrollY - lastY) > 4 && height === lastHeight) return stop()
       if (!found) {
         found = true
         onFound?.(el)
       }
       el.scrollIntoView({ behavior: 'instant', block: 'start' })
       lastY = window.scrollY
+      lastHeight = height
     }
-    if (performance.now() - start < holdMs) timer = window.setTimeout(tick, intervalMs)
+    const held = performance.now() - start
+    if (held < holdMs || (held < maxHoldMs && holdWhile?.())) timer = window.setTimeout(tick, intervalMs)
     else stop()
   }
   // Two frames: let React commit and the browser lay the page out first.

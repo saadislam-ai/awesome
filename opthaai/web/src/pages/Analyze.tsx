@@ -113,15 +113,16 @@ export default function Analyze() {
     void analyzerStore.addSample(s)
   }, [])
 
-  // Bring newly added images into view (deferred so the layout's own
-  // scroll-to-top on navigation runs first). The page above the card is still
-  // changing at that point (the empty page gives way to the results, the
-  // download panel appears), so the card is scrolled into place without
-  // animation and held there for a moment unless the reader scrolls (a smooth
-  // scroll would aim at a stale position). Keyboard focus moves to the card
-  // too (it has tabIndex -1), so the next Tab continues from the result
-  // instead of jumping back to the button that added the image. The same runs
-  // when the reader answers a card's image type prompt (store.ts setChoice).
+  // Bring a newly added image to the top of the window (deferred so the
+  // layout's own scroll-to-top on navigation runs first). The page above the
+  // card is still changing at that point (the empty page gives way to the
+  // results, the download panel appears), so the card is scrolled into place
+  // without animation and held there until the page settles, unless the
+  // reader scrolls (a smooth scroll would aim at a stale position). Keyboard
+  // focus moves to the card too (it has tabIndex -1), so the next Tab
+  // continues from the result instead of jumping back to the button that
+  // added the image. The same runs when the reader answers a card's image
+  // type prompt (store.ts setChoice).
   useEffect(() => {
     if (!scrollRequest || scrollRequest.seq <= handledScrollSeq) return
     const find = () => document.getElementById(`item-${scrollRequest.id}`)
@@ -137,18 +138,17 @@ export default function Analyze() {
       // head keeps it on that radio (the prompt's own buttons go away, and
       // chooseAndKeepFocus in ImageCard.tsx has put focus on the card).
       if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
-      const top = el.getBoundingClientRect().top
-      const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
-      // The model download panel (while the models download, on a first
-      // analysis) appears above the results just after an image is added,
-      // often before this runs, and goes away once the models are ready. On a
-      // phone scrolled down to the samples it pushes the new card from above
-      // the window into it, head only, with the result below the fold: when
-      // the card would be above the window without the panel, it is brought
-      // to the top as well.
-      const panel = document.querySelector('[data-testid="model-download"]')
-      const pushed = !!panel && top - panel.getBoundingClientRect().height < pad
-      if (pushed || top > window.innerHeight * 0.65 || top < pad) cancel = scrollWhenReady(find, { holdMs: 1500 })
+      // Always to the top, and held there while the page above the card
+      // settles; the hold ends at the reader's first scroll. The download
+      // panel (first analysis only) comes and goes above the results, often
+      // twice and seconds later on a busy device, and scroll anchoring does
+      // not keep the card in place at scrollY 0: a one-off check let the
+      // panel push the card below a laptop window and left it a third of the
+      // way down a large one. The hold lasts while the panel is shown or the
+      // card is analyzed (a large window cannot bring the card up before its
+      // result is drawn), at most 20 s.
+      const settling = () => !!document.querySelector('[data-testid="model-download"]') || find()?.getAttribute('aria-busy') === 'true'
+      cancel = scrollWhenReady(find, { holdMs: 1500, holdWhile: settling, maxHoldMs: 20_000 })
     }, 120)
     return () => {
       window.clearTimeout(t)
