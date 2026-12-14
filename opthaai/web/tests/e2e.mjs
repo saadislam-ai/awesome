@@ -38,6 +38,9 @@
  *    (1366x657, CPU 4x slower) and a desktop window (1920x1000, CPU 4x
  *    slower and at full speed) with every model file held back 2 s, so the
  *    panel comes and goes after the card was first placed;
+ *  - a laptop window (1366x657): a reader who wheels while a clicked sample
+ *    is still downloading (answered 1.5 s late) keeps their place: the app
+ *    makes no scroll call after the wheel;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -1493,7 +1496,7 @@ async function main() {
         await pp.waitForTimeout(2000)
         const at = await card(pp, name).evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), y: Math.round(window.scrollY), h: window.innerHeight }))
         check(
-          at.top >= 0 && at.top <= at.h * 0.2,
+          Math.abs(at.top - 16) <= 8,
           `phone gallery: the card of the tapped sample ends near the top of the screen (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
         )
         await phone.close()
@@ -1504,7 +1507,8 @@ async function main() {
       // download panel comes and goes above the results after the card was
       // first placed. 1920x1000 runs twice: at full speed a card that is never
       // scrolled ends 375px down when the panel goes, while with the CPU
-      // slowed scroll anchoring can keep such a card 160px down (inside 20%).
+      // slowed scroll anchoring can keep such a card 160px down. The card must
+      // end at the scroll padding (16px), give or take 8px.
       for (const { width, height, cpu } of [
         { width: 1366, height: 657, cpu: 4 },
         { width: 1920, height: 1000, cpu: 4 },
@@ -1538,8 +1542,66 @@ async function main() {
         await gp.waitForTimeout(1500)
         const at = await card(gp, name).evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), y: Math.round(window.scrollY), h: window.innerHeight }))
         check(
-          at.top >= 0 && at.top <= at.h * 0.2,
+          Math.abs(at.top - 16) <= 8,
           `${label}: the card of the clicked sample ends near the top of the window (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
+        )
+        await ctx.close()
+      }
+
+      // ------------------------------------------------------------------ reader scrolls before the card scroll starts
+      // The sample image is answered 1.5 s late; the reader wheels while it
+      // downloads. The card scroll that follows the click must not start: the
+      // app makes no scroll call after the reader's wheel.
+      step('1366x657: a reader who scrolls while a clicked sample is still downloading keeps their place')
+      {
+        const ctx = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
+        await ctx.addInitScript(() => {
+          window.__appScrolls = []
+          window.__lastWheel = -1
+          const log = (what) => window.__appScrolls.push({ what, t: performance.now() })
+          const siv = Element.prototype.scrollIntoView
+          Element.prototype.scrollIntoView = function (...a) {
+            log('scrollIntoView')
+            return siv.apply(this, a)
+          }
+          for (const name of ['scrollTo', 'scrollBy']) {
+            const orig = window[name]
+            window[name] = function (...a) {
+              log(name)
+              return orig.apply(this, a)
+            }
+          }
+          window.addEventListener('wheel', () => (window.__lastWheel = performance.now()), { capture: true, passive: true })
+        })
+        let slowSamples = false
+        await ctx.route(
+          (url) => slowSamples && url.pathname.includes('/samples/'),
+          async (route) => {
+            await new Promise((r) => setTimeout(r, 1500))
+            await route.continue()
+          },
+        )
+        const rp = await ctx.newPage()
+        watchErrors(rp, 'early reader scroll', errors)
+        await rp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        const sample = rp.locator('[data-testid="sample-button"][data-sample*="fundus"]').first()
+        const name = basename((await sample.getAttribute('data-sample')) ?? '')
+        await sample.scrollIntoViewIfNeeded()
+        slowSamples = true
+        await sample.click()
+        await rp.waitForTimeout(400)
+        await rp.mouse.move(683, 200)
+        await rp.mouse.wheel(0, 300)
+        await rp.waitForFunction(
+          (n) => ['done', 'error'].includes(document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)?.getAttribute('data-status') ?? ''),
+          name,
+          { timeout: RESULT_TIMEOUT },
+        )
+        await rp.waitForTimeout(1500)
+        const got = await rp.evaluate(() => ({ wheel: window.__lastWheel, after: window.__appScrolls.filter((c) => c.t > window.__lastWheel) }))
+        check(
+          got.wheel > 0 && got.after.length === 0,
+          `early reader scroll: no app scroll after the reader's wheel (wheel at ${Math.round(got.wheel)} ms, ${got.after.length} later app scroll calls${got.after.length ? `: ${got.after.map((c) => c.what).join(', ')}` : ''})`,
         )
         await ctx.close()
       }

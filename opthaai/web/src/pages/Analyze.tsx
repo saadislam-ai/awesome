@@ -148,7 +148,9 @@ export default function Analyze() {
       // card is analyzed (a large window cannot bring the card up before its
       // result is drawn), at most 20 s.
       const settling = () => !!document.querySelector('[data-testid="model-download"]') || find()?.getAttribute('aria-busy') === 'true'
-      cancel = scrollWhenReady(find, { holdMs: 1500, holdWhile: settling, maxHoldMs: 20_000 })
+      // `since`: a reader who scrolled after the click (while a sample was
+      // still downloading, or in the short wait above) keeps their place.
+      cancel = scrollWhenReady(find, { holdMs: 1500, holdWhile: settling, maxHoldMs: 20_000, since: scrollRequest.at })
     }, 120)
     return () => {
       window.clearTimeout(t)

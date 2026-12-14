@@ -235,6 +235,7 @@ export class AnalyzerStore {
    * a friendly explanation. Returns the number of images added.
    */
   async addFiles(files: ArrayLike<File> | File[], source: ItemSource): Promise<number> {
+    const at = performance.now()
     const list = Array.from(files)
     if (list.length === 0) return 0
     const rejected: RejectedFile[] = []
@@ -257,12 +258,13 @@ export class AnalyzerStore {
       }
       accepted.push(this.makeItem(file, name, source, null))
     }
-    this.commitAdded(accepted, rejected)
+    this.commitAdded(accepted, rejected, at)
     return accepted.length
   }
 
   /** Adds one of the manifest sample images. */
   async addSample(sample: SampleSpec): Promise<boolean> {
+    const at = performance.now()
     const name = sample.file.split('/').pop() || sample.file
     if (this.state.items.length >= MAX_ITEMS) {
       this.commitAdded([], [{ id: newId('rej'), name, message: `You can analyze up to ${MAX_ITEMS} images at a time.` }])
@@ -283,7 +285,7 @@ export class AnalyzerStore {
       return reject(SAMPLE_DOWNLOAD_FAILURE_TEXT[downloadFailureKind(e) ?? 'network'])
     }
     const file = new File([blob], name, { type: blob.type || 'image/jpeg' })
-    this.commitAdded([this.makeItem(file, name, 'sample', sample)], [])
+    this.commitAdded([this.makeItem(file, name, 'sample', sample)], [], at)
     return true
   }
 
@@ -311,12 +313,13 @@ export class AnalyzerStore {
     }
   }
 
-  private commitAdded(accepted: AnalyzerItem[], rejected: RejectedFile[]): void {
+  /** `at`: when the reader asked for the images (`performance.now()`), so a scroll they make after it wins. */
+  private commitAdded(accepted: AnalyzerItem[], rejected: RejectedFile[], at = performance.now()): void {
     const patch: Partial<AnalyzerState> = { rejected }
     if (accepted.length > 0) {
       patch.items = [...this.state.items, ...accepted]
       this.scrollSeq += 1
-      patch.scrollRequest = { id: accepted[0].id, seq: this.scrollSeq }
+      patch.scrollRequest = { id: accepted[0].id, seq: this.scrollSeq, at }
     }
     this.setState(patch)
     if (accepted.length > 0) {
@@ -381,7 +384,7 @@ export class AnalyzerStore {
     // the reader would be left below the card, at the drop zone under the results, while the result renders.
     if (item.status === 'needs-modality') {
       this.scrollSeq += 1
-      this.setState({ scrollRequest: { id, seq: this.scrollSeq } })
+      this.setState({ scrollRequest: { id, seq: this.scrollSeq, at: performance.now() } })
     }
     this.enqueue(id)
   }

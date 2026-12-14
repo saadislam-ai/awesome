@@ -12,11 +12,28 @@
 const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
 /**
+ * When the reader last used the wheel, touch, a key or the pointer
+ * (`performance.now()`), seen in the capture phase so a handler that stops
+ * the event cannot hide it. `scrollWhenReady({ since })` uses it to leave
+ * the page alone when the reader acted after the click that asked for the
+ * scroll, before the scroll could start (a sample still downloading, the
+ * short wait for the layout).
+ */
+let lastReaderInputAt = -Infinity
+if (typeof window !== 'undefined') {
+  for (const ev of USER_SCROLL_EVENTS) {
+    window.addEventListener(ev, () => (lastReaderInputAt = performance.now()), { passive: true, capture: true })
+  }
+}
+
+/**
  * Scrolls the element returned by `find` to the top of the viewport as soon
  * as it exists, then keeps it there for `holdMs` while content above it is
  * still loading (images, manifest data), and after that for as long as
  * `holdWhile` returns true (at most `maxHoldMs` in all), unless the reader
- * scrolls first. Returns a function that cancels it.
+ * scrolls first: during the hold, or after `since` (a `performance.now()`
+ * time, such as when the reader clicked) if that is given. Returns a
+ * function that cancels it.
  */
 export function scrollWhenReady(
   find: () => HTMLElement | null,
@@ -25,6 +42,7 @@ export function scrollWhenReady(
     holdWhile,
     maxHoldMs = 20_000,
     intervalMs = 100,
+    since,
     onFound,
   }: {
     holdMs?: number
@@ -32,6 +50,8 @@ export function scrollWhenReady(
     holdWhile?: () => boolean
     maxHoldMs?: number
     intervalMs?: number
+    /** Do nothing if the reader used the wheel, touch, a key or the pointer after this time (`performance.now()`). */
+    since?: number
     /** Called once, when the element is first found (before it is scrolled to). */
     onFound?: (el: HTMLElement) => void
   } = {},
@@ -52,6 +72,7 @@ export function scrollWhenReady(
 
   const tick = () => {
     if (cancelled) return
+    if (since !== undefined && lastReaderInputAt > since) return stop()
     const el = find()
     if (el) {
       // The page moved since our last scroll while its height stayed the same:

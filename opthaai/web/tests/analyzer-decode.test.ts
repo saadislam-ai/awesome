@@ -217,7 +217,7 @@ describe('AnalyzerStore with decoding in the worker', () => {
 
     store.setChoice(id, 'fundus')
     const answered = store.getSnapshot().scrollRequest
-    expect(answered).toEqual({ id, seq: (added?.seq ?? 0) + 1 })
+    expect(answered).toEqual({ id, seq: (added?.seq ?? 0) + 1, at: expect.any(Number) })
     expect((await settle(store)).status).toBe('done')
 
     // The override on a finished card re-analyzes it where it is.
