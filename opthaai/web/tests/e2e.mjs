@@ -27,6 +27,14 @@
  *    type prompt (tests/fixtures/tall_gradient.png, not a retinal image, so
  *    the check is unsure) the result stays in view instead of the page
  *    jumping to the drop zone under it;
+ *  - a laptop window (1366x657): the same prompt answered with the right
+ *    arrow in the card's "Image type" radio group keeps keyboard focus on
+ *    that radio; a reader who scrolls (a 300px wheel) while the analysis
+ *    model is held back keeps their place when the result appears, instead
+ *    of the page jumping to the drop zone under the results;
+ *  - a phone (390x844) that taps a gallery sample on the first visit (the
+ *    model download panel comes and goes above the card): the card ends
+ *    near the top of the screen;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -1355,6 +1363,136 @@ async function main() {
             `small phone: after "Analyze as fundus photo" the card top is on the screen (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
           )
         }
+        await phone.close()
+      }
+
+      // ------------------------------------------------------------------ image type radio group
+      step('Laptop 1366x657: answering the image type prompt with the radio group keeps focus on the radio')
+      {
+        const laptop = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
+        const lp = await laptop.newPage()
+        watchErrors(lp, 'radio group', errors)
+        await lp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        const name = basename(PROMPT_FILE)
+        await lp.setInputFiles('[data-testid="file-input"]', [PROMPT_FILE])
+        const rc = card(lp, name)
+        await lp.waitForFunction(
+          (n) => ['done', 'needs-modality', 'error'].includes(document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)?.getAttribute('data-status') ?? ''),
+          name,
+          { timeout: RESULT_TIMEOUT },
+        )
+        if ((await rc.getAttribute('data-status')) !== 'needs-modality') {
+          if (stub) console.log('  info the demo image type check was sure about the gradient image, so there was no prompt to answer')
+          else check(false, `radio group: the image type check asks for the type of a gradient image (status ${await rc.getAttribute('data-status')})`)
+        } else {
+          // Keyboard: the checked option (Auto) takes focus, then the right arrow chooses "Fundus photo".
+          await rc.locator('[role="radio"][aria-checked="true"]').focus()
+          await lp.keyboard.press('ArrowRight')
+          const focusedRadio = () =>
+            rc.evaluate((el) => {
+              const a = document.activeElement
+              return a && el.contains(a) && a.getAttribute('role') === 'radio' ? (a.textContent ?? '').trim() : `${a?.tagName ?? 'nothing'}${a === el ? ' (the card)' : ''}`
+            })
+          // The card scroll request runs 120 ms after the choice; give it time.
+          await lp.waitForTimeout(600)
+          const soon = await focusedRadio()
+          await lp.waitForFunction(
+            (n) => {
+              const el = document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)
+              return el?.getAttribute('data-status') === 'done' && el.getAttribute('data-modality') === 'fundus'
+            },
+            name,
+            { timeout: RESULT_TIMEOUT },
+          )
+          const end = await focusedRadio()
+          check(
+            soon === 'Fundus photo' && end === 'Fundus photo',
+            `radio group: after the right arrow chose "Fundus photo", focus stays on that radio (just after: ${soon}; with the result: ${end})`,
+          )
+        }
+        await laptop.close()
+      }
+
+      // ------------------------------------------------------------------ reader scrolls during the analysis
+      step('Laptop 1366x657: a reader who scrolls while the image is analyzed keeps their place when the result appears')
+      {
+        const laptop = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
+        // The fundus and OCT models are held back until the reader has scrolled (the image type model is not).
+        const held = new Set([manifest.models.fundus.file, manifest.models.oct.file])
+        let release
+        const released = new Promise((r) => (release = r))
+        await laptop.route(
+          (url) => held.has(basename(url.pathname)),
+          async (route) => {
+            await released
+            await route.continue()
+          },
+        )
+        const lp = await laptop.newPage()
+        watchErrors(lp, 'reader scroll', errors)
+        await lp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        const name = basename(FUNDUS_FILE)
+        await lp.setInputFiles('[data-testid="file-input"]', [FUNDUS_FILE])
+        const rc = card(lp, name)
+        const statusIs = (list) =>
+          lp.waitForFunction(
+            ([n, l]) => l.includes(document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)?.getAttribute('data-status') ?? ''),
+            [name, list],
+            { timeout: RESULT_TIMEOUT },
+          )
+        await statusIs(['analyzing', 'needs-modality', 'error'])
+        // The demo gate may be unsure: answer the prompt (that brings the card into view too).
+        if ((await rc.getAttribute('data-status')) === 'needs-modality') {
+          await rc.getByTestId('choose-fundus').click()
+          await statusIs(['analyzing', 'error'])
+        }
+        // The card is scrolled to the top and held there for 1.5 s; the reader scrolls after that.
+        await lp.waitForTimeout(2000)
+        const before = await lp.evaluate(() => Math.round(window.scrollY))
+        await lp.mouse.move(683, 330)
+        await lp.mouse.wheel(0, 300)
+        await lp.waitForTimeout(400)
+        const at = () => rc.evaluate((el) => ({ y: Math.round(window.scrollY), top: Math.round(el.getBoundingClientRect().top), h: window.innerHeight, status: el.getAttribute('data-status') }))
+        const read = await at()
+        release()
+        await statusIs(['done', 'error'])
+        // Let the page settle (the download panel goes and the heatmap is drawn).
+        await lp.waitForTimeout(1500)
+        const end = await at()
+        check(
+          read.status === 'analyzing' && read.y >= before + 200,
+          `reader scroll: the wheel scrolled the page while the image was analyzed (scrollY ${before} to ${read.y}, card ${read.status})`,
+        )
+        check(
+          end.status === 'done' && Math.abs(end.y - read.y) <= 8 && end.top > -end.h,
+          `reader scroll: when the result appears the page stays where the reader left it instead of jumping to the drop zone under the results (scrollY ${read.y} to ${end.y}, card top ${read.top}px to ${end.top}px)`,
+        )
+        await laptop.close()
+      }
+
+      // ------------------------------------------------------------------ phone gallery sample
+      step('Phone 390x844: a sample tapped in the gallery (first analysis, models downloading) ends with its card near the top')
+      {
+        const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true })
+        const pp = await phone.newPage()
+        watchErrors(pp, 'phone gallery', errors)
+        await pp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        const sample = pp.locator('[data-testid="sample-button"][data-sample*="fundus"]').first()
+        const name = basename((await sample.getAttribute('data-sample')) ?? '')
+        // A tap scrolls the sample into view first, as the reader would.
+        await sample.tap()
+        await pp.waitForFunction(
+          (n) => ['done', 'error'].includes(document.querySelector(`[data-testid="image-card"][data-filename="${n}"]`)?.getAttribute('data-status') ?? ''),
+          name,
+          { timeout: RESULT_TIMEOUT },
+        )
+        // Let the page settle (the card scroll holds for 1.5 s, the download panel goes).
+        await pp.waitForTimeout(2000)
+        const at = await card(pp, name).evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top), y: Math.round(window.scrollY), h: window.innerHeight }))
+        check(
+          at.top >= 0 && at.top <= at.h * 0.2,
+          `phone gallery: the card of the tapped sample ends near the top of the screen (top ${at.top}px, window ${at.h}px, scrollY ${at.y})`,
+        )
         await phone.close()
       }
 

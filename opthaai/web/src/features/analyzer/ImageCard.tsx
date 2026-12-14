@@ -299,8 +299,13 @@ function BusyState({ item }: { item: AnalyzerItem }) {
   const dl = modelDl?.stage === 'download' ? modelDl : (runtimeDl ?? modelDl)
   const downloading = dl && dl.stage === 'download'
   const compiling = dl && dl.stage === 'compile'
+  // No scroll anchor (overflow-anchor: none): this line changes when a model
+  // starts to download, in the same update that puts the download panel above
+  // the results, so Chromium lost it as its anchor and the panel pushed the
+  // page down (a phone reader who had scrolled to this line saw the card head
+  // again). The card body around it is the anchor instead and stays put.
   return (
-    <div className="max-w-[40rem] space-y-2" data-testid="item-busy">
+    <div className="max-w-[40rem] space-y-2 [overflow-anchor:none]" data-testid="item-busy">
       <ProgressBar
         label={
           downloading

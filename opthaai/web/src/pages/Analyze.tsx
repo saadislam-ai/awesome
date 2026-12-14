@@ -50,6 +50,7 @@ import { ROUTE_META } from '../components/seo/routeMeta.ts'
 import { usePageMeta } from '../lib/usePageMeta.ts'
 import { scrollWhenReady } from '../lib/scroll.ts'
 import { browserSupport } from '../lib/support.ts'
+import { cn } from '../lib/cn.ts'
 
 /** Scroll requests already handled (survives remounts, so going back to the page does not jump). */
 let handledScrollSeq = 0
@@ -131,10 +132,23 @@ export default function Analyze() {
       handledScrollSeq = scrollRequest.seq
       const el = find()
       if (!el) return
-      el.focus({ preventScroll: true })
+      // Focus stays where it is when it is already inside the card: the reader
+      // who answered the image type prompt with the radio group in the card
+      // head keeps it on that radio (the prompt's own buttons go away, and
+      // chooseAndKeepFocus in ImageCard.tsx has put focus on the card).
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
       const top = el.getBoundingClientRect().top
       const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
-      if (top > window.innerHeight * 0.65 || top < pad) cancel = scrollWhenReady(find, { holdMs: 1500 })
+      // The model download panel (while the models download, on a first
+      // analysis) appears above the results just after an image is added,
+      // often before this runs, and goes away once the models are ready. On a
+      // phone scrolled down to the samples it pushes the new card from above
+      // the window into it, head only, with the result below the fold: when
+      // the card would be above the window without the panel, it is brought
+      // to the top as well.
+      const panel = document.querySelector('[data-testid="model-download"]')
+      const pushed = !!panel && top - panel.getBoundingClientRect().height < pad
+      if (pushed || top > window.innerHeight * 0.65 || top < pad) cancel = scrollWhenReady(find, { holdMs: 1500 })
     }, 120)
     return () => {
       window.clearTimeout(t)
@@ -241,7 +255,13 @@ export default function Analyze() {
 
         <PrintHeader manifest={manifest} />
 
-        <div className="mt-8 space-y-6 print:hidden">
+        {/* With results this block only holds passing notices (the model
+            download panel, files that could not be added), so it is no scroll
+            anchor (overflow-anchor: none): Chromium anchors to the results
+            under it instead, and a card on screen stays put while the panel
+            comes and goes (otherwise a phone scrolled down to the samples saw
+            the new card leave the top of the window when the panel went). */}
+        <div className={cn('mt-8 space-y-6 print:hidden', hasItems && '[overflow-anchor:none]')}>
           {hasItems ? null : <MedicalDisclaimer className="max-w-[40rem] max-sm:hidden" />}
 
           {error ? <ManifestError error={error} onRetry={reload} /> : null}
@@ -294,10 +314,16 @@ export default function Analyze() {
                   </li>
                 ))}
               </ol>
-              {doneCount > 0 ? <EmergencyNotice className="mt-12 max-w-[40rem] print:hidden" /> : null}
+              {/* Nothing after the list is a scroll anchor (overflow-anchor:
+                  none here, under the results and on the site footer in
+                  analyzer.css): a reader who scrolled past a card during the
+                  analysis would otherwise see Chromium keep these blocks in
+                  place while the long result renders above them, a jump down
+                  to the end of the page. Now the result grows in place. */}
+              {doneCount > 0 ? <EmergencyNotice className="mt-12 max-w-[40rem] print:hidden [overflow-anchor:none]" /> : null}
             </section>
             {support.ok ? (
-              <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-8 print:hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10">
+              <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-8 [overflow-anchor:none] print:hidden lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10">
                 {uploader}
                 {gallery}
               </div>

@@ -1,7 +1,17 @@
 /*
- * Analyzer print styles (report). Screen styles use Tailwind utilities.
+ * Analyzer page styles: the print report, plus one screen rule that
+ * Tailwind utilities cannot reach (the site footer, outside the page).
  * By Dr. Saad Islam
  */
+
+/* Like the blocks under the results (Analyze.tsx), the site footer is no
+   scroll anchor on this page. On a phone it is taller than the window, so a
+   reader at the end of the page during an analysis sees only the footer, and
+   Chromium would keep it in place while the result renders above it: the
+   page would jump down to its new end. */
+body:has([data-analyzer-report]) #main ~ footer {
+  overflow-anchor: none;
+}
 
 @media print {
   @page {
