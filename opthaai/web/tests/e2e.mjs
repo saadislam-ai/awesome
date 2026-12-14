@@ -44,7 +44,9 @@
  *    wheel; a reader who starts a sample under the results with Enter and
  *    clicks the first result's view switch while it downloads keeps focus on
  *    it, and one who tabs on (to an element the new card pushes far down)
- *    gets focus on the new card rather than off screen;
+ *    gets focus on the new card rather than off screen; a double click on
+ *    a sample adds it once; focus on the download panel's "Cancel
+ *    download" moves to the image card when the panel goes away;
  *  - simulates a new deployment while /analyze is open (the engine chunk
  *    answers 404 and the start page loads another entry script): the card
  *    must say that the site was updated and offer a reload, not blame the
@@ -1556,7 +1558,7 @@ async function main() {
       // The sample image is answered 1.5 s late; the reader wheels while it
       // downloads. The card scroll that follows the click must not start: the
       // app makes no scroll call after the reader's wheel.
-      step('1366x657: a reader who scrolls, tabs or clicks while a sample is still downloading keeps their place and their focus')
+      step('1366x657: a reader who scrolls, tabs or clicks while a sample is still downloading keeps their place; focus never ends off screen')
       {
         const ctx = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
         await ctx.addInitScript(() => {
@@ -1666,6 +1668,46 @@ async function main() {
           f.onScreen || f.card,
           `early reader keyboard: after Enter on a sample and Tab while it downloads, focus is not left off screen when the new card arrives (focus on ${f.what}, on screen: ${f.onScreen})`,
         )
+
+        // A double click on a sample adds it once (the second click of a double click is ignored).
+        cardsBefore = await rp.locator('[data-testid="image-card"]').count()
+        slowSamples = false
+        await rp.locator('[data-testid="sample-button"]').nth(3).dblclick()
+        await allDone(cardsBefore)
+        await rp.waitForTimeout(800)
+        const added = (await rp.locator('[data-testid="image-card"]').count()) - cardsBefore
+        check(added === 1, `double click on a sample adds one image (${added} added)`)
+        await ctx.close()
+      }
+
+      // ------------------------------------------------------------------ focus on "Cancel download" when the panel goes
+      // A keyboard reader on the download panel's "Cancel download" button
+      // (focused from script here, which is not reader input) is not left on
+      // <body> when the panel goes away: focus moves on to the image card.
+      step('1366x657: focus on "Cancel download" moves to the image card when the download panel goes away')
+      {
+        const ctx = await browser.newContext({ viewport: { width: 1366, height: 657 }, deviceScaleFactor: 1 })
+        const held = new Set([manifest.gate?.file, manifest.models.fundus.file, manifest.models.oct.file].filter(Boolean))
+        await ctx.route(
+          (url) => held.has(basename(url.pathname)),
+          async (route) => {
+            await new Promise((r) => setTimeout(r, 2000))
+            await route.continue()
+          },
+        )
+        const cp = await ctx.newPage()
+        watchErrors(cp, 'cancel focus', errors)
+        await cp.goto(`${base}/analyze`, { waitUntil: 'networkidle' })
+        await cp.locator('[data-testid="sample-button"][data-sample*="fundus"]').first().click()
+        const cancel = cp.getByTestId('cancel-download')
+        await cancel.waitFor({ timeout: RESULT_TIMEOUT })
+        await cancel.evaluate((el) => el.focus({ preventScroll: true }))
+        await cp.waitForFunction(() => !document.querySelector('[data-testid="model-download"]'), null, { timeout: RESULT_TIMEOUT })
+        const onCard = await cp.evaluate(() => ({
+          card: document.activeElement?.getAttribute('data-testid') === 'image-card',
+          what: document.activeElement?.tagName.toLowerCase() ?? 'none',
+        }))
+        check(onCard.card, `cancel focus: when the download panel goes away, focus moves from "Cancel download" to the image card (focus on ${onCard.what})`)
         await ctx.close()
       }
 

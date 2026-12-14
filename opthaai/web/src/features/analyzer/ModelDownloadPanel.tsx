@@ -36,7 +36,9 @@ function Panel({ manifest, entries, active }: { manifest: Manifest | null; entri
   // The panel goes away when the models are ready. A keyboard reader on its
   // "Cancel download" button would be left on nothing (the next Tab starts
   // over at the top of the page): focus moves on to the image being
-  // analyzed, else the first result, as the next thing on the page.
+  // analyzed, else the first result, as the next thing on the page. Without
+  // scrolling: the results move up into the panel's place, where the reader
+  // was looking.
   useLayoutEffect(() => {
     const panel = ref.current
     return () => {
@@ -45,7 +47,7 @@ function Panel({ manifest, entries, active }: { manifest: Manifest | null; entri
         document.querySelector<HTMLElement>('[data-testid="image-card"][aria-busy="true"]') ??
         document.querySelector<HTMLElement>('[data-testid="image-card"]') ??
         document.getElementById('main')
-      next?.focus()
+      next?.focus({ preventScroll: true })
     }
   }, [])
 

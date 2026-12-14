@@ -107,7 +107,7 @@ describe('scrollWhenReady since', () => {
   })
 
   it('a modifier key pressed on its own is not reader input', async () => {
-    for (const key of ['Shift', 'Control', 'Alt', 'Meta']) {
+    for (const key of ['Shift', 'Control', 'Alt', 'Meta', 'Insert', 'NumLock']) {
       const since = performance.now()
       await sleep(2)
       win.dispatchEvent(Object.assign(new Event('keydown'), { key }))

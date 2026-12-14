@@ -138,19 +138,18 @@ export default function Analyze() {
       // head keeps it on that radio (the prompt's own buttons go away, and
       // chooseAndKeepFocus in ImageCard.tsx has put focus on the card). It
       // also stays where the reader took it after the click (a keyboard
-      // reader who tabbed on, or clicked elsewhere, while a sample
-      // downloaded), as long as that element is still on screen: not when
-      // focus was lost with the element that had it (the gallery gives way
-      // to the results), nor when the new card pushed it far down the page.
+      // reader who tabbed back, or clicked an earlier result, while a sample
+      // downloaded) when that element comes before the new card on the page.
+      // Not when focus was lost with the element that had it (the gallery
+      // gives way to the results), nor when it is after the card: the card
+      // grows by thousands of pixels as its result is drawn (after this
+      // runs) and would push it far off screen.
       const active = document.activeElement
-      const onScreen = (e: Element) => {
-        const r = e.getBoundingClientRect()
-        return r.bottom > 0 && r.top < window.innerHeight
-      }
+      const before = !!active && !!(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
       const keep =
         !!active &&
         active !== document.body &&
-        (el.contains(active) || (readerActedSince(scrollRequest.at) && onScreen(active)))
+        (el.contains(active) || (readerActedSince(scrollRequest.at) && before))
       if (!keep) el.focus({ preventScroll: true })
       // Always to the top, and held there while the page above the card
       // settles; the hold ends at the reader's first scroll. The download

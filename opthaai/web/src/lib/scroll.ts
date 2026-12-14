@@ -21,8 +21,15 @@ const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as 
  */
 let lastReaderInputAt = -Infinity
 
-/** Shift, Ctrl, Alt or Meta pressed on its own (a screen reader user may press Ctrl to stop speech): no scroll, no focus move. */
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'OS'])
+/**
+ * A modifier or lock key pressed on its own (a screen reader user may press
+ * Ctrl to stop speech, or Insert as the NVDA or JAWS key): no scroll, no
+ * focus move.
+ */
+const MODIFIER_KEYS = new Set([
+  'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'OS', 'Super', 'Hyper',
+  'Fn', 'FnLock', 'NumLock', 'ScrollLock', 'Symbol', 'SymbolLock', 'Insert',
+])
 const isReaderInput = (e: Event) => !(e.type === 'keydown' && MODIFIER_KEYS.has((e as KeyboardEvent).key))
 
 if (typeof window !== 'undefined') {
