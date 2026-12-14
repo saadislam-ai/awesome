@@ -9,7 +9,9 @@ import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { configurePdfJs } from '@borderless/core';
 import type {
   DirEntry, FileStat, Host, HostDb, HostPaths, HttpRequest, HttpResponse, RunOptions, ToolId, ToolInfo, ToolResult,
 } from '@borderless/core';
@@ -17,6 +19,21 @@ import type {
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** Root of the repository checkout (packages/host-node/src is three levels down). */
 export const REPO_ROOT = path.resolve(here, '..', '..', '..');
+
+/**
+ * PDF.js's character maps, which PDFs from older East Asian software need
+ * before their text can be read. The app's web view is given its own copy
+ * (apps/desktop/src/host/pdfjs.ts); this gives the command line tool, the
+ * development bridge and the tests the same files.
+ */
+const PDF_CMAPS = (() => {
+  try {
+    return path.join(path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')), 'cmaps');
+  } catch {
+    return path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'cmaps');
+  }
+})();
+configurePdfJs({ cMap: async (name) => (/^[\w.+-]+$/.test(name) && !name.includes('..') ? fsp.readFile(path.join(PDF_CMAPS, `${name}.bcmap`)).then((b) => new Uint8Array(b), () => null) : null) });
 
 const fwd = (p: string) => p.replace(/\\/g, '/');
 const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name);

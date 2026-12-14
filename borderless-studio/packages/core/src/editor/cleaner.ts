@@ -100,8 +100,10 @@ export function typographyEdits(src: string, style: TextStyle): TextEdit[] {
     for (const m of masked.matchAll(/(?<!-)--(?!-)/g)) push(m.index, m.index + 2, CH.enDash, 'dash');
   }
 
-  // Doubled spaces inside a line (not indentation, not table padding).
-  for (const m of masked.matchAll(/(?<=\S) {2,}(?=\S)/g)) {
+  // Doubled spaces inside a line (not indentation, not table padding). They are looked for in the text as
+  // typed: in the masked text the marks of *italics* and **bold** are blanks, and " *the" is not a doubled space.
+  for (const m of src.matchAll(/(?<=\S) {2,}(?=\S)/g)) {
+    if (masked.slice(m.index, m.index + m[0].length) !== m[0]) continue;
     const lineStart = src.lastIndexOf('\n', m.index) + 1;
     const line = src.slice(lineStart, src.indexOf('\n', m.index) < 0 ? src.length : src.indexOf('\n', m.index));
     if (line.includes('|')) continue;

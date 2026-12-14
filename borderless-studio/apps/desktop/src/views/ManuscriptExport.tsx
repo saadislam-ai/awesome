@@ -4,13 +4,11 @@
  * details on the first page. The contact lines and the paper size are
  * remembered on this computer, since they are the same for every book.
  */
-import { useState } from 'react';
-import { FileText, Keyboard, Loader2, Play } from 'lucide-react';
-import { exportManuscriptPdf, type CriticView, type ManuscriptPaper, type ManuscriptPdfExport } from '@borderless/core';
+import { useState, type ReactNode } from 'react';
+import { Keyboard } from 'lucide-react';
+import { exportManuscriptPdf, relativeToBook, retireOlderExports, type CriticView, type ManuscriptPaper } from '@borderless/core';
 import { useStore } from '../state/store';
-import { FailNotice, fmtNumber } from '../ui/kit';
-import { describeFailure } from '../ui/errors';
-import { saveBookNow } from '../ui/useBook';
+import type { ExportJob } from './exportRun';
 
 const STORE_KEY = 'borderless.manuscript';
 
@@ -31,35 +29,34 @@ function remember(value: { contact: string; paper: ManuscriptPaper }): void {
   }
 }
 
-export function ManuscriptCard(props: { criticView: CriticView }) {
+/**
+ * The card with the contact details and the paper size. The row of the file
+ * itself is drawn by the Export screen (`row`), so that its result is kept
+ * with the others and is still there after a restart.
+ */
+export function ManuscriptCard(props: { criticView: CriticView; row: (job: ExportJob) => ReactNode }) {
   const project = useStore((s) => s.project)!;
-  const host = useStore((s) => s.host);
-  const buildContext = useStore((s) => s.buildContext);
   const author = project.book.contributors.find((c) => c.role === 'author')?.name ?? project.book.contributors[0]?.name ?? '';
   const [contact, setContact] = useState(() => remembered().contact ?? author);
   const [paper, setPaper] = useState<ManuscriptPaper>(() => remembered().paper ?? 'us-letter');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; details: string } | null>(null);
-  const [result, setResult] = useState<ManuscriptPdfExport | null>(null);
 
-  const build = async () => {
-    setBusy(true);
-    setError(null);
-    remember({ contact, paper });
-    try {
-      saveBookNow();
-      const ctx = await buildContext();
+  const job: ExportJob = {
+    key: 'manuscript/pdf', made: 'docx', label: 'Manuscript for submission',
+    async build(ctx) {
+      remember({ contact, paper });
       const formatId = (project.book.formats.find((f) => f.type === 'ebook') ?? project.book.formats[0]).id;
       const res = await exportManuscriptPdf(ctx, { formatId, criticView: props.criticView, contact: contact.split('\n'), paper });
-      setResult(res);
-      if (!res.ok) setError(describeFailure('The manuscript was not made.', res.warnings.map((w) => w.message).join(' ')));
-    } catch (e) {
-      setError(describeFailure('The manuscript was not made.', e));
-    } finally {
-      setBusy(false);
-    }
+      const moved = res.ok ? await retireOlderExports(ctx.host, [res.pdfPath]) : null;
+      return {
+        record: {
+          file: res.ok ? relativeToBook(project, res.pdfPath) : '', ok: res.ok, reports: [],
+          notes: res.ok ? undefined : res.warnings.filter((w) => w.severity === 'fail').map((w) => w.message),
+          facts: { pages: res.pageCount, words: res.words },
+        },
+        moved: [moved && moved.files.length ? moved : undefined],
+      };
+    },
   };
-  const path = result?.ok ? result.pdfPath : '';
 
   return (
     <div className="card" style={{ marginTop: 12 }}>
@@ -79,25 +76,7 @@ export function ManuscriptCard(props: { criticView: CriticView }) {
           </select>
         </label>
       </div>
-      <div className="target-block" style={{ marginTop: 10 }}>
-        <div className="target">
-          <div className="row" style={{ gap: 8 }}><FileText size={15} className="dim" /><div><b>Manuscript for submission (typewriter style)</b> <span className="dim">as a PDF</span></div></div>
-          <div className="row">
-            {path && (
-              <>
-                <button className="btn small" onClick={() => void host.ui?.openPath(path)}>Open</button>
-                <button className="btn small" onClick={() => void host.ui?.revealPath(path)}>Show in folder</button>
-              </>
-            )}
-            <button className="btn small primary" disabled={busy} onClick={() => void build()}>
-              {busy ? <Loader2 size={13} className="spin" /> : <Play size={13} />} {path ? 'Rebuild' : 'Build'}
-            </button>
-          </div>
-        </div>
-        <FailNotice failure={error} style={{ marginTop: 8 }} />
-        {result?.ok && <div className="small dim" style={{ marginTop: 6 }}>{fmtNumber(result.pageCount)} pages, about {fmtNumber(result.words)} words</div>}
-        {path && <div className="small faint selectable" style={{ marginTop: 4 }}>{path}</div>}
-      </div>
+      {props.row(job)}
     </div>
   );
 }

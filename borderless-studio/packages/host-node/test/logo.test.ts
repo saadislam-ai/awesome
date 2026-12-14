@@ -61,6 +61,10 @@ beforeAll(async () => {
     const chapter = await project.addNode(body.id, { type: 'chapter', kind: 'chapter', title: `Part of the year ${c + 1}`, numbered: true });
     await project.addNode(chapter.id, { type: 'doc', kind: 'scene', title: 'Scene', text: Array.from({ length: 60 }, () => para).join('\n\n') + '\n' });
   }
+  // The dedication and the back matter have text, so they are printed (a page with nothing written on it is left out).
+  for (const root of project.binder.roots.filter((r) => r.role !== 'body')) {
+    for (const n of root.children ?? []) if (n.file && !n.generated) await project.writeDoc(n.id, n.kind === 'dedication' ? 'For the keepers of the light.' : 'With thanks to the keepers of the light.');
+  }
   const paperback = project.book.formats.find((f) => f.id === 'paperback')!;
   paperback.isbn = '9781234567897';
   paperback.platforms = ['kdp'];

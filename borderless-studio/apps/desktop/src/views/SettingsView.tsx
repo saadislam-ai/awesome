@@ -98,7 +98,7 @@ export function SettingsView() {
 
           <AssistantSettings />
 
-          <div className="card">
+          <div className="card" data-field="settings.tools" tabIndex={-1}>
             <h2>Tools</h2>
             <p className="dim small">Everything here runs on this computer. The app never needs the internet to write or export.</p>
             <table className="table">

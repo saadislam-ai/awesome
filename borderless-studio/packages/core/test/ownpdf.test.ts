@@ -92,6 +92,48 @@ describe('the copy for the printer', () => {
     expect(res.changes.linksRemoved).toBe(0);
   });
 
+  it('puts the pages in reverse order for a printer that asks for it, with a blank page at the end of the book first when the count is odd', async () => {
+    const bytes = await pdf([[396, 612], [396, 612], [396, 612]]);
+    const before = await PDFDocument.load(bytes);
+    const contents = before.getPages().map((p) => p.node.get(PDFName.of('Contents'))!.toString());
+    const res = await prepareOwnPrintPdf(bytes, { addBlankPages: 0, removeLinks: false, reverse: true, rightToLeft: true });
+    expect(res.changes).toEqual({ blankPagesAdded: 1, linksRemoved: 0, bookmarksRemoved: false, reversed: true });
+    const doc = await PDFDocument.load(res.bytes);
+    expect(doc.getPageCount()).toBe(4);
+    // The blank page is first in the file; the last page of the book (page 3) follows, and page 1 comes last.
+    expect(doc.getPage(0).node.get(PDFName.of('Contents'))).toBeUndefined();
+    expect(doc.getPages().slice(1).map((p) => p.node.get(PDFName.of('Contents'))!.toString())).toEqual([contents[2], contents[1], contents[0]]);
+    expect(describeOwnPdfChanges(res.changes, 'IngramSpark')).toEqual([
+      'A blank page was added at the end of the book, as IngramSpark needs.',
+      'The pages were put in reverse order, as IngramSpark asks for a book read from right to left: the last page of the book is the first page of the file. Nothing on the pages was changed.',
+    ]);
+    // An even count needs no extra page.
+    const even = await prepareOwnPrintPdf(await pdf([[396, 612], [396, 612]]), { addBlankPages: 0, removeLinks: false, reverse: true });
+    expect(even.changes.blankPagesAdded).toBe(0);
+    expect((await PDFDocument.load(even.bytes)).getPageCount()).toBe(2);
+  });
+
+  it('gives added blank pages the trim box of the side they fall on, in a book read either way', async () => {
+    // Pages of 5.5 x 8.5 in with 0.125 in bleed on the outside, top and bottom: the trim box sits against the spine.
+    const bleed = 9;
+    const make = async (firstSpineLeft: boolean, pages: number) => {
+      const doc = await PDFDocument.create();
+      for (let i = 0; i < pages; i++) {
+        const p = doc.addPage([396 + bleed, 612 + 2 * bleed]);
+        const spineLeft = i % 2 === 0 ? firstSpineLeft : !firstSpineLeft;
+        p.setTrimBox(spineLeft ? 0 : bleed, bleed, 396, 612);
+      }
+      return doc.save({ useObjectStreams: false });
+    };
+    const sides = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getPages().map((p) => (p.getTrimBox().x === 0 ? 'spine-left' : 'spine-right'));
+    // Left to right: page 1 is a right hand page (spine on its left). After 3 pages, the next one has its spine on the right.
+    const ltr = await prepareOwnPrintPdf(await make(true, 3), { addBlankPages: 3, removeLinks: false });
+    expect(await sides(ltr.bytes)).toEqual(['spine-left', 'spine-right', 'spine-left', 'spine-right', 'spine-left', 'spine-right']);
+    // Right to left: page 1 is a left hand page (spine on its right); the added pages keep alternating from the last one.
+    const rtl = await prepareOwnPrintPdf(await make(false, 3), { addBlankPages: 1, removeLinks: false, rightToLeft: true });
+    expect(await sides(rtl.bytes)).toEqual(['spine-right', 'spine-left', 'spine-right', 'spine-left']);
+  });
+
   it('says the changes in plain words', () => {
     expect(describeOwnPdfChanges({ blankPagesAdded: 2, linksRemoved: 0, bookmarksRemoved: true }, 'KDP')).toEqual([
       '2 blank pages were added at the end, as KDP needs.',

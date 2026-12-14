@@ -616,3 +616,152 @@ button.save-sign.fail {
 /* The top bar is narrower while the help panel is open: rather than hide a button under the panel, it takes a second row. */
 .app:has(> .help-panel) .topbar { height: auto; min-height: 44px; flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; padding-top: 5px; padding-bottom: 5px; }
 .app:has(> .help-panel) .topbar > .book-title { max-width: 20%; }
+
+/* ------------------------------------------------------------ LIBRARY lane: library cards, first book, new book, restore, import */
+.library-filter { width: 220px; padding-left: 27px; }
+/* Cards are buttons: the focus ring shows where Enter goes. */
+.book-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.book-card .grow { min-width: 0; }
+.book-card h3 { overflow-wrap: anywhere; }
+.restored-badge { margin: 2px 0 4px; }
+/* A long title stays inside the small cover picture. */
+.book-cover .t { overflow-wrap: anywhere; }
+.book-card.has-problem { cursor: default; border-color: var(--fail); }
+.book-card.has-problem:hover { box-shadow: none; }
+.book-problem { margin-top: 8px; flex-direction: column; gap: 6px; line-height: 1.45; }
+.book-problem-actions { margin-top: 8px; gap: 6px; }
+/* The empty library: two equal ways in, and the five steps in one line. */
+.library-start { max-width: 640px; margin: 0 auto; padding-top: 10vh; }
+.library-start h2 { font-size: 20px; color: var(--text); margin-bottom: 18px; }
+.start-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.btn.start-choice { height: auto; min-height: 92px; padding: 14px 16px; justify-content: flex-start; align-items: flex-start; gap: 10px; text-align: left; white-space: normal; }
+.btn.start-choice > span { display: flex; flex-direction: column; gap: 4px; }
+.btn.start-choice b { font-size: 14px; }
+.btn.start-choice .small { font-weight: 400; line-height: 1.4; opacity: 0.92; }
+.five-steps { margin: 18px auto 0; max-width: 560px; line-height: 1.55; color: var(--text-dim); }
+/* New book: the kind of book, then where it goes and its page size. */
+.kind-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.card.kind-card { margin: 0; padding: 10px 11px; display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
+.card.kind-card:hover { border-color: var(--accent); }
+.card.kind-card.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.card.kind-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kind-name { font-weight: 600; }
+.book-setup { align-items: start; }
+.book-setup .select { width: 100%; }
+.ebook-only { grid-column: span 2; align-self: start; line-height: 1.5; }
+/* Restore from a backup */
+.restore-list { display: flex; flex-direction: column; gap: 6px; }
+.restore-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); }
+.restore-row .grow { min-width: 220px; }
+.restore-book { font-size: 13px; margin: 10px 0 2px; }
+.restore-book:first-child { margin-top: 0; }
+/* Bring in a manuscript */
+.import-heading { font-size: 13.5px; margin: 16px 0 6px; }
+.import-source { overflow-wrap: anywhere; min-width: 0; }
+.import-list { max-height: 320px; }
+.import-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.import-row:last-child { border-bottom: 0; }
+.import-row .grow { min-width: 0; overflow-wrap: anywhere; }
+.import-row .select { flex: none; min-width: 130px; }
+.import-row.left-out .grow { color: var(--text-faint); text-decoration: line-through; }
+.short-mark { margin-left: 8px; }
+/* Backups on the same drive as the books */
+.backup-same-drive { line-height: 1.5; }
+@media (max-width: 1100px) {
+  .kind-cards { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ------------------------------------------------------------ WRITE lane: paragraphs, pictures, unsaved copy, trash, search, path */
+/* Every line is a paragraph: a little space under each, none inside verse, typed passages and lines joined by Shift + Enter. */
+.editor-host .cm-line { padding-bottom: 0.42em; }
+.editor-host .cm-line:has(> br:only-child), .editor-host .cm-line.cm-runs-on, .editor-host .cm-line.cm-typed { padding-bottom: 0; }
+.editor-host .cm-placeholder { color: var(--text-faint); font-style: italic; }
+.cm-linebreak-sign { color: var(--text-faint); font-family: var(--font-ui); font-size: 0.7em; padding-left: 2px; user-select: none; }
+.cm-picture { padding: 6px 0 12px; text-align: center; font-family: var(--font-ui); }
+.cm-picture-frame { display: inline-block; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--sunken); padding: 4px; cursor: pointer; color: var(--text-dim); font: inherit; }
+.cm-picture-frame:hover, .cm-picture-frame:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+.cm-picture-frame img { display: block; width: 100%; height: auto; border-radius: 3px; }
+.cm-picture-placeholder { display: block; padding: 28px 14px; font-size: 13px; line-height: 1.4; }
+.cm-picture-placeholder.missing { color: var(--fail); }
+.cm-picture-note { font-size: 12.5px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; }
+.cm-picture-note.missing { color: var(--warn); }
+.recovered-note { margin: 8px 12px 0; align-items: center; }
+.recovered-note .row { flex: none; }
+.menu .menu-two-lines { display: flex; flex-direction: column; gap: 1px; }
+.menu .menu-hint { font-size: 11.5px; color: var(--text-faint); white-space: normal; max-width: 260px; line-height: 1.3; }
+.search-hit { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; }
+.search-hit.on { background: var(--accent-soft); }
+.search-hit:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+/* In a narrow window the toolbar buttons go onto a second row instead of running under the inspector. */
+.editor-toolbar { flex-wrap: wrap; row-gap: 2px; }
+.editor-pane { min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+/* The path in the header shrinks first, so the name of the open text stays readable. */
+.editor-toolbar .doc-title { max-width: 46ch; min-width: 0; display: flex; }
+.editor-toolbar .doc-path { font-weight: 400; color: var(--text-dim); flex: 0 4 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-toolbar .doc-name { flex: 0 1 auto; min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.built-page-note { text-align: left; margin-bottom: 12px; }
+.trash-place { margin-top: 8px; border-top: 1px solid var(--border); }
+.trash-toggle { width: 100%; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; }
+.trash-toggle:hover { color: var(--text-dim); }
+.trash-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 6px; }
+.trash-list { list-style: none; margin: 0; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.trash-item { padding: 6px 8px; border-radius: 6px; background: var(--sunken); font-size: 12.5px; }
+.trash-name { font-weight: 600; overflow-wrap: anywhere; }
+.picture-form { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: start; }
+.picture-preview { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.picture-preview img { max-width: 200px; max-height: 220px; border: 1px solid var(--border); border-radius: 6px; background: var(--sunken); }
+.picture-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+@media (max-width: 720px) { .picture-form { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------------------ COVER lane: a preview that always fits, picture sizes, spine width panel, ebook covers */
+.preview.cover-preview { overflow: hidden; }
+.cover-preview > .preview-bar, .cover-preview > .preview-foot { flex: none; }
+.cover-notes { flex: 0 1 auto; min-height: 0; max-height: 38%; overflow-y: auto; padding: 0 10px; }
+.cover-notes:empty { display: none; }
+.cover-notes > .notice, .cover-notes > .fail-notice { margin-top: 8px; }
+.cover-notes > :last-child { margin-bottom: 2px; }
+.cover-notes .notice > .btn { flex: none; align-self: center; }
+.cover-preview .cover-stage { flex: 1 1 0; min-height: 140px; position: relative; padding: 0; }
+.cover-preview .cover-img { position: absolute; inset: 14px; margin: auto; max-width: calc(100% - 28px); max-height: calc(100% - 28px); }
+.cover-empty { padding: 20px; text-align: center; }
+.cover-results { flex: 0 1 auto; min-height: 0; max-height: 42%; overflow-y: auto; border-top: 1px solid var(--border); background: var(--bg); }
+.cover-result { padding: 10px 12px; }
+.cover-result + .cover-result { border-top: 1px solid var(--border); }
+.cover-mockup { display: block; max-width: min(360px, 100%); max-height: 240px; margin: 8px auto 0; }
+.ebook-covers { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.ebook-cover-card { display: flex; gap: 10px; align-items: flex-start; flex: 1 1 220px; min-width: 0; }
+.ebook-thumb { width: 72px; height: auto; flex: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.picture-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; margin: 6px 0 2px; }
+.picture-note svg { flex: none; margin-top: 2px; }
+.picture-note.poor { color: var(--fail); }
+.ingram-steps { margin: 0 0 6px; padding-left: 20px; line-height: 1.5; }
+.design-controls .ingram-spine .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.design-controls summary .small { font-weight: 400; margin-left: 4px; }
+
+/* ------------------------------------------------------------ EXPORT lane: what is left to do, the build bar, file rows */
+.export-page .card + .card { margin-top: 12px; }
+.export-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--accent); }
+.export-bar progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.export-bar b { overflow-wrap: anywhere; }
+.export-summary.has-todo { border: 1px solid var(--fail); }
+.export-summary.all-good { border: 1px solid var(--ok); }
+.export-summary h2:focus { outline: none; }
+.export-todo { align-items: flex-start; }
+.export-todo > .grow { min-width: 0; }
+.export-todo-buttons { flex: none; justify-content: flex-end; gap: 6px; max-width: 45%; }
+.export-moved { align-items: center; }
+.export-moved > .btn { flex: none; }
+.export-row .target { grid-template-columns: minmax(0, 1fr) auto; }
+.export-row-title { min-width: 0; align-items: flex-start; }
+.export-row-title b { overflow-wrap: anywhere; }
+.export-row-title svg { flex: none; margin-top: 2px; }
+.export-row-buttons { justify-content: flex-end; gap: 6px; }
+.export-when { margin-top: 6px; gap: 10px; }
+.export-stale { display: inline-flex; gap: 5px; align-items: center; color: var(--warn); font-weight: 600; }
+.export-path { margin-top: 4px; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .export-row .target { grid-template-columns: 1fr; }
+  .export-row-buttons { justify-content: flex-start; }
+  .export-todo { flex-wrap: wrap; }
+  .export-todo-buttons { max-width: none; width: 100%; justify-content: flex-start; padding-left: 23px; }
+}

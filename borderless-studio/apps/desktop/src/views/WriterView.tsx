@@ -4,9 +4,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold, Columns2, Focus, Highlighter, Italic, Keyboard, Maximize2, MessageSquarePlus, Minimize2, Minus, Moon, PanelRight, Pilcrow, SquarePen, Sun, Superscript, Coffee, Flame,
+  Bold, Columns2, Focus, Highlighter, ImagePlus, Italic, Keyboard, Maximize2, MessageSquarePlus, Minimize2, Minus, Moon, PanelRight, Pilcrow, SquarePen, Sun, Superscript, Coffee, Flame,
 } from 'lucide-react';
-import { KIND_TITLES, bibleWords, findNode, joinPath, textNodes, walkBinder, writingStreak, isoDate, type BinderNode, type WritingLog } from '@borderless/core';
+import {
+  KIND_TITLES, addPictureToBook, bibleWords, findNode, joinPath, onlySceneOf, pictureLine, placeInBook, textNodes, walkBinder, writingStreak, isoDate,
+  type BinderNode, type PictureSpec, type WritingLog,
+} from '@borderless/core';
 import { useStore } from '../state/store';
 import { BookTitle } from '../App';
 import { Binder } from './Binder';
@@ -16,9 +19,13 @@ import { BibleView } from './plan/BibleView';
 import { ReferencePane } from './ReferencePane';
 import { MarkdownEditor, type EditorHandle, type EditorStats } from '../editor/MarkdownEditor';
 import { editorEmphasisVars, editorFontStack, loadTypedFont } from '../editor/fonts';
-import type { ProseOptions } from '../editor/extensions';
+import type { PictureHooks, ProseOptions } from '../editor/extensions';
 import { Menu, Seg, fmtNumber, type MenuItem } from '../ui/kit';
 import { addPersonalWord, readPersonalWords, spellService, wordsOf, type SpellStatus } from '../editor/spell';
+import { PictureDialog, type PictureForm } from './PictureDialog';
+
+/** The grey hint in an empty document. */
+const START_HINT = 'Start writing here. Press Enter for a new paragraph, or Shift and Enter for a new line inside one, as in an address or a poem.';
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 /** What the middle of the Write screen shows: the text, or one of the planning views. */
@@ -71,6 +78,50 @@ export function WriterView() {
   const session = useRef({ startTotal: -1, lastLogged: -1, lastTick: Date.now(), activeMs: 0, lastTyped: 0, started: false });
 
   const node: BinderNode | null = useMemo(() => (activeId ? findNode(project.binder, activeId) : null), [project, activeId, rev]);
+  // The text that is open: the chosen item, or the only scene of a chapter made of one scene.
+  const editNode: BinderNode | null = useMemo(() => onlySceneOf(node) ?? node, [node]);
+  // A page built automatically from the book details is never edited here, even when it has text from a time it was written by hand.
+  const writable = Boolean(editNode?.file && !editNode.generated);
+  const editId = writable ? editNode!.id : null;
+  const editIdRef = useRef(editId);
+  editIdRef.current = editId;
+  // Where the open text sits in the book, for the header: "The Crossing, The River".
+  const docPath = useMemo(() => (node ? placeInBook(project.binder, node.id) : []), [project, node, rev]);
+  // Ctrl or Cmd + F and Ctrl or Cmd + Shift + H open the Search tab.
+  const [find, setFind] = useState<{ query: string; n: number; scope: 'doc' | 'book' } | null>(null);
+  const openFind = useCallback((query: string, scope: 'doc' | 'book') => {
+    setShowInspector(true);
+    setTab('search');
+    setFind((f) => ({ query, scope, n: (f?.n ?? 0) + 1 }));
+  }, []);
+  const [pictureForm, setPictureForm] = useState<(PictureForm & { line?: number }) | null>(null);
+  const pictureUrls = useRef(new Map<string, string>());
+  useEffect(() => {
+    const urls = pictureUrls.current;
+    return () => {
+      for (const u of urls.values()) URL.revokeObjectURL(u);
+      urls.clear();
+    };
+  }, [project]);
+  const pictures: PictureHooks = useMemo(
+    () => ({
+      load: async (src) => {
+        const kept = pictureUrls.current.get(src);
+        if (kept) return kept;
+        try {
+          const bytes = await host.readBinary(project.path(src));
+          const type = /\.png$/i.test(src) ? 'image/png' : 'image/jpeg';
+          const url = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type }));
+          pictureUrls.current.set(src, url);
+          return url;
+        } catch {
+          return null;
+        }
+      },
+      open: (line, picture) => setPictureForm({ picture, editing: true, line }),
+    }),
+    [host, project],
+  );
 
   // Word counts for every document, loaded once per book and kept up to date from the editor.
   useEffect(() => {
@@ -98,16 +149,16 @@ export function WriterView() {
     (s: EditorStats) => {
       setStats(s);
       session.current.lastTyped = Date.now();
-      if (activeId) {
+      if (editId) {
         setCounts((prev) => {
-          if (prev.get(activeId) === s.words) return prev;
+          if (prev.get(editId) === s.words) return prev;
           const next = new Map(prev);
-          next.set(activeId, s.words);
+          next.set(editId, s.words);
           return next;
         });
       }
     },
-    [activeId],
+    [editId],
   );
 
   // Writing log: every 20 seconds, record today's progress if the total changed.
@@ -141,7 +192,7 @@ export function WriterView() {
 
   // Jump to a search hit or a validation message once the right document is open.
   useEffect(() => {
-    if (!jump || !ready || jump.nodeId !== activeId) return;
+    if (!jump || !ready || jump.nodeId !== editId) return;
     const view = editor.current?.view();
     if (!view) return;
     if (jump.line && jump.from === 0 && jump.to === 0) {
@@ -151,12 +202,12 @@ export function WriterView() {
       editor.current?.reveal(jump.from, jump.to);
     }
     clearJump();
-  }, [jump, ready, activeId, clearJump]);
+  }, [jump, ready, editId, clearJump]);
 
   useEffect(() => {
     setReady(false);
     setText('');
-  }, [activeId, reloadKey]);
+  }, [editId, reloadKey]);
 
   // Keyboard: Escape leaves distraction free mode, F11 or Ctrl/Cmd+Shift+F toggles it.
   useEffect(() => {
@@ -168,13 +219,17 @@ export function WriterView() {
       }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
         e.preventDefault();
-        setShowInspector(true);
-        setTab('search');
+        openFind('', 'book');
+      }
+      // Ctrl or Cmd + F away from the editor (the editor handles its own): the Search tab, never the browser's find bar.
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !e.defaultPrevented) {
+        e.preventDefault();
+        openFind('', editIdRef.current ? 'doc' : 'book');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [zen, setZen]);
+  }, [zen, setZen, openFind]);
 
   // Spelling: load the dictionary of the book's language, then check the open document after each pause in typing.
   const spelling = project.book.style.spelling;
@@ -263,9 +318,10 @@ export function WriterView() {
   };
 
   /**
-   * Wrap the selected paragraphs (or the paragraph holding the cursor) in a
-   * :::typed block, which the book prints in a typewriter face. On an empty
-   * line it opens an empty block and puts the cursor inside.
+   * Wrap the selected paragraphs (or the paragraph holding the cursor: one
+   * line, or lines joined by Shift + Enter) in a :::typed block, which the
+   * book prints in a typewriter face. On an empty line it opens an empty
+   * block and puts the cursor inside.
    */
   const insertTypedPassage = () => {
     const view = editor.current?.view();
@@ -277,9 +333,10 @@ export function WriterView() {
     let first = doc.lineAt(sel.from).number;
     let last = doc.lineAt(sel.empty ? sel.to : Math.max(sel.from, sel.to - 1)).number;
     if (sel.empty) {
-      // No selection: take the whole paragraph around the cursor.
-      while (!blank(first) && !blank(first - 1)) first -= 1;
-      while (!blank(last) && !blank(last + 1)) last += 1;
+      // No selection: take the paragraph around the cursor. Every line is a paragraph, unless it ends in a line break (Shift + Enter).
+      const joined = (n: number) => n >= 1 && n <= doc.lines && /(?:\\| {2,})$/.test(doc.line(n).text);
+      while (!blank(first - 1) && joined(first - 1)) first -= 1;
+      while (!blank(last + 1) && joined(last)) last += 1;
     }
     const from = doc.line(first).from;
     const to = doc.line(last).to;
@@ -302,6 +359,59 @@ export function WriterView() {
       });
     }
     view.focus();
+  };
+
+  /** Ask for a PNG or JPEG file and copy it into the book's images folder. Resolves to its path in the book, or null. */
+  const choosePictureFile = async (): Promise<string | null> => {
+    const file = await host.ui?.pickFile('Choose a picture to put in the text (PNG or JPEG)', [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg'] }]);
+    if (!file) return null;
+    try {
+      return (await addPictureToBook(project, file)).src;
+    } catch (e) {
+      toastError('The picture was not added.', e);
+      return null;
+    }
+  };
+  const insertPicture = async () => {
+    const src = await choosePictureFile();
+    if (src) setPictureForm({ picture: { src, alt: '', caption: '', width: 'full' }, editing: false });
+  };
+  /** Put the picture's line into the text: in place of the picture clicked, or on its own line after the cursor's line. */
+  const savePicture = (picture: PictureSpec) => {
+    const form = pictureForm;
+    setPictureForm(null);
+    const view = editor.current?.view();
+    if (!view || !form) return;
+    const doc = view.state.doc;
+    const text = pictureLine(picture);
+    if (form.editing && form.line && form.line <= doc.lines) {
+      const line = doc.line(form.line);
+      view.dispatch({ changes: { from: line.from, to: line.to, insert: text }, userEvent: 'input.picture' });
+    } else {
+      const line = doc.lineAt(view.state.selection.main.head);
+      const insert = line.text.trim() === '' ? `${text}\n` : `\n${text}\n`;
+      const from = line.text.trim() === '' ? line.from : line.to;
+      view.dispatch({
+        changes: { from, to: line.to, insert },
+        selection: { anchor: from + insert.length },
+        scrollIntoView: true,
+        userEvent: 'input.picture',
+      });
+    }
+    view.focus();
+  };
+  const removePicture = () => {
+    const form = pictureForm;
+    setPictureForm(null);
+    const view = editor.current?.view();
+    if (!view || !form?.line || form.line > view.state.doc.lines) return;
+    const doc = view.state.doc;
+    const line = doc.line(form.line);
+    const from = line.to < doc.length ? line.from : Math.max(0, line.from - 1);
+    const to = line.to < doc.length ? line.to + 1 : line.to;
+    view.dispatch({ changes: { from, to }, userEvent: 'delete.picture' });
+    view.focus();
+    toast('info', 'The picture was taken out of the text. Undo (Ctrl or Cmd + Z) puts it back; its file stays in the book\'s images folder.');
   };
 
   const today = isoDate();
@@ -337,9 +447,9 @@ export function WriterView() {
     setModeState('text');
   };
   const swapSplit = async () => {
-    if (!splitId || !node) return;
+    if (!splitId || !editNode) return;
     await editor.current?.flush();
-    const previous = node.id;
+    const previous = editNode.id;
     selectDocInStore(splitId);
     setSplitId(previous);
     setSplitRefresh((n) => n + 1);
@@ -359,7 +469,7 @@ export function WriterView() {
         <BookTitle />
         <div className="grow" />
         <Seg<WriterMode> value={mode} onChange={(m) => void setMode(m)} options={[
-          { value: 'text', label: 'Text', title: 'Write and edit' },
+          { value: 'text', label: 'Write', title: 'Write and edit the text' },
           { value: 'outline', label: 'Outline', title: 'Every chapter and scene in a table, with synopsis, status and targets' },
           { value: 'cards', label: 'Cards', title: 'Index cards you can drag into a new order' },
           { value: 'bible', label: 'Story bible', title: 'Characters, places, things and events' },
@@ -375,13 +485,23 @@ export function WriterView() {
           {mode === 'bible' && <BibleView onOpen={openFromPlan} onChanged={() => setBibleRev((n) => n + 1)} />}
           {mode === 'text' && <div className="pane editor-pane" style={editorStyle}>
             <div className="editor-toolbar">
-              <span className="doc-title">{node ? node.title || KIND_TITLES[node.kind] : 'No document selected'}</span>
+              <span className="doc-title" title={docPath.length > 1 ? `Open: ${docPath.join(', ')}` : undefined}>
+                {docPath.length === 0 ? (
+                  'No document selected'
+                ) : (
+                  <>
+                    {docPath.length > 1 && <span className="doc-path">{docPath.slice(0, -1).join(', ')},&nbsp;</span>}
+                    <span className="doc-name">{docPath[docPath.length - 1]}</span>
+                  </>
+                )}
+              </span>
               <div className="grow" />
-              {node?.file && (
+              {writable && (
                 <>
                   <button aria-label="Italic (Ctrl or Cmd + I)" className="btn ghost icon" title="Italic (Ctrl or Cmd + I)" onClick={() => editor.current?.wrapSelection('*', '*')}><Italic size={15} /></button>
                   <button aria-label="Bold (Ctrl or Cmd + B)" className="btn ghost icon" title="Bold (Ctrl or Cmd + B)" onClick={() => editor.current?.wrapSelection('**', '**')}><Bold size={15} /></button>
-                  <button aria-label="Footnote" className="btn ghost icon" title="Footnote" onClick={insertFootnote}><Superscript size={15} /></button>
+                  <button aria-label="Footnote" className="btn ghost icon" title="Footnote: a number here, and its text at the end of this document" onClick={insertFootnote}><Superscript size={15} /></button>
+                  <button aria-label="Insert a picture" className="btn ghost icon" title="Insert a picture" onClick={() => void insertPicture()}><ImagePlus size={15} /></button>
                   <button aria-label="Scene break" className="btn ghost icon" title="Scene break" onClick={() => editor.current?.insert('\n\n***\n\n')}><Minus size={15} /></button>
                   <button aria-label="Typed passage: print the selected paragraphs in a typewriter face, for a letter, a note or a document" className="btn ghost icon" title="Typed passage: print the selected paragraphs in a typewriter face, for a letter, a note or a document" onClick={insertTypedPassage}><Keyboard size={15} /></button>
                   <button aria-label="Comment on the selection" className="btn ghost icon" title="Comment on the selection" onClick={() => editor.current?.wrapSelection('', '{>><<}')}><MessageSquarePlus size={15} /></button>
@@ -399,12 +519,15 @@ export function WriterView() {
               <button aria-label="Split screen: keep a second document in view while you write" className={`btn ghost icon${splitId !== undefined ? ' on' : ''}`} title="Split screen: keep a second document in view while you write" onClick={() => setSplitId(splitId === undefined ? null : undefined)}><Columns2 size={15} /></button>
               <button aria-label="Show or hide the inspector" className={`btn ghost icon${showInspector ? ' on' : ''}`} title="Show or hide the inspector" onClick={() => setShowInspector(!showInspector)}><PanelRight size={15} /></button>
             </div>
-            {node?.file ? (
+            {writable && editNode ? (
               <MarkdownEditor
-                key={`${node.id}:${reloadKey}`}
+                key={`${editNode.id}:${reloadKey}`}
                 ref={editor}
                 project={project}
-                nodeId={node.id}
+                nodeId={editNode.id}
+                placeholder={editNode.kind === 'dedication' ? 'For ...' : START_HINT}
+                pictures={pictures}
+                onFind={(selected) => openFind(selected, 'doc')}
                 autosaveMs={Math.max(500, settings.autosaveSeconds * 1000)}
                 typewriter={settings.typewriterScrolling}
                 suggesting={suggesting}
@@ -436,10 +559,10 @@ export function WriterView() {
               <NodeInfo node={node} />
             )}
             <div className="statusbar">
-              {node?.file && (
+              {writable && editNode && (
                 <>
                   <span>{fmtNumber(stats.words)} words{stats.selectionWords > 0 ? ` (${fmtNumber(stats.selectionWords)} selected)` : ''}</span>
-                  {node.target ? <span>target {fmtNumber(node.target)}</span> : null}
+                  {editNode.target ? <span>target {fmtNumber(editNode.target)}</span> : null}
                 </>
               )}
               <span className="grow" />
@@ -448,21 +571,34 @@ export function WriterView() {
               </span>
               {goal > 0 && <div className="progress" title="Daily goal"><div style={{ width: `${Math.max(0, Math.min(100, (todayWords / goal) * 100))}%` }} /></div>}
               {streak > 0 && <span title="Days in a row on which you met your goal"><Flame size={12} style={{ verticalAlign: -2 }} /> {streak} day{streak === 1 ? '' : 's'}</span>}
-              {node?.file && (
-                <span className={saveState.state === 'saved' ? 'saved' : saveState.state === 'error' ? '' : 'saving'} style={saveState.state === 'error' ? { color: 'var(--fail)' } : undefined}>
-                  {saveState.state === 'saved' ? 'Saved' : saveState.state === 'saving' ? 'Saving...' : saveState.state === 'unsaved' ? 'Editing' : 'Not saved'}
+              {writable && (
+                <span
+                  className={saveState.state === 'saved' ? 'saved' : saveState.state === 'error' ? '' : 'saving'}
+                  style={saveState.state === 'error' ? { color: 'var(--fail)' } : undefined}
+                  title={saveState.state === 'unsaved' ? 'Your words are saved a moment after you stop typing. Until then a copy is kept on this computer.' : undefined}
+                >
+                  {saveState.state === 'saved' ? 'Saved' : saveState.state === 'saving' ? 'Saving...' : saveState.state === 'unsaved' ? 'Saving soon' : 'Not saved'}
                 </span>
               )}
             </div>
           </div>}
           {mode === 'text' && splitId !== undefined && !zen && (
-            <ReferencePane docId={splitId} activeId={node?.id ?? null} fontFamily={editorFontStack(settings.editorFont)} fontSizePx={settings.editorFontSizePx}
+            <ReferencePane docId={splitId} activeId={editNode?.id ?? null} fontFamily={editorFontStack(settings.editorFont)} fontSizePx={settings.editorFontSizePx}
               onPick={(id) => setSplitId(id || null)} onSwap={() => void swapSplit()} onClose={() => setSplitId(undefined)} refreshKey={splitRefresh} />
           )}
           {mode === 'text' && showInspector && (
-            <Inspector node={node} tab={tab} onTab={setTab} editor={editor} text={text} words={stats.words} onReload={() => setReloadKey((k) => k + 1)} misspelled={misspelled} spellStatus={spellStatus} selectionWords={stats.selectionWords} />
+            <Inspector node={node} doc={writable ? editNode : null} find={find} tab={tab} onTab={setTab} editor={editor} text={text} words={stats.words} onReload={() => setReloadKey((k) => k + 1)} misspelled={misspelled} spellStatus={spellStatus} selectionWords={stats.selectionWords} />
           )}
           {spellMenu && <Menu x={spellMenu.x} y={spellMenu.y} items={spellItems()} onClose={() => setSpellMenu(null)} />}
+          {pictureForm && (
+            <PictureDialog
+              form={pictureForm}
+              onSave={savePicture}
+              onRemove={removePicture}
+              onChooseFile={choosePictureFile}
+              onClose={() => setPictureForm(null)}
+            />
+          )}
         </div>
       </div>
     </>
@@ -482,24 +618,39 @@ function NodeInfo({ node }: { node: BinderNode | null }) {
     );
   }
   const firstChild = node.children?.find((c) => c.file);
+  const scenes = node.children?.length ?? 0;
+  const handWritten = Boolean(node.file);
   return (
     <div className="editor-host">
       <div className="empty grow" style={{ maxWidth: 520, margin: '0 auto' }}>
         <h2>{node.title || KIND_TITLES[node.kind]}</h2>
-        {node.generated && !node.file ? (
+        {node.generated ? (
           <>
-            <p>This page is generated from your book details (title, author, imprint, ISBN, edition). It updates itself for every format you export.</p>
+            <p className="notice info built-page-note" role="note">
+              {node.kind === 'toc'
+                ? 'This page is built automatically from the titles of your chapters, with page numbers in print and links in the ebook. It updates itself for every format you export.'
+                : node.kind === 'index'
+                  ? 'This page is built automatically when you export. It updates itself for every format.'
+                  : 'This page is built automatically from your book details (title, author, imprint, ISBN, edition). It updates itself for every format you export.'}
+              {handWritten ? ' The text you wrote for it earlier is kept, but not printed while the page is built automatically.' : ''}
+            </p>
             {node.kind !== 'toc' && node.kind !== 'index' && (
-              <button className="btn" onClick={async () => { await project.setGenerated(node.id, false); touch(); selectDoc(node.id); }}>Write this page by hand instead</button>
+              <button className="btn" onClick={async () => { await project.setGenerated(node.id, false); touch(); selectDoc(node.id); }}>
+                {handWritten ? 'Write this page by hand instead (bring back your text)' : 'Write this page by hand instead'}
+              </button>
             )}
           </>
         ) : node.type === 'part' ? (
           <p>A part groups chapters and gets its own title page. Drag chapters onto it in the binder, or right click it to add one.</p>
         ) : node.type === 'chapter' ? (
-          <>
-            <p>This chapter is made of scenes. Each scene is its own document; scene breaks are added between them automatically.</p>
-            {firstChild && <button className="btn primary" onClick={() => selectDoc(firstChild.id)}>Open the first scene</button>}
-          </>
+          scenes === 0 ? (
+            <p>This chapter has no text yet. Right click it in the binder and choose "New scene in this chapter".</p>
+          ) : (
+            <>
+              <p>This chapter is made of {scenes} scenes. Each scene is its own piece of text that you can move about in the binder; a scene break is printed between them.</p>
+              {firstChild && <button className="btn primary" onClick={() => selectDoc(firstChild.id)}>Open the first scene</button>}
+            </>
+          )
         ) : (
           <p>This item has no text.</p>
         )}

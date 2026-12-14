@@ -70,6 +70,12 @@ export interface CoverGeometry {
   spineWidthIn: number;
   /** How the spine width was obtained ("204 pages x 0.0025 in"). */
   spineBasis: string;
+  /**
+   * True when the platform gives the spine width in its template, none was
+   * entered yet, and the preview draws an estimate instead (see
+   * CoverGeometryOptions.estimateSpineIn). A cover file is never made from it.
+   */
+  spineEstimated?: boolean;
   spineTextAllowed: boolean;
   /** Why spine text is not allowed, when it is not. */
   spineTextReason?: string;
@@ -85,6 +91,16 @@ export interface CoverGeometryResult {
   problems: string[];
   /** Things to double check. */
   cautions: string[];
+  /**
+   * The reason the spine width is not known yet, when the platform gives it in
+   * its template and none was entered (also one of the problems), so a screen
+   * can show it once, beside the fields where it is entered.
+   */
+  spineMissing?: string;
+  /** The cautions that are about the platform's template (spine width and sheet size), also in `cautions`. */
+  templateCautions?: string[];
+  /** Where the cover lies on the platform's template sheet, when its size was entered (also in `cautions`). */
+  sheetNote?: string;
 }
 
 const r4 = (v: number): number => roundIn(v, 4);
@@ -114,6 +130,25 @@ export interface CoverGeometryOptions {
    */
   templateWidthIn?: number | null;
   templateHeightIn?: number | null;
+  /**
+   * For the preview on the Cover screen only: a spine width to draw while the
+   * platform's template value has not been entered (see estimatedSpineIn).
+   * The geometry is then marked spineEstimated and the missing width stays
+   * among the problems, so no cover file is made from the estimate.
+   */
+  estimateSpineIn?: number | null;
+}
+
+/**
+ * A rough spine width for a preview while a platform's own figure is not
+ * known: the usual thickness of print on demand paper (0.0025 in a page for
+ * cream, 0.00225 in for white or colour), and at least 0.25 in for a
+ * hardcover, whose spine includes the boards. Never used for a file.
+ */
+export function estimatedSpineIn(format: Pick<BookFormat, 'type' | 'paper' | 'ink'>, pages: number): number {
+  const perPage = format.paper === 'cream' && format.ink === 'bw' ? 0.0025 : 0.00225;
+  const paper = Math.max(0, pages) * perPage;
+  return roundIn(format.type === 'hardcover' ? Math.max(0.25, paper + 0.06) : Math.max(0.06, paper), 3);
 }
 
 export function coverGeometry(
@@ -140,9 +175,17 @@ export function coverGeometry(
     return { geometry: null, problems: [`${name} does not make dust jackets (its spec file has no dust jacket section).`], cautions };
   }
 
-  const spineRes = spineWidth(spec, format, pages, opts.templateSpineIn ?? null);
+  let spineRes = spineWidth(spec, format, pages, opts.templateSpineIn ?? null);
+  let spineMissing: string | undefined;
+  if (spineRes.widthIn === null && spineRes.mode === 'template') spineMissing = spineRes.problem ?? 'The spine width is not known.';
+  if (spineRes.widthIn === null && spineMissing && opts.estimateSpineIn && opts.estimateSpineIn > 0) {
+    // A preview with an estimated spine: the missing width stays a problem, so no file is made from it.
+    problems.push(spineMissing);
+    const textMin = spineRes.minPagesForText;
+    spineRes = { ...spineRes, widthIn: roundIn(opts.estimateSpineIn, 4), basis: 'an estimate for the preview', textAllowed: textMin === null || pages >= textMin };
+  }
   if (spineRes.widthIn === null) {
-    return { geometry: null, problems: [spineRes.problem ?? 'The spine width is not known.'], cautions };
+    return { geometry: null, problems: [spineRes.problem ?? 'The spine width is not known.'], cautions, spineMissing };
   }
   const s = spineRes.widthIn;
   const sp = pf.spine;
@@ -161,7 +204,7 @@ export function coverGeometry(
   let g: CoverGeometry;
   const base = {
     platform: spec.platform, platformName: name, kind, direction, pages, trimWidthIn: tw, trimHeightIn: th,
-    spineWidthIn: s, spineBasis: spineRes.basis, spineTextAllowed, spineTextReason,
+    spineWidthIn: s, spineBasis: spineRes.basis, spineEstimated: spineMissing ? true : undefined, spineTextAllowed, spineTextReason,
     barcodeRequired: c.barcode.required, platformAddsBarcode: c.barcode.platformAdds,
     maxInkPercent: c.maxInkPercent, colorSpace: c.colorSpace, minImageDpi: c.minImageDpi, notes: [...c.notes],
   };
@@ -244,21 +287,25 @@ export function coverGeometry(
   }
 
   // The platform's own template sheet, when its document size was entered.
+  const before = cautions.length;
+  let sheetNote: string | undefined;
   if (opts.templateWidthIn && opts.templateHeightIn) {
     const dw = opts.templateWidthIn - g.widthIn;
     const dh = opts.templateHeightIn - g.heightIn;
     if (dw < -0.02 || dh < -0.02) {
-      problems.push(`The template size you entered (${opts.templateWidthIn} x ${opts.templateHeightIn} in) is smaller than the cover worked out from the spine width (${g.widthIn} x ${g.heightIn} in). Check the template size, the spine width, the page count and the trim size.`);
+      // With an estimated spine the comparison means nothing: the real width is still to come.
+      if (!spineMissing) problems.push(`The template size you entered (${opts.templateWidthIn} x ${opts.templateHeightIn} in) is smaller than the cover worked out from the spine width (${g.widthIn} x ${g.heightIn} in). Check the template size, the spine width, the page count and the trim size.`);
     } else if (dw > 0.02 || dh > 0.02) {
       g = placeOnSheet(g, opts.templateWidthIn, opts.templateHeightIn);
-      cautions.push(`The cover (${g.art.w} x ${g.art.h} in with bleed) is placed in the centre of the ${name} template sheet of ${g.widthIn} x ${g.heightIn} in. Lay the result over your template once to confirm that the trim marks line up.`);
+      sheetNote = `The cover (${g.art.w} x ${g.art.h} in with bleed) is placed in the centre of the ${name} template sheet of ${g.widthIn} x ${g.heightIn} in. Lay the result over your template once to confirm that the trim marks line up.`;
+      cautions.push(sheetNote);
     }
   } else if (spineRes.mode === 'template') {
     cautions.push(`${name} asks for the cover in the document size of its template (printed at the bottom left of the template). Enter that size for the edition to export on the template sheet; without it the file has the size of the cover with bleed.`);
   }
-  if (spineRes.mode === 'template') cautions.push(`The spine width (${s} in) comes from the ${name} template you entered. Generate a new template whenever the page count or paper changes.`);
+  if (spineRes.mode === 'template' && !spineMissing) cautions.push(`The spine width (${s} in) comes from the ${name} template you entered. Generate a new template whenever the page count or paper changes.`);
   if (g.barcode.x < g.back.x + m - 1e-6 || g.barcode.y < g.back.y + m - 1e-6) problems.push('The back cover is too small for the barcode box.');
-  return { geometry: g, problems, cautions };
+  return { geometry: g, problems, cautions, spineMissing, templateCautions: cautions.slice(before), sheetNote };
 }
 
 /**

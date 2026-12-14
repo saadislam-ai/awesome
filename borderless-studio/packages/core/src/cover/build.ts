@@ -4,7 +4,7 @@
  */
 import type { BuildWarning } from '../build/assemble';
 import type { Cmyk } from '../color/cmyk';
-import { fontStack } from '../fonts/catalog';
+import { fontCaps, fontStack } from '../fonts/catalog';
 import type { Host } from '../host';
 import { imageInfo } from '../image/info';
 import { encodeJpeg } from '../image/jpeg';
@@ -20,10 +20,11 @@ import { typstCompile, parseTypstLog } from '../typeset/interior';
 import { extname, joinPath } from '../util/paths';
 import { hashString } from '../util/text';
 import { PDFDocument } from 'pdf-lib';
-import { layoutBarcode, priceAddon } from './barcode';
+import { formatCalled, isbnMistakeOnCover, isbnMistakeStopsCover, layoutBarcode, priceAddon, startSentence } from './barcode';
 import { COVER_KIND_LABEL, inset, type CoverGeometry, type Rect } from './geometry';
 import { LOGO_RULES, logoColours, planBackLogo, planSpineLogo, type LogoArt, type PlacedLogo } from './logo';
 import { contrastRatio, hexToRgb, type CoverDesign } from './model';
+import { readingDirection } from './direction';
 
 export interface CoverBuildInput {
   book: Book;
@@ -57,24 +58,45 @@ export interface CoverRenderOptions {
 
 const round1 = (v: number): number => Math.round(v * 10) / 10;
 
-function paragraphsOf(text: string, book: Book): Inline[][] {
+/**
+ * The paragraphs of a cover text. Headings become paragraphs, and each item
+ * of a list becomes a paragraph of its own with a bullet (a description taken
+ * from the listing often has one), so no words are lost on the cover.
+ */
+export function paragraphsOf(text: string, book: Book): Inline[][] {
   if (!text.trim()) return [];
   const blocks = smartenBlocks(parseMarkdown(text).blocks, bookTextStyle(book));
   const out: Inline[][] = [];
-  for (const b of blocks) if (b.t === 'p' || b.t === 'h') out.push(b.c);
+  const visit = (list: typeof blocks, bullet: string | null): void => {
+    for (const b of list) {
+      if (b.t === 'p' || b.t === 'h') out.push(bullet ? [{ t: 'text', v: bullet }, ...b.c] : b.c);
+      else if (b.t === 'quote' || b.t === 'align') visit(b.c, bullet);
+      else if (b.t === 'list') b.items.forEach((item, i) => item.forEach((part, j) => visit([part], j === 0 ? (b.ordered ? `${b.start + i}. ` : '\u2022 ') : null)));
+    }
+  };
+  visit(blocks, null);
   return out;
 }
 
-/** The barcode an edition gets on a platform: drawn, left to the platform, or absent. */
-export function barcodePlan(design: CoverDesign, geometry: CoverGeometry, format: BookFormat): { mode: 'own' | 'placeholder' | 'none'; reason?: string } {
+/**
+ * The barcode an edition gets on a platform: drawn, left to the platform (the
+ * area is kept free of text), or absent. Without an ISBN, or with an ISBN
+ * that has a typing mistake, the area is kept free and the reason says why
+ * ("barcode-isbn" for a typing mistake: the print file is then refused, so a
+ * wrong barcode can never be printed).
+ */
+export function barcodePlan(design: CoverDesign, geometry: CoverGeometry, format: BookFormat): { mode: 'own' | 'placeholder' | 'none'; reason?: string; code?: 'barcode' | 'barcode-isbn' } {
   if (geometry.kind === 'dust-jacket' || geometry.kind === 'paperback' || geometry.kind === 'case-laminate') {
     if (design.barcode.mode === 'none' && !geometry.barcodeRequired) return { mode: 'none' };
     if (design.barcode.mode === 'platform' && geometry.platformAddsBarcode && !geometry.barcodeRequired) return { mode: 'placeholder' };
-    if (!format.isbn) {
+    if (!(format.isbn ?? '').trim()) {
+      const name = formatCalled(format);
       return geometry.platformAddsBarcode && !geometry.barcodeRequired
-        ? { mode: 'placeholder', reason: `No ISBN is set for this edition, so the barcode area is left free for ${geometry.platformName} to print its own.` }
-        : { mode: 'none', reason: `${geometry.platformName} needs a barcode, but this edition has no ISBN yet.` };
+        ? { mode: 'placeholder', code: 'barcode', reason: `${startSentence(name)} has no ISBN yet, so the barcode area is left free for ${geometry.platformName} to print its own.` }
+        : { mode: 'placeholder', code: 'barcode', reason: `${geometry.platformName} needs a barcode, but ${name} has no ISBN yet. The barcode area is left empty until the ISBN is added.` };
     }
+    const mistake = isbnMistakeOnCover(format);
+    if (mistake) return { mode: 'placeholder', code: 'barcode-isbn', reason: mistake };
     return { mode: 'own' };
   }
   return { mode: 'none' };
@@ -145,7 +167,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
   let barcode: Record<string, unknown> | null = null;
   if (!opts.frontOnly) {
     const plan = barcodePlan(design, g, format);
-    if (plan.reason) warnings.push({ severity: plan.mode === 'none' && g.barcodeRequired ? 'fail' : 'warn', code: 'barcode', message: plan.reason });
+    // No barcode where one is required, or an ISBN with a typing mistake: the print file cannot go ahead.
+    if (plan.reason) warnings.push({ severity: plan.code === 'barcode-isbn' || g.barcodeRequired ? 'fail' : 'warn', code: plan.code ?? 'barcode', message: plan.reason });
     if (plan.mode === 'placeholder') {
       barcode = { box: g.barcode, bars: [], texts: [], placeholder: true };
     } else if (plan.mode === 'own') {
@@ -236,6 +259,8 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
     fonts: {
       title: fontStack(design.fonts.title), body: fontStack(design.fonts.body), sans: fontStack('Source Sans 3', 'sans'),
       titleCase: design.fonts.titleCase, titleWeight: design.fonts.titleWeight,
+      // A face without small capitals of its own (the typewriter faces) gets capitals made smaller instead.
+      titleSmallCaps: fontCaps(design.fonts.title).smcp,
     },
     front: { title, subtitle, author, tagline: smartenText(design.front.tagline, bookTextStyle(book)) },
     spine: {
@@ -378,7 +403,7 @@ async function runTypst(env: CoverEnv, spec: Record<string, unknown>, out: strin
     const parsed = parseTypstLog(res.stderr).filter((w) => w.severity === 'fail');
     warnings.push(...(parsed.length ? parsed : [{
       severity: 'fail' as const, code: 'typst',
-      message: res.code === -1 ? 'The typesetting engine (Typst) could not be started. Check Settings, Tools.' : `The cover could not be typeset: ${res.stderr.slice(0, 500)}`,
+      message: res.code === -1 ? 'The typesetting engine (Typst), the part of the app that makes the cover, could not be started. Please reinstall Borderless Studio, then press this button again.' : 'The cover could not be typeset. Try again. If it keeps happening, restart Borderless Studio.',
     }]));
     return { ok: false, log: res.stderr };
   }
@@ -399,7 +424,10 @@ export async function buildCoverPdf(
     logo: await stageCoverLogo(env, input, warnings),
   };
   const built = buildCoverSpec(input, { mode: 'cmyk', toCmyk: opts.toCmyk, images });
-  warnings.push(...built.warnings);
+  // An ISBN with a typing mistake stops the print file: a cover with a wrong barcode, or with none where one belongs, must never be uploaded.
+  const stop = built.warnings.some((w) => w.code === 'barcode-isbn') ? isbnMistakeStopsCover(input.format) : null;
+  warnings.push(...built.warnings.map((w) => (stop && w.code === 'barcode-isbn' ? { ...w, message: stop } : w)));
+  if (stop) return { ok: false, pdfPath: '', widthIn: g.widthIn, heightIn: g.heightIn, pdfStandard: null, barcodeBox: null, barcodeMagnification: null, warnings, log: '' };
   const tmp = joinPath(env.buildDir, 'cover.pdf');
   const run = await runTypst(env, built.spec, tmp, ['--no-pdf-tags', '--pdf-standard', '1.4'], warnings);
   const bc = built.spec.barcode as { box: Rect; placeholder: boolean; magnification?: number } | null;
@@ -511,10 +539,10 @@ export async function renderSuppliedCoverPreview(
     warnings.push({
       severity: 'fail', code: 'own-preview',
       message: res.code === -1
-        ? 'The typesetting engine (Typst) could not be started. Check Settings, Tools.'
+        ? 'The typesetting engine (Typst), the part of the app that makes the cover, could not be started. Please reinstall Borderless Studio, then press this button again.'
         : /encrypted|password/i.test(text)
           ? 'Your own cover PDF is protected with a password, so it cannot be shown. Ask your designer for a copy without a password.'
-          : `Your own cover PDF could not be shown: ${text.slice(0, 300)}`,
+          : 'Your own cover PDF could not be shown. The file may be damaged: choose it again, or ask your designer for a new copy.',
     });
     return { ok: false, pngPath: '', warnings };
   }
@@ -528,6 +556,47 @@ export interface EbookCoverResult {
   heightPx: number;
   sizeBytes: number;
   warnings: BuildWarning[];
+}
+
+/**
+ * What the ebook cover is built from: the book, the design and a neutral
+ * geometry (the front layout of an ebook cover needs no print sizes).
+ */
+export function ebookCoverInput(book: Book, format: BookFormat, platform: CoverGeometry['platform'], platformName: string, design: CoverDesign): CoverBuildInput {
+  const blank = { x: 0, y: 0, w: 0, h: 0 };
+  return {
+    book, format, design, imprint: book.imprint, website: book.publisherWebsite,
+    geometry: {
+      platform, platformName, kind: 'paperback', direction: readingDirection(book.language), pages: 0, trimWidthIn: 5, trimHeightIn: 8,
+      widthIn: 5, heightIn: 8, art: { x: 0, y: 0, w: 5, h: 8 }, onSheet: false, bleedIn: 0, trim: blank, back: blank, spine: blank, front: blank, backFlap: null, frontFlap: null, hinges: [],
+      safe: { back: blank, front: blank, spine: null, backFlap: null, frontFlap: null }, barcode: blank, barcodeRequired: false, platformAddsBarcode: false,
+      spineWidthIn: 0, spineBasis: '', spineTextAllowed: false, maxInkPercent: null, colorSpace: 'rgb-or-cmyk', minImageDpi: 300, notes: [],
+    },
+  };
+}
+
+/** The page the ebook cover is laid out on: 5 in wide, in the proportions of the store's pixel size. */
+const ebookPage = (size: { widthPx: number; heightPx: number }): { widthIn: number; heightIn: number } => ({ widthIn: 5, heightIn: (5 * size.heightPx) / size.widthPx });
+
+/**
+ * The ebook cover as a picture for the screen, in the proportions of the
+ * store's pixel size, optionally with the safe area shown. Used by the Cover
+ * screen for a book that has only an ebook. Nothing goes to the exports folder.
+ */
+export async function renderEbookCoverPreview(
+  env: CoverEnv, input: CoverBuildInput, outFile: string, size: { widthPx: number; heightPx: number }, opts: { guides?: boolean; ppi?: number } = {},
+): Promise<{ ok: boolean; pngPath: string; warnings: BuildWarning[] }> {
+  const warnings: BuildWarning[] = [];
+  const bg = hexToRgb(input.design.colors.background);
+  const images = { front: await stageCoverImage(env, input.design.art.front, bg, warnings), wrap: null as string | null };
+  if (input.design.art.wrap && input.design.art.wrapHasText && !images.front) {
+    warnings.push({ severity: 'warn', code: 'ebook-cover-wrap', message: 'The cover is a finished wrap picture. Add the front cover picture on its own (Pictures, Front cover picture) to make the ebook cover.' });
+  }
+  const built = buildCoverSpec(input, { mode: 'rgb', guides: opts.guides ?? true, images, frontOnly: ebookPage(size) });
+  warnings.push(...built.warnings.filter((w) => w.code.startsWith('cover-contrast')));
+  await env.host.mkdirp(outFile.slice(0, outFile.lastIndexOf('/')));
+  const run = await runTypst(env, built.spec, outFile, ['--format', 'png', '--ppi', String(opts.ppi ?? 110)], warnings);
+  return { ok: run.ok, pngPath: run.ok ? outFile : '', warnings };
 }
 
 /**

@@ -235,13 +235,17 @@ export function buildDocx(book: AssembledBook, opts: DocxOptions): DocxResult {
   const title = b.subtitle ? `${b.title}: ${b.subtitle}` : b.title;
   let body = '';
 
+  // Page size and margins of every section: US Letter with one inch margins.
+  const page = '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>';
   // Title page
   if (ms) {
     const contact = opts.contact?.length ? opts.contact : [author];
     body += contact.map((l, i) => `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9360"/></w:tabs><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>${textRun(l)}${i === 0 ? `<w:r><w:tab/></w:r>${textRun(`about ${roundedWordCount(book.stats.words).toLocaleString('en-AU')} words`)}` : ''}</w:p>`).join('');
     body += para('TitleLine', textRun(b.title.toUpperCase()), '<w:spacing w:before="4800"/>');
     if (b.subtitle) body += para('TitleLine', textRun(b.subtitle));
-    body += para('TitleLine', textRun(`by ${author}`), '<w:spacing w:before="480"/>');
+    // The title page is a section of its own, without a header, so that the first page of the text is
+    // page 1, as in the manuscript PDF (manuscript/pdf.ts). The section break starts the next page.
+    body += `<w:p><w:pPr><w:pStyle w:val="TitleLine"/><w:spacing w:before="480"/><w:sectPr><w:type w:val="nextPage"/>${page}</w:sectPr></w:pPr>${textRun(`by ${author}`)}</w:p>`;
   } else {
     body += para('TitleLine', textRun(b.title, { b: true }), '<w:spacing w:before="2400"/>');
     if (b.subtitle) body += para('TitleLine', textRun(b.subtitle, { i: true }));
@@ -256,14 +260,15 @@ export function buildDocx(book: AssembledBook, opts: DocxOptions): DocxResult {
   const lastOfStory = included.reduce((last, sec, i) => (sec.zone === 'body' ? i : last), -1);
   const theEnd = para('Centered', textRun('THE END'), '<w:spacing w:before="480"/>');
   included.forEach((sec, i) => {
-    body += sectionXml(sec, ctx, false);
+    // In the manuscript the section break after the title page already starts a new page.
+    body += sectionXml(sec, ctx, ms && i === 0);
     if (ms && i === lastOfStory) body += theEnd;
   });
   if (ms && lastOfStory < 0) body += theEnd;
 
   const sectPr =
-    `<w:sectPr>${ms ? '<w:headerReference w:type="default" r:id="rId3"/><w:titlePg/>' : ''}<w:footnotePr><w:numFmt w:val="decimal"/></w:footnotePr>` +
-    '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>';
+    `<w:sectPr>${ms ? '<w:headerReference w:type="default" r:id="rId3"/>' : ''}<w:footnotePr><w:numFmt w:val="decimal"/></w:footnotePr>` +
+    `${page}${ms ? '<w:pgNumType w:start="1"/>' : ''}</w:sectPr>`;
   const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sectPr}</w:body></w:document>`;
   const footnotes =

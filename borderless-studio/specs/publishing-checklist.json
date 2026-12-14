@@ -381,7 +381,7 @@
         "hardcover"
       ],
       "title": "Generate the IngramSpark cover template for the final page count",
-      "detail": "IngramSpark publishes no spine formula. Create the template for the exact page count, trim and paper, type the spine width into the Cover builder, and build the cover on that template.",
+      "detail": "IngramSpark publishes no spine formula. Create the template for the exact page count, trim and paper, type the spine width on the Cover screen (or read it from the template PDF there), and build the cover on that template.",
       "url": "https://myaccount.ingramspark.com/Portal/Tools/CoverTemplateGenerator",
       "_meta": {
         "verified": true,

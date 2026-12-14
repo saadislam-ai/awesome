@@ -3,14 +3,22 @@
  * restoring a backup as a copy, and an optional Git history.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, FolderOpen, GitBranch, History, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Archive, FolderOpen, GitBranch, History, Loader2, RotateCcw } from 'lucide-react';
 import {
-  backupSlug, createBackup, gitRecord, gitStart, gitState, hasGitFolder, listBackups, restoreBackup,
+  backupSlug, createBackup, gitRecord, gitStart, gitState, hasGitFolder, isRestoredCopyTitle, listBackups, normPath,
   type BackupInfo, type GitState,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
 import { saveBookNow } from '../../ui/useBook';
 import { Field, fmtNumber, timeAgo } from '../../ui/kit';
+import { useRestore } from '../RestoreBackup';
+
+/** True when the backup folder is inside the library folder, so on the same drive as the books. */
+export const backupsBesideBooks = (backupDir: string, libraryDir: string): boolean => {
+  const b = normPath(backupDir).toLowerCase();
+  const l = normPath(libraryDir).toLowerCase();
+  return b === l || b.startsWith(`${l}/`);
+};
 
 const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${fmtNumber(Math.max(1, Math.round(bytes / 1024)))} KB`);
 const dateText = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -21,10 +29,11 @@ export function BackupTab() {
   const library = useStore((s) => s.library)!;
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
-  const refreshBooks = useStore((s) => s.refreshBooks);
   const toast = useStore((s) => s.toast);
   const toastError = useStore((s) => s.toastError);
+  const { asCopy, pickFile } = useRestore();
   const dir = settings.backup.dir || library.backupsDir;
+  const sameDrive = backupsBesideBooks(dir, library.dir);
 
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [label, setLabel] = useState('');
@@ -72,20 +81,12 @@ export function BackupTab() {
     toast('ok', `Backup made: ${made.name} (${sizeText(made.sizeBytes)}).`);
   });
 
-  const restore = (b: BackupInfo) => run(`restore:${b.name}`, async () => {
-    const folder = await restoreBackup(host, b.path, library.booksDir);
-    await library.addBook(folder);
-    await refreshBooks();
-    toast('ok', `The backup was restored as a separate copy in "${folder.split('/').pop()}". It is now in the library; this book was not changed.`);
-  });
+  // Restoring always makes a separate book whose title says it is a restored copy; the message offers to open it.
+  const restore = (b: BackupInfo) => run(`restore:${b.name}`, async () => { await asCopy(b.path); });
 
   const restoreFromFile = () => run('restore-file', async () => {
-    const file = await host.ui?.pickFile('Choose a backup (a .zip file made by Borderless Studio)', [{ name: 'Backups', extensions: ['zip'] }], dir);
-    if (!file) return;
-    const folder = await restoreBackup(host, file, library.booksDir);
-    await library.addBook(folder);
-    await refreshBooks();
-    toast('ok', `Restored as a separate copy in "${folder.split('/').pop()}". It is now in the library.`);
+    const file = await pickFile(dir);
+    if (file) await asCopy(file);
   });
 
   const chooseFolder = async () => {
@@ -108,6 +109,12 @@ export function BackupTab() {
 
   return (
     <div className="page-narrow">
+      {isRestoredCopyTitle(project.book.title) && (
+        <div className="notice small" style={{ marginBottom: 12 }}>
+          <RotateCcw size={15} />
+          <span>This book is a copy restored from a backup, and its title says so. To use it as your book, give it its own title under Book, Details. If you no longer need the other book, remove it from the Library (its folder is kept).</span>
+        </div>
+      )}
       <div className="card">
         <div className="row"><Archive size={18} className="dim" /><h2 style={{ margin: 0 }}>Backups</h2></div>
         <p className="dim small">
@@ -122,10 +129,19 @@ export function BackupTab() {
         <label className="check small" style={{ marginTop: 8 }}><input type="checkbox" checked={withExports} onChange={(e) => setWithExports(e.target.checked)} /> Include the exported files (PDF and EPUB); the backup gets larger</label>
 
         <div className="backup-settings">
-          <div className="row small"><span className="dim">Backup folder:</span><span className="selectable grow">{dir}</span>
+          <div className="row small" data-field="backup.folder"><span className="dim">Backup folder:</span><span className="selectable grow">{dir}</span>
             <button className="btn small" onClick={() => void chooseFolder()}>Change</button>
-            <button className="btn small" onClick={() => void host.ui?.openPath(dir)} title="Open the backup folder"><FolderOpen size={14} /></button>
+            <button className="btn small" onClick={() => void host.ui?.openPath(dir)} title="Open the backup folder" aria-label="Open the backup folder"><FolderOpen size={14} /></button>
           </div>
+          {sameDrive && (
+            <div className="notice warn small backup-same-drive">
+              <AlertTriangle size={15} />
+              <div>
+                Your backups are on the same drive as your books. If this computer is lost, both are lost.
+                <div style={{ marginTop: 6 }}><button className="btn small" onClick={() => void chooseFolder()}>Choose a folder on another drive, iCloud Drive, OneDrive or Dropbox</button></div>
+              </div>
+            </div>
+          )}
           <label className="check small"><input type="checkbox" checked={settings.backup.auto} onChange={(e) => void updateSettings({ backup: { ...settings.backup, auto: e.target.checked } })} /> Make a backup automatically once a day when the book has changed, and keep the newest
             <input className="input" type="number" min={1} max={99} value={settings.backup.keep} style={{ width: 64, margin: '0 6px' }} onChange={(e) => void updateSettings({ backup: { ...settings.backup, keep: Math.max(1, Math.min(99, Number(e.target.value) || 10)) } })} /> of them</label>
         </div>

@@ -88,21 +88,31 @@ export async function finalizePrint(bytes: Uint8Array, opts: FinalizeOptions = {
  * Add blank pages at the end of a document, of the size of its last page.
  * When the pages have bleed, each new page states its trim box too, on the
  * side a left or right hand page needs.
+ *
+ * Bleed is on the outside edge only, so the trim box sits against the spine
+ * and changes sides from page to page. The last page of the document shows
+ * which side comes next, which holds for books read either way. Only when
+ * the last page does not show it does the page number decide: a right hand
+ * page (odd in a book read from left to right, even in one read from right
+ * to left) has the spine on its left.
  */
-export function appendBlankPages(doc: PDFDocument, count: number): void {
+export function appendBlankPages(doc: PDFDocument, count: number, opts: { rightToLeft?: boolean } = {}): void {
   if (count <= 0 || doc.getPageCount() === 0) return;
   const last = doc.getPage(doc.getPageCount() - 1);
   const { width, height } = last.getSize();
   const trim = last.getTrimBox();
+  const media = last.getMediaBox();
   const sideBleed = Math.max(0, width - trim.width);
   const hasTrim = sideBleed > 0.01 || trim.height < height - 0.01;
+  const offset = trim.x - media.x;
+  // True: the last page has its spine on the left (its bleed on the right). Null: it cannot be told.
+  const lastSpineLeft = sideBleed <= 0.01 ? null : Math.abs(offset) < 0.01 ? true : Math.abs(offset - sideBleed) < 0.01 ? false : null;
   for (let i = 0; i < count; i++) {
     const p = doc.addPage([width, height]);
     if (hasTrim) {
-      // Bleed is on the outside edge only, so the trim box is mirrored on left and right hand pages.
       const pageNumber = doc.getPageCount();
-      const x = pageNumber % 2 === 1 ? 0 : sideBleed;
-      p.setTrimBox(x, trim.y, trim.width, trim.height);
+      const spineLeft = lastSpineLeft === null ? (pageNumber % 2 === 1) !== Boolean(opts.rightToLeft) : i % 2 === 0 ? !lastSpineLeft : lastSpineLeft;
+      p.setTrimBox(spineLeft ? 0 : sideBleed, trim.y, trim.width, trim.height);
       p.setBleedBox(0, 0, width, height);
     }
   }

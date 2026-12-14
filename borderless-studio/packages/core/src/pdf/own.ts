@@ -5,10 +5,12 @@
  *
  * The app reads these files, checks them against the printer's rules and
  * copies them into the exports folder. It never changes what is printed on a
- * page and never converts colours. Two things a printer asks for that touch
+ * page and never converts colours. Three things a printer asks for that touch
  * no page content may be done to the copy: blank pages added at the end (an
- * even page count, a blank last page) and links, comments and bookmarks
- * removed. The file in the book folder itself is never changed.
+ * even page count, a blank last page), links, comments and bookmarks
+ * removed, and, when the publisher asks for it, the pages put in reverse
+ * order for a book read from right to left (IngramSpark). The file in the
+ * book folder itself is never changed.
  */
 import { PDFArray, PDFDocument, PDFName } from 'pdf-lib';
 import { appendBlankPages, setPdfVersion } from './finalize';
@@ -77,12 +79,15 @@ export interface OwnPdfChanges {
   /** Link, comment and form annotations removed. */
   linksRemoved: number;
   bookmarksRemoved: boolean;
+  /** The pages were put in reverse order (the last page of the book first). Set only when they were. */
+  reversed?: boolean;
 }
 
 /** The changes in plain words, for the preflight report and the screen. Empty when the copy is unchanged. */
 export function describeOwnPdfChanges(c: OwnPdfChanges, printer: string): string[] {
   const out: string[] = [];
-  if (c.blankPagesAdded) out.push(`${c.blankPagesAdded === 1 ? 'A blank page was' : `${c.blankPagesAdded} blank pages were`} added at the end, as ${printer} needs.`);
+  if (c.blankPagesAdded) out.push(`${c.blankPagesAdded === 1 ? 'A blank page was' : `${c.blankPagesAdded} blank pages were`} added at the end${c.reversed ? ' of the book' : ''}, as ${printer} needs.`);
+  if (c.reversed) out.push(`The pages were put in reverse order, as ${printer} asks for a book read from right to left: the last page of the book is the first page of the file. Nothing on the pages was changed.`);
   if (c.linksRemoved || c.bookmarksRemoved) {
     const links = c.linksRemoved === 1 ? '1 link or comment' : `${c.linksRemoved} links or comments`;
     const what = [c.linksRemoved ? links : '', c.bookmarksRemoved ? 'the bookmarks' : ''].filter(Boolean).join(' and ');
@@ -99,9 +104,12 @@ export function describeOwnPdfChanges(c: OwnPdfChanges, printer: string): string
  * is not touched, and the file keeps its PDF version (so a PDF/X file stays
  * the PDF version its standard requires).
  */
-export async function prepareOwnPrintPdf(bytes: Uint8Array, opts: { addBlankPages: number; removeLinks: boolean }): Promise<{ bytes: Uint8Array; changes: OwnPdfChanges }> {
+export async function prepareOwnPrintPdf(
+  bytes: Uint8Array,
+  opts: { addBlankPages: number; removeLinks: boolean; reverse?: boolean; rightToLeft?: boolean },
+): Promise<{ bytes: Uint8Array; changes: OwnPdfChanges }> {
   const changes: OwnPdfChanges = { blankPagesAdded: 0, linksRemoved: 0, bookmarksRemoved: false };
-  if (opts.addBlankPages <= 0 && !opts.removeLinks) return { bytes, changes };
+  if (opts.addBlankPages <= 0 && !opts.removeLinks && !opts.reverse) return { bytes, changes };
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   if (opts.removeLinks) {
     for (const page of doc.getPages()) {
@@ -119,11 +127,20 @@ export async function prepareOwnPrintPdf(bytes: Uint8Array, opts: { addBlankPage
       changes.bookmarksRemoved = true;
     }
   }
-  if (opts.addBlankPages > 0) {
-    appendBlankPages(doc, opts.addBlankPages);
-    changes.blankPagesAdded = opts.addBlankPages;
+  // A file in reverse page order needs an even page count, so a blank page is added at the end of the book first.
+  const add = Math.max(0, opts.addBlankPages) + (opts.reverse && (doc.getPageCount() + Math.max(0, opts.addBlankPages)) % 2 === 1 ? 1 : 0);
+  if (add > 0) {
+    appendBlankPages(doc, add, { rightToLeft: opts.rightToLeft });
+    changes.blankPagesAdded = add;
   }
-  if (!changes.blankPagesAdded && !changes.linksRemoved && !changes.bookmarksRemoved) return { bytes, changes };
+  if (opts.reverse && doc.getPageCount() > 1) {
+    // The same page objects in the opposite order: their content is not touched.
+    const pages = doc.getPages();
+    for (let i = pages.length - 1; i >= 0; i--) doc.removePage(i);
+    for (let i = pages.length - 1; i >= 0; i--) doc.addPage(pages[i]);
+    changes.reversed = true;
+  }
+  if (!changes.blankPagesAdded && !changes.linksRemoved && !changes.bookmarksRemoved && !changes.reversed) return { bytes, changes };
   const out = await doc.save({ useObjectStreams: false, updateFieldAppearances: false, addDefaultPage: false });
   const version = /%PDF-(\d)\.(\d)/.exec(String.fromCharCode(...bytes.subarray(0, 12)));
   if (version) setPdfVersion(out, Number(version[1]), Number(version[2]));

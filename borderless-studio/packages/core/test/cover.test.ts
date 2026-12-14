@@ -221,10 +221,10 @@ describe('barcode plan and colours', () => {
     const platform = { ...design, barcode: { ...design.barcode, mode: 'platform' as const } };
     expect(barcodePlan(platform, g, fmt({ isbn: '9781234567897' })).mode).toBe('placeholder');
     expect(barcodePlan(platform, gi, fmt({ isbn: '9781234567897' })).mode).toBe('own');
-    // No ISBN: KDP can print its own, IngramSpark cannot go ahead.
+    // No ISBN: KDP can print its own. IngramSpark cannot go ahead, but the preview keeps the barcode area empty to show where it goes.
     expect(barcodePlan(design, g, fmt({ isbn: '' })).mode).toBe('placeholder');
     const none = barcodePlan(design, gi, fmt({ isbn: '' }));
-    expect(none.mode).toBe('none');
+    expect(none.mode).toBe('placeholder');
     expect(none.reason).toMatch(/needs a barcode/);
   });
 

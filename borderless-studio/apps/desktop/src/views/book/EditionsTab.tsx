@@ -5,15 +5,16 @@
  * files.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BookCopy, CheckCircle2, CircleAlert, ExternalLink, FileText, FileUp, Loader2, Plus, Tablet, Trash2 } from 'lucide-react';
+import { BookCopy, CheckCircle2, CircleAlert, FileText, FileUp, Loader2, Plus, Tablet, Trash2 } from 'lucide-react';
 import {
-  PLATFORM_IDS, checkOwnInterior, chooseOwnInterior, joinPath, languageProblem, ownInteriorInUse, readCoverTemplate, trimAvailability, validateIsbn,
+  PLATFORM_IDS, checkOwnInterior, chooseOwnInterior, languageProblem, ownInteriorInUse, trimAvailability, validateIsbn,
   type Book, type BookFormat, type PlatformId, type PreflightReport, type SpecSet,
 } from '@borderless/core';
 import { useStore } from '../../state/store';
 import { saveBookNow, useBookEditor } from '../../ui/useBook';
 import { Field, Seg } from '../../ui/kit';
 import { PreflightList, PreflightVerdict } from '../../ui/PreflightList';
+import { IngramSpineFields } from '../../ui/IngramSpine';
 
 interface TrimOption {
   id: string;
@@ -81,36 +82,13 @@ export function EditionsTab() {
 }
 
 function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]; specs: SpecSet | null; language: string; onOpen: (url: string) => void }) {
-  const { update, project } = useBookEditor();
-  const host = useStore((s) => s.host);
-  const toast = useStore((s) => s.toast);
-  /** Read the document size from the template PDF and keep a copy of the template in the book folder. */
-  const importTemplate = async () => {
-    const file = await host.ui?.pickFile('Choose the cover template PDF from IngramSpark', [{ name: 'PDF', extensions: ['pdf'] }]);
-    if (!file) return;
-    try {
-      const info = await readCoverTemplate(await host.readBinary(file));
-      const rel = `cover/templates/ingramspark-${props.format.id}.pdf`;
-      await host.mkdirp(joinPath(project.dir, 'cover/templates'));
-      await host.copy(file, joinPath(project.dir, rel));
-      update((b) => {
-        const x = b.formats[props.index];
-        x.platformOptions = { ...x.platformOptions, ingramspark: { ...(x.platformOptions.ingramspark ?? {}), templateWidthIn: info.widthIn, templateHeightIn: info.heightIn, templateFile: rel } };
-      });
-      toast('ok', `Template size ${info.widthIn} x ${info.heightIn} in read. Now type the spine width printed on the template.`);
-    } catch (e) {
-      toast('fail', e instanceof Error ? e.message : String(e));
-    }
-  };
+  const { update } = useBookEditor();
   const { format: f, index: i, specs } = props;
   const edit = (change: (f: BookFormat) => void) => update((b) => change(b.formats[i]));
   const isbn = f.isbn ? validateIsbn(f.isbn) : null;
   const print = f.type !== 'ebook';
   const type = f.type as 'paperback' | 'hardcover';
   const offered = (p: PlatformId): boolean => (print ? Boolean(specs?.platforms[p]?.print?.formats[type]) : Boolean(specs?.platforms[p]?.ebook));
-  const ingram = f.platformOptions.ingramspark ?? {};
-  const setIngram = (patch: Record<string, number | null>) => edit((x) => { x.platformOptions = { ...x.platformOptions, ingramspark: { ...(x.platformOptions.ingramspark ?? {}), ...patch } }; });
-  const num = (v: string): number | null => (v.trim() && Number(v) > 0 ? Number(v) : null);
   const override = f.designOverride ?? {};
   const setOverride = (patch: Record<string, unknown>) => edit((x) => {
     const next: Record<string, unknown> = { ...(x.designOverride ?? {}), ...patch };
@@ -130,14 +108,14 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
       </div>
 
       <div className="grid3" style={{ marginTop: 12 }}>
-        <Field label="ISBN" hint={isbn && !isbn.valid ? undefined : 'Digits only, or with hyphens.'}>
+        <Field label="ISBN" name={`edition.${f.id}.isbn`} hint={isbn && !isbn.valid ? undefined : 'Digits only, or with hyphens.'}>
           <input className="input" value={f.isbn} placeholder="978..." onChange={(e) => edit((x) => { x.isbn = e.target.value.replace(/[^0-9Xx-]/g, ''); })} onBlur={() => edit((x) => { const v = validateIsbn(x.isbn); if (v.valid && v.isbn13) x.isbn = v.isbn13; })} />
           {isbn && (isbn.valid
             ? <div className="hint" style={{ color: 'var(--ok)' }}><CheckCircle2 size={11} style={{ verticalAlign: -1 }} /> The check digit is correct.</div>
             : <div className="hint" style={{ color: 'var(--fail)' }}><CircleAlert size={11} style={{ verticalAlign: -1 }} /> {isbn.problem}</div>)}
         </Field>
         <div style={{ gridColumn: 'span 2' }}>
-          <Field label="Platforms">
+          <Field label="Platforms" name={`edition.${f.id}.platforms`}>
             <div className="row wrap">
               {PLATFORM_IDS.map((p) => (
                 <label key={p} className="check" title={offered(p) ? '' : `The ${specs?.platforms[p]?.displayName ?? p} spec file has no rules for this kind of book`}>
@@ -153,7 +131,7 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
       {print && (
         <>
           <div className="grid3" style={{ marginTop: 12 }}>
-            <Field label="Trim size">
+            <Field label="Trim size" name={`edition.${f.id}.trim`}>
               <select className="select" value={f.trim} onChange={(e) => edit((x) => { x.trim = e.target.value; })}>
                 {!props.trims.some((t) => t.id === f.trim) && <option value={f.trim}>{f.trim.replace('x', ' x ')} in (not in any spec file)</option>}
                 {props.trims.map((t) => <option key={t.id} value={t.id}>{t.widthIn} x {t.heightIn} in ({t.platforms.map((p) => SHORT[p]).join(', ')})</option>)}
@@ -164,12 +142,12 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
                 <option value="cream">Cream</option><option value="white">White</option>
               </select>
             </Field>
-            <Field label="Ink">
+            <Field label="Ink" name={`edition.${f.id}.ink`}>
               <select className="select" value={f.ink} onChange={(e) => edit((x) => { x.ink = e.target.value as BookFormat['ink']; })}>
                 <option value="bw">Black and white</option><option value="standard-color">Standard colour</option><option value="premium-color">Premium colour</option>
               </select>
             </Field>
-            <Field label="Cover finish">
+            <Field label="Cover finish" name={`edition.${f.id}.coverFinish`}>
               <select className="select" value={f.coverFinish} onChange={(e) => edit((x) => { x.coverFinish = e.target.value as BookFormat['coverFinish']; })}>
                 <option value="matte">Matte</option><option value="gloss">Gloss</option>
               </select>
@@ -182,7 +160,7 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
               </Field>
             )}
             <div className="col" style={{ justifyContent: 'flex-end' }}>
-              <label className="check" title="Needed when pictures run to the edge of the page. The file is then slightly larger than the trim size.">
+              <label className="check" data-field={`edition.${f.id}.bleed`} title="Needed when pictures run to the edge of the page. The file is then slightly larger than the trim size.">
                 <input type="checkbox" checked={f.bleed} onChange={(e) => edit((x) => { x.bleed = e.target.checked; })} /> Pictures run to the page edge (bleed)
               </label>
               <label className="check"><input type="checkbox" checked={f.largePrint} onChange={(e) => edit((x) => { x.largePrint = e.target.checked; })} /> Large print edition</label>
@@ -190,10 +168,10 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
           </div>
 
           {!ownInteriorInUse(f) && <div className="grid3" style={{ marginTop: 12 }}>
-            <Field label="Type size for this edition (pt)" hint="Empty: the size of the book design.">
+            <Field label="Type size for this edition (pt)" name={`edition.${f.id}.fontSize`} hint="Empty: the size of the book design.">
               <input className="input" type="number" min={6} max={30} step={0.5} value={override.fontSizePt ?? ''} onChange={(e) => setOverride({ fontSizePt: e.target.value ? Number(e.target.value) : undefined })} />
             </Field>
-            <Field label="Line height for this edition" hint="Empty: as in the book design.">
+            <Field label="Line height for this edition" name={`edition.${f.id}.lineHeight`} hint="Empty: as in the book design.">
               <input className="input" type="number" min={1} max={2.2} step={0.02} value={override.lineHeight ?? ''} onChange={(e) => setOverride({ lineHeight: e.target.value ? Number(e.target.value) : undefined })} />
             </Field>
           </div>}
@@ -217,26 +195,7 @@ function Edition(props: { format: BookFormat; index: number; trims: TrimOption[]
 
           {f.platforms.includes('ingramspark') && specs?.platforms.ingramspark?.print?.formats[type]?.spine.mode === 'template' && (
             <div className="notice small" style={{ marginTop: 12, display: 'block' }}>
-              <div className="row">
-                <AlertTriangle size={14} color="var(--warn)" />
-                <b>IngramSpark spine width</b>
-                <div className="grow" />
-                {specs.platforms.ingramspark.print.formats[type]!.spine.templateUrl && (
-                  <button className="btn small" onClick={() => props.onOpen(specs.platforms.ingramspark!.print!.formats[type]!.spine.templateUrl!)}><ExternalLink size={12} /> Cover template generator</button>
-                )}
-              </div>
-              <div className="dim" style={{ margin: '6px 0 8px' }}>
-                IngramSpark publishes no spine formula. Build the interior first, generate a cover template on their site for the exact page count and paper, and copy the numbers here. The app never guesses them. The document size is printed at the bottom left of the template; with it, the cover file is made in exactly that size.
-              </div>
-              <div className="grid3">
-                <Field label="Spine width (in)"><input className="input" type="number" step={0.001} min={0} value={ingram.spineWidthIn ?? ''} onChange={(e) => setIngram({ spineWidthIn: num(e.target.value) })} /></Field>
-                <Field label="Template document width (in)"><input className="input" type="number" step={0.001} min={0} value={ingram.templateWidthIn ?? ''} onChange={(e) => setIngram({ templateWidthIn: num(e.target.value) })} /></Field>
-                <Field label="Template document height (in)"><input className="input" type="number" step={0.001} min={0} value={ingram.templateHeightIn ?? ''} onChange={(e) => setIngram({ templateHeightIn: num(e.target.value) })} /></Field>
-              </div>
-              <div className="row" style={{ marginTop: 8 }}>
-                <button className="btn small" onClick={() => void importTemplate()}>Read the size from the template PDF</button>
-                {typeof ingram.templateFile === 'string' && ingram.templateFile && <span className="small dim selectable">{ingram.templateFile}</span>}
-              </div>
+              <IngramSpineFields format={f} />
             </div>
           )}
         </>
@@ -348,7 +307,7 @@ function InteriorSource(props: { format: BookFormat; index: number; specs: SpecS
 
   return (
     <div style={{ marginTop: 12 }}>
-      <Field label="Interior (the pages of the book)">
+      <Field label="Interior (the pages of the book)" name={`edition.${props.format.id}.interior`}>
         <Seg value={own ? 'own' : 'typeset'} onChange={(v) => setUse(v === 'own')} options={[
           { value: 'typeset', label: 'Typeset from the manuscript', title: 'The pages are laid out here from the manuscript and the book design' },
           { value: 'own', label: 'My own interior PDF', title: 'A finished interior from a typesetter: every page of the book in one PDF' },

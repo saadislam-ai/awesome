@@ -6,6 +6,10 @@
  * ever guessed from a file layout that the platform may change.
  */
 import { PDFDocument } from 'pdf-lib';
+import { ownInteriorInUse, type BookFormat } from '../model/book';
+import { blankPagesNeeded } from '../pdf/own';
+import { interiorRules } from '../specs';
+import type { PlatformSpec } from '../specs/schema';
 
 export interface TemplateInfo {
   widthIn: number;
@@ -24,4 +28,17 @@ export async function readCoverTemplate(bytes: Uint8Array): Promise<TemplateInfo
   const { width, height } = doc.getPage(0).getSize();
   const round = (pt: number) => Math.round((pt / 72) * 1000) / 1000;
   return { widthIn: round(width), heightIn: round(height), pages: doc.getPageCount() };
+}
+
+/**
+ * The page count to ask a platform's cover template generator for, when the
+ * format uses an interior PDF of the publisher's own: the pages of that PDF
+ * with the blank pages the platform needs at the end. Null when the format is
+ * typeset from the manuscript (its page count is known once it is built).
+ */
+export function ownInteriorPages(spec: PlatformSpec, format: Pick<BookFormat, 'type' | 'ownInterior'>): { pages: number; blanks: number; name: string } | null {
+  const own = ownInteriorInUse(format);
+  if (!own || own.pages <= 0 || format.type === 'ebook' || !spec.print?.formats[format.type]) return null;
+  const blanks = blankPagesNeeded(own.pages, own.lastPageBlank, interiorRules(spec, format.type));
+  return { pages: own.pages + blanks, blanks, name: own.name || own.file.split('/').pop() || '' };
 }

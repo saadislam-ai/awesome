@@ -239,7 +239,7 @@ export function spineWidth(
   };
   if (s.mode === 'template') {
     if (templateWidthIn && templateWidthIn > 0) return finish(roundIn(templateWidthIn, 4), `from the ${spec.displayName} cover template`);
-    return finish(null, '', `${spec.displayName} does not publish a spine formula. Generate a cover template on their site for ${pages} pages and enter the spine width it gives.`);
+    return finish(null, '', `${spec.displayName} does not publish a spine formula. Generate a cover template on their site for ${pages} pages and type the spine width it gives under Book, Formats.`);
   }
   const option = inkPaperFor(spec, format);
   const perPage = option ? s.perPageIn[option.id] : undefined;

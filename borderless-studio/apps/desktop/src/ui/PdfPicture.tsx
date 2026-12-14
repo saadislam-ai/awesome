@@ -10,6 +10,7 @@ import { Loader2 } from 'lucide-react';
 import { basename, copyPdfIntoBook, extname, joinPath, pdfThumbnails, pictureFromPdf, slugify, type PdfPageSize, type PdfPictureUse, type PrintedSize } from '@borderless/core';
 import { useStore } from '../state/store';
 import { FileImage } from './FileImage';
+import { describeFailure } from './errors';
 import { Modal } from './kit';
 
 /** File types a picture may be chosen from. */
@@ -49,6 +50,7 @@ export function usePictureChooser(): { choose: (opts: PictureChoice) => Promise<
   const project = useStore((s) => s.project)!;
   const host = useStore((s) => s.host);
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -56,7 +58,7 @@ export function usePictureChooser(): { choose: (opts: PictureChoice) => Promise<
     setAsking({ projectDir, pdf, name, pages, thumbs: null, resolve });
     void pdfThumbnails(host, { projectDir, pdf, pages: pages.length }).then(
       (r) => setAsking((a) => (a && a.pdf === pdf ? { ...a, thumbs: r.files, problem: r.problem } : a)),
-      (e) => setAsking((a) => (a && a.pdf === pdf ? { ...a, thumbs: [], problem: e instanceof Error ? e.message : String(e) } : a)),
+      (e) => setAsking((a) => (a && a.pdf === pdf ? { ...a, thumbs: [], problem: describeFailure('The pages could not be drawn, but a page can still be chosen by its number.', e).text } : a)),
     );
   });
   const answer = (page: number | null) => {
@@ -112,7 +114,7 @@ export function usePictureChooser(): { choose: (opts: PictureChoice) => Promise<
       toast('ok', `${which} is now ${opts.label}: a picture of ${res.widthPx} x ${res.heightPx} pixels${sharp}.`);
       return res.picture;
     } catch (e) {
-      toast('fail', `The file could not be copied into the book folder: ${e instanceof Error ? e.message : String(e)}`);
+      toastError('The file could not be copied into the book folder.', e);
       return null;
     } finally {
       setBusy(false);

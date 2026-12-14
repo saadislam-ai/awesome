@@ -74,6 +74,8 @@ describe('interior preflight on a faulty file', () => {
     expect(find(report, 'text-colour').status).toBe('fail');
     // The test file writes all its text in RGB (page 8 in red), so every page is reported.
     expect(find(report, 'text-colour').pages).toContain(8);
+    // The kind of colour is named in words, not by its name inside the PDF.
+    expect(find(report, 'text-colour').detail).toMatch(/uses screen colours \(RGB\), not plain black or printing inks \(CMYK\)\.$/);
     // IngramSpark prefers PDF/X but does not refuse an ordinary PDF: a note, not a failure.
     expect(find(report, 'pdf-standard').status).toBe('info');
     // Failures are listed first, and the text report says what to do.
@@ -100,7 +102,10 @@ describe('interior preflight on a faulty file', () => {
 
 describe('book level checks', () => {
   it('fails a Bangla book on KDP and names the reason', () => {
-    expect(languageProblem(kdp, 'paperback', 'bn-BD')).toMatch(/does not list "bn"/);
+    // The language is named in words, with only the note of the platform that is about it.
+    expect(languageProblem(kdp, 'paperback', 'bn-BD')).toMatch(/^Amazon KDP does not accept paperbacks in Bangla\./);
+    expect(languageProblem(kdp, 'paperback', 'bn-BD')).not.toMatch(/"bn"|Arabic|Urdu/);
+    expect(languageProblem(kdp, 'paperback', 'ar')).toMatch(/Arabic/);
     expect(languageProblem(kdp, 'ebook', 'bn')).toMatch(/Bengali/);
     expect(languageProblem(kdp, 'paperback', 'en-AU')).toBeNull();
     expect(languageProblem(ingram, 'paperback', 'bn-BD')).toBeNull();
@@ -110,7 +115,10 @@ describe('book level checks', () => {
   it('warns about a missing ISBN and fails a reused or invalid one', async () => {
     const check: EpubCheckResult = { ran: true, passed: true, errors: 0, warnings: 0, issues: [], checker: 'EPUBCheck 5.4.0' };
     const none = book({ formats: [{ id: 'ebook', type: 'ebook', label: 'Ebook', platforms: ['kdp'] }] });
-    expect(find(preflightEpub({ spec: kdp, book: none, format: none.formats[0], check, fileSizeBytes: 1000 }), 'isbn').status).toBe('warn');
+    // A Kindle ebook needs no ISBN: said for information only (this was a warning before, on purpose changed).
+    const kindle = find(preflightEpub({ spec: kdp, book: none, format: none.formats[0], check, fileSizeBytes: 1000 }), 'isbn');
+    expect(kindle.status).toBe('info');
+    expect(kindle.detail).toMatch(/does not need one/);
     const twice = book({ formats: [
       { id: 'paperback', type: 'paperback', label: 'Paperback', isbn: '9781234567897' },
       { id: 'ebook', type: 'ebook', label: 'Ebook', isbn: '9781234567897' },

@@ -9,9 +9,20 @@ export interface ImportedItem {
   excluded?: boolean;
 }
 
+/**
+ * Where a title or an author name came from: the text of the file itself (a
+ * title in Word's "Title" style, a "by" line), the file's hidden details
+ * (Word's document properties, a PDF's information), or the file name.
+ */
+export type ImportSource = 'document' | 'properties' | 'file-name';
+
 export interface ImportedBook {
   title: string;
   author: string;
+  /** Where the title came from, when the importer knows. */
+  titleFrom?: ImportSource;
+  /** Where the author came from, when the importer knows. Hidden details often hold the name of whoever made the file. */
+  authorFrom?: ImportSource;
   language: string;
   items: ImportedItem[];
   /** Pictures found in the source, to be written to the book's images folder. */

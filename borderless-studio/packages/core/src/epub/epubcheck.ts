@@ -36,7 +36,21 @@ export interface EpubCheckResult {
   checker: string;
   /** Explanation when it could not run. */
   problem?: string;
+  /** What to do when it could not run. */
+  todo?: string;
 }
+
+/** EPUBCheck could not run because Java is missing: what happened and what to do. */
+export const JAVA_MISSING = {
+  problem: 'The ebook was made, but it could not be checked. EPUBCheck, the program that checks ebook files the way the stores do, needs Java, and Java was not found on this computer.',
+  todo: 'Java is free: install it from adoptium.net (choose Temurin), then press Rebuild on the ebook row. If Java is installed and still not found, choose where it is under Settings, Tools, Location.',
+};
+
+/** EPUBCheck itself is missing from the app's files. */
+export const EPUBCHECK_MISSING = {
+  problem: 'The ebook was made, but it could not be checked: EPUBCheck, the part of the app that checks ebook files the way the stores do, is missing.',
+  todo: 'Please reinstall Borderless Studio, then press Rebuild on the ebook row.',
+};
 
 /** Plain English for the messages authors are most likely to meet. */
 const EXPLANATIONS: Record<string, string> = {
@@ -159,10 +173,10 @@ export function parseEpubCheckJson(json: string, map: EpubFileMapEntry[]): EpubC
 export async function runEpubCheck(host: Host, epubPath: string, map: EpubFileMapEntry[] = []): Promise<EpubCheckResult> {
   const info = await host.toolInfo('epubcheck');
   if (!info.found) {
-    return {
-      ran: false, passed: false, errors: 0, warnings: 0, issues: [], checker: '',
-      problem: info.hint ?? 'EPUBCheck needs Java, which was not found on this computer. Install a Java runtime (for example Eclipse Temurin) or set its location in Settings, Tools.',
-    };
+    // The host's own hint names one of two causes; the app says which in its own words.
+    const java = await host.toolInfo('java').catch(() => null);
+    const cause = java && !java.found ? JAVA_MISSING : /java/i.test(info.hint ?? '') ? JAVA_MISSING : EPUBCHECK_MISSING;
+    return { ran: false, passed: false, errors: 0, warnings: 0, issues: [], checker: '', problem: cause.problem, todo: cause.todo };
   }
   // EPUBCheck is a Java program, and Java cannot always open files whose path
   // contains letters outside the system's character set (a Bangla title in
@@ -179,11 +193,11 @@ export async function runEpubCheck(host: Host, epubPath: string, map: EpubFileMa
     if (!(await host.exists(report))) {
       const said = res.stderr.split('\n').filter((l) => l.trim() && !/^Picked up/.test(l)).slice(0, 3).join(' ');
       const odd = /[^\x20-\x7e]/.test(work) ? ' The temporary folder of this computer has letters in its path that Java may not be able to read.' : '';
-      return { ran: false, passed: false, errors: 0, warnings: 0, issues: [], checker: '', problem: `EPUBCheck did not produce a report. ${said}${odd}`.trim() };
+      return { ran: false, passed: false, errors: 0, warnings: 0, issues: [], checker: '', problem: `The ebook was made, but EPUBCheck did not finish its check. ${said}${odd}`.trim(), todo: 'Press Rebuild on the ebook row to try again.' };
     }
     return parseEpubCheckJson(await host.readText(report), map);
   } catch (e) {
-    return { ran: false, passed: false, errors: 0, warnings: 0, issues: [], checker: '', problem: `EPUBCheck could not be run: ${(e as Error).message}` };
+    return { ran: false, passed: false, errors: 0, warnings: 0, issues: [], checker: '', problem: `The ebook was made, but EPUBCheck could not be run: ${(e as Error).message}`, todo: 'Press Rebuild on the ebook row to try again.' };
   } finally {
     await host.remove(work).catch(() => undefined);
   }

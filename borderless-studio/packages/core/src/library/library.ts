@@ -20,7 +20,7 @@ import { LAYOUT } from '../project/layout';
 import { createBook, openBook, type NewBookOptions, type Project } from '../project/store';
 import { bundledSpecsDir, loadSpecs, type SpecSet } from '../specs';
 import { maskMarkdown } from '../markdown/mask';
-import { joinPath, normPath } from '../util/paths';
+import { basename, dirname, joinPath, normPath } from '../util/paths';
 import { countWords } from '../util/text';
 
 export interface AppSettings {
@@ -47,6 +47,8 @@ export interface AppSettings {
     auto: boolean;
     /** How many automatic backups to keep for each book. Backups made by hand are never removed. */
     keep: number;
+    /** The question about keeping backups on another drive was asked once, after the first automatic backup. */
+    askedWhere?: boolean;
   };
   /** Book folders in which the user has switched Git version history on. Git is never run anywhere else. */
   gitBooks: string[];
@@ -131,10 +133,25 @@ export interface BookSummary {
   seriesNumber: number | null;
   formats: { id: string; type: string; label: string; enabled: boolean; isbn: string; trim: string; platforms: string[] }[];
   words: number;
+  /** The last change: to the settings (book.json) or to the text (the newest file in the manuscript folder). */
   updatedAt: string;
-  /** Set when the folder is missing or its book.json cannot be read. */
+  /** A copy restored from a backup whose title still says so ("... (restored copy, 14 Dec 2026)"). */
+  restoredCopy?: boolean;
+  /** Set when the folder is missing or its book.json cannot be read: what happened, in plain words. */
   problem?: string;
+  /** "missing": the folder is not there. "damaged": book.json is not a readable settings file. "unreadable": it could not be read. */
+  problemKind?: 'missing' | 'damaged' | 'unreadable';
+  /** The technical text behind a problem, for "Show details". */
+  problemDetails?: string;
 }
+
+/** The message on the card of a book whose settings file (book.json) is damaged. */
+export const DAMAGED_BOOK_MESSAGE = "This book's settings file is damaged, so the book cannot open. Your chapters are safe in its folder.";
+const UNREADABLE_BOOK_MESSAGE = "This book's settings file could not be read, so the book cannot open. Your chapters are safe in its folder.";
+const MISSING_BOOK_MESSAGE = "This book's folder was not found. It may have been moved or renamed, or its drive is not connected. Connect the drive, or remove the book from the library and add its folder again.";
+
+/** A title in a restored copy: "The Salt Road (restored copy, 14 Dec 2026)". */
+export const isRestoredCopyTitle = (title: string): boolean => /\(restored copy\b/i.test(title);
 
 interface LibraryFile {
   schema: 1;
@@ -334,7 +351,8 @@ export class Library {
     }
   }
 
-  private summarise(path: string, book: Book, words: number): BookSummary {
+  private summarise(path: string, book: Book, words: number, changedMs = 0): BookSummary {
+    const changed = changedMs > 0 ? new Date(changedMs).toISOString() : '';
     return {
       path,
       id: book.id,
@@ -348,32 +366,53 @@ export class Library {
       seriesNumber: book.series?.number ?? null,
       formats: book.formats.map((f) => ({ id: f.id, type: f.type, label: f.label || f.id, enabled: f.enabled, isbn: f.isbn, trim: f.trim, platforms: f.platforms })),
       words,
-      updatedAt: book.updatedAt,
+      updatedAt: changed > book.updatedAt ? changed : book.updatedAt,
+      restoredCopy: isRestoredCopyTitle(book.title),
     };
   }
 
   /**
-   * Book list for the library screen. Summaries come from the index when the
-   * book.json file has not changed since it was indexed, so a large library
-   * opens at once; everything else is read from the folders.
+   * The time of the last change to a book: book.json, or the newest file
+   * in its manuscript folder (chapters are saved there without touching
+   * book.json). Used to tell whether a stored summary is still right.
+   */
+  private async changedAt(path: string, bookMtime: number): Promise<number> {
+    let latest = bookMtime;
+    try {
+      for (const e of await this.host.list(joinPath(path, LAYOUT.manuscriptDir))) {
+        if (e.isFile && e.mtimeMs > latest) latest = e.mtimeMs;
+      }
+    } catch {
+      /* no manuscript folder: book.json alone */
+    }
+    return latest;
+  }
+
+  /**
+   * Book list for the library screen. Summaries come from the index when
+   * neither book.json nor the manuscript has changed since it was indexed,
+   * so a large library opens at once; everything else is read from the
+   * folders. A library folder that was copied or moved lists each book once.
    */
   async listBooks(): Promise<BookSummary[]> {
     const indexed = await this.ensureIndex();
     const out: BookSummary[] = [];
+    const blank = (path: string): BookSummary => ({ path, id: '', title: basename(path) || path, subtitle: '', author: '', genre: '', language: '', series: '', seriesName: '', seriesNumber: null, formats: [], words: 0, updatedAt: '' });
     for (const path of this.bookPaths()) {
       const bookFile = joinPath(path, LAYOUT.book);
       const stat = await this.host.stat(bookFile);
       if (!stat) {
-        out.push({ path, id: '', title: path.split('/').pop() ?? path, subtitle: '', author: '', genre: '', language: '', series: '', seriesName: '', seriesNumber: null, formats: [], words: 0, updatedAt: '', problem: 'The folder was not found. It may have been moved or the drive is not connected.' });
+        out.push({ ...blank(path), problem: MISSING_BOOK_MESSAGE, problemKind: 'missing' });
         continue;
       }
+      const changed = await this.changedAt(path, stat.mtimeMs);
       if (indexed) {
         const rows = await this.host.db!.query<{ summary: string; mtime: number }>('SELECT summary, mtime FROM books WHERE path = ?', [path]).catch(() => []);
-        if (rows[0] && Math.abs(rows[0].mtime - stat.mtimeMs) < 1) {
+        if (rows[0] && Math.abs(rows[0].mtime - changed) < 1) {
           try {
             const cached = JSON.parse(rows[0].summary) as BookSummary;
             // A summary stored by an older version lacks newer fields: it is rebuilt below.
-            if (cached.seriesName !== undefined) {
+            if (cached.seriesName !== undefined && cached.restoredCopy !== undefined) {
               out.push(cached);
               continue;
             }
@@ -382,23 +421,63 @@ export class Library {
           }
         }
       }
+      let raw: unknown;
       try {
-        const book = BookSchema.parse(await readJson(this.host, bookFile));
-        const words = await this.countWords(path);
-        const summary = this.summarise(path, book, words);
-        out.push(summary);
-        if (indexed) {
-          await this.host
-            .db!.exec('INSERT OR REPLACE INTO books (path, id, title, summary, mtime, indexed_at) VALUES (?, ?, ?, ?, ?, ?)', [
-              path, book.id, book.title, JSON.stringify(summary), stat.mtimeMs, new Date().toISOString(),
-            ])
-            .catch(() => undefined);
-        }
+        raw = await readJson(this.host, bookFile);
       } catch (e) {
-        out.push({ path, id: '', title: path.split('/').pop() ?? path, subtitle: '', author: '', genre: '', language: '', series: '', seriesName: '', seriesNumber: null, formats: [], words: 0, updatedAt: '', problem: `book.json could not be read: ${(e as Error).message}` });
+        const details = (e as Error).message;
+        const damaged = /not valid JSON/i.test(details);
+        // The title can often still be read from the damaged file.
+        const text = damaged ? await this.host.readText(bookFile).catch(() => '') : '';
+        const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,200})"/.exec(text)?.[1]?.replace(/\\(.)/g, '$1');
+        out.push({ ...blank(path), title: title || basename(path) || path, problem: damaged ? DAMAGED_BOOK_MESSAGE : UNREADABLE_BOOK_MESSAGE, problemKind: damaged ? 'damaged' : 'unreadable', problemDetails: details });
+        continue;
+      }
+      const parsed = BookSchema.safeParse(raw);
+      if (!parsed.success) {
+        const title = (raw as { title?: unknown } | null)?.title;
+        out.push({ ...blank(path), title: typeof title === 'string' && title ? title : basename(path) || path, problem: DAMAGED_BOOK_MESSAGE, problemKind: 'damaged', problemDetails: `${bookFile}: ${parsed.error.message}` });
+        continue;
+      }
+      const book = parsed.data;
+      const words = await this.countWords(path);
+      const summary = this.summarise(path, book, words, changed);
+      out.push(summary);
+      if (indexed) {
+        await this.host
+          .db!.exec('INSERT OR REPLACE INTO books (path, id, title, summary, mtime, indexed_at) VALUES (?, ?, ?, ?, ?, ?)', [
+            path, book.id, book.title, JSON.stringify(summary), changed, new Date().toISOString(),
+          ])
+          .catch(() => undefined);
       }
     }
-    return out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    const listed = await this.dropOldCopies(out);
+    return listed.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  }
+
+  /**
+   * After a library folder is copied or moved, library.json still names the
+   * book folders at the old place, and the books in the new place are found
+   * as well, so each book would be listed twice. A book folder outside this
+   * library that sits in the "books" folder of another library, under the
+   * same folder name as one of this library's books (and holds the same book,
+   * or is gone), is the old place: it is left out and taken off the list.
+   */
+  private async dropOldCopies(list: BookSummary[]): Promise<BookSummary[]> {
+    const inside = (p: string) => normPath(dirname(p)) === normPath(this.booksDir);
+    const ours = new Map(list.filter((b) => inside(b.path)).map((b) => [basename(b.path), b]));
+    const drop = new Set<string>();
+    for (const b of list) {
+      if (inside(b.path) || basename(dirname(b.path)) !== 'books') continue;
+      const twin = ours.get(basename(b.path));
+      if (!twin) continue;
+      const sameBook = b.id !== '' && b.id === twin.id;
+      if (sameBook || b.problemKind === 'missing') drop.add(b.path);
+    }
+    if (!drop.size) return list;
+    this.file.books = this.file.books.filter((e) => !drop.has(normPath(e.path)));
+    await this.save().catch(() => undefined);
+    return list.filter((b) => !drop.has(b.path));
   }
 
   private async countWords(path: string): Promise<number> {
@@ -417,9 +496,10 @@ export class Library {
     const path = normPath(project.dir);
     try {
       const stat = await this.host.stat(joinPath(path, LAYOUT.book));
+      const changed = await this.changedAt(path, stat?.mtimeMs ?? 0);
       const words = await project.manuscriptWords();
       await db.exec('INSERT OR REPLACE INTO books (path, id, title, summary, mtime, indexed_at) VALUES (?, ?, ?, ?, ?, ?)', [
-        path, project.book.id, project.book.title, JSON.stringify(this.summarise(path, project.book, words)), stat?.mtimeMs ?? 0, new Date().toISOString(),
+        path, project.book.id, project.book.title, JSON.stringify(this.summarise(path, project.book, words, changed)), changed, new Date().toISOString(),
       ]);
       await db.exec('DELETE FROM docs WHERE book_path = ?', [path]);
       for (const node of textNodes(project.binder)) {

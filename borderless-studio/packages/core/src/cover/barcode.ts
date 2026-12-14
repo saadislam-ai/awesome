@@ -7,7 +7,8 @@
  * module (the narrowest bar) is 0.33 mm wide and the symbol may be printed
  * between 80 % and 200 %.
  */
-import { validateIsbn } from '../isbn';
+import { cleanIsbn, isbn10CheckChar, isbn13CheckDigit, validateIsbn } from '../isbn';
+import type { BookFormat } from '../model/book';
 
 const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
 const R = L.map((p) => p.replace(/[01]/g, (b) => (b === '0' ? '1' : '0')));
@@ -194,4 +195,58 @@ export function layoutBarcode(isbn: string, opts: BarcodeOptions = {}): BarcodeL
     texts.push({ x: left, y: mm(NOMINAL.padMm) + mm(NOMINAL.isbnLineMm) * 0.72, text: `ISBN ${opts.isbnDisplay ?? digits}`, sizePt: 7.6 * mag, anchor: 'start' });
   }
   return { widthIn, heightIn, magnification: Math.round(mag * 1000) / 1000, moduleIn: x, bars, texts, isbn13: digits, addon };
+}
+
+/* ------------------------------------------------------------------ */
+/* An ISBN with a typing mistake                                       */
+/* ------------------------------------------------------------------ */
+
+/** A format named as the screens name it: "the paperback", "the large print". */
+export function formatCalled(format: Pick<BookFormat, 'label' | 'type'>): string {
+  return `the ${((format.label ?? '').trim() || format.type).toLowerCase()}`;
+}
+
+/** The ISBN of a format named as the screens name it: "the paperback ISBN", "the large print ISBN". */
+export function formatIsbnName(format: Pick<BookFormat, 'label' | 'type'>): string {
+  return `${formatCalled(format)} ISBN`;
+}
+
+/** A sentence that starts with a name: "the paperback" becomes "The paperback". */
+export function startSentence(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/**
+ * What is wrong with an ISBN that was typed in, in a few words that fit in
+ * brackets: "the last digit should be 7", "it has 12 digits instead of 13".
+ * Null when the ISBN is valid, or when none was typed.
+ */
+export function isbnMistake(isbn: string): string | null {
+  const s = cleanIsbn(isbn ?? '');
+  if (s === '' || validateIsbn(s).valid) return null;
+  if (/^\d{9}[\dX]$/.test(s)) return `the last character should be ${isbn10CheckChar(s.slice(0, 9))}`;
+  if (!/^\d+$/.test(s)) return 'an ISBN has only digits and hyphens';
+  if (s.length !== 13) return `it has ${s.length} ${s.length === 1 ? 'digit' : 'digits'} instead of 13`;
+  if (!s.startsWith('978') && !s.startsWith('979')) return 'an ISBN starts with 978 or 979';
+  return `the last digit should be ${isbn13CheckDigit(s.slice(0, 12))}`;
+}
+
+/**
+ * The sentence for a format whose ISBN has a typing mistake: the cover is
+ * laid out with the barcode area left empty until it is corrected. Null when
+ * the ISBN is valid or empty.
+ */
+export function isbnMistakeOnCover(format: Pick<BookFormat, 'isbn' | 'label' | 'type'>): string | null {
+  const mistake = isbnMistake(format.isbn);
+  if (!mistake) return null;
+  const name = formatIsbnName(format);
+  return `${startSentence(name)} has a typing mistake (${mistake}), so the barcode is left out until it is corrected.`;
+}
+
+/** The sentence when a print cover file is refused because the ISBN of its format has a typing mistake. */
+export function isbnMistakeStopsCover(format: Pick<BookFormat, 'isbn' | 'label' | 'type'>): string | null {
+  const mistake = isbnMistake(format.isbn);
+  if (!mistake) return null;
+  const name = formatIsbnName(format);
+  return `${startSentence(name)} has a typing mistake (${mistake}), so the cover file is not made: its barcode would be wrong. Correct the ISBN on the Book screen, under Formats, and build the cover again.`;
 }

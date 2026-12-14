@@ -2,16 +2,21 @@
  * The binder: the structure of the book as a tree. Front matter, the
  * manuscript (parts, chapters, scenes) and back matter. Items can be dragged
  * to reorder them, renamed in place, left out of exports, or moved to the
- * trash (nothing is ever deleted for good).
+ * trash. The trash at the foot of the binder lists what was moved there, to
+ * put back or, when asked twice, to delete for good.
+ *
+ * Keyboard: the tree is one stop for Tab; the arrows move, Enter opens, F2
+ * renames, Shift+F10 or the Menu key opens the item's menu.
  */
-import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { ArrowDown, ArrowUp, BookMarked, ChevronDown, ChevronRight, EyeOff, FileText, Layers, Plus, Wand2 } from 'lucide-react';
+import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { ArrowDown, ArrowUp, BookMarked, ChevronDown, ChevronRight, EyeOff, FileText, Layers, Plus, RotateCcw, Trash2, Wand2 } from 'lucide-react';
 import {
   BACK_KINDS, FRONT_KINDS, GENERATED_KINDS, KIND_TITLES, findParent,
-  type BinderNode, type NewNodeSpec, type SectionKind,
+  type BinderNode, type NewNodeSpec, type SectionKind, type TrashItem,
 } from '@borderless/core';
 import { useStore } from '../state/store';
-import { Menu, fmtNumber, onMenuKey, type MenuItem } from '../ui/kit';
+import { Menu, Modal, fmtNumber, onMenuKey, type MenuItem } from '../ui/kit';
+import { chapterImportMenuItem } from './ImportWizard';
 
 type DropPos = 'before' | 'after' | 'inside';
 
@@ -35,12 +40,46 @@ export function Binder(props: { counts: Map<string, number> }) {
   const touch = useStore((s) => s.touch);
   const toast = useStore((s) => s.toast);
   const toastError = useStore((s) => s.toastError);
-  useStore((s) => s.rev);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; pos: DropPos } | null>(null);
+  const rev = useStore((s) => s.rev);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [forGood, setForGood] = useState<TrashItem | null>(null);
+  // The trash is read again whenever the binder changes (something moved there, or put back).
+  useEffect(() => {
+    let alive = true;
+    void project.listTrash().then((list) => alive && setTrash(list), () => alive && setTrash([]));
+    return () => {
+      alive = false;
+    };
+  }, [project, rev]);
+
+  /** Put an item from the trash back where it was, and open it. */
+  const putBack = async (id: string, title: string) => {
+    try {
+      const node = await project.restoreFromTrash(id);
+      touch();
+      const doc = node.file ? node : node.children?.find((c) => c.file);
+      if (doc) selectDoc(doc.id);
+      toast('ok', `"${title}" is back in the binder.`);
+    } catch (e) {
+      toastError(`"${title}" could not be put back.`, e, { todo: 'It is still in the trash at the foot of the binder. Try again in a moment.' });
+    }
+  };
+  const deleteForGood = async (item: TrashItem) => {
+    setForGood(null);
+    try {
+      await project.deleteFromTrash(item.id);
+      setTrash((list) => list.filter((x) => x.id !== item.id));
+      toast('ok', `"${item.title}" was deleted for good.`);
+    } catch (e) {
+      toastError(`"${item.title}" was not deleted.`, e);
+    }
+  };
 
   const run = async (fn: () => Promise<unknown>, what = 'The change to the binder could not be made.') => {
     try {
@@ -70,9 +109,10 @@ export function Binder(props: { counts: Map<string, number> }) {
     if (root.role === 'front') return [{ heading: 'Add to front matter' }, ...kindsMenu(root, FRONT_KINDS)];
     if (root.role === 'back') return [{ heading: 'Add to back matter' }, ...kindsMenu(root, BACK_KINDS)];
     return [
-      { label: 'New chapter', icon: <BookMarked size={14} />, onClick: () => void add(root.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, text: '' }) },
-      { label: 'New chapter with scenes', icon: <BookMarked size={14} />, onClick: () => void add(root.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, children: [{ type: 'doc', kind: 'scene', title: 'Scene 1', text: '' }] }) },
+      { label: 'New chapter', hint: 'One piece of text', icon: <BookMarked size={14} />, onClick: () => void add(root.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, text: '' }) },
+      { label: 'New chapter in scenes', hint: 'Several pieces you can move about; a scene break is printed between them', icon: <BookMarked size={14} />, onClick: () => void add(root.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, children: [{ type: 'doc', kind: 'scene', title: 'Scene 1', text: '' }] }) },
       { label: 'New part', icon: <Layers size={14} />, onClick: () => void add(root.id, { type: 'part', kind: 'part', title: 'New part' }) },
+      chapterImportMenuItem(),
     ];
   };
 
@@ -81,7 +121,8 @@ export function Binder(props: { counts: Map<string, number> }) {
     const index = parent?.children?.indexOf(node) ?? 0;
     const items: MenuItem[] = [];
     if (node.type === 'part') {
-      items.push({ label: 'New chapter in this part', icon: <BookMarked size={14} />, onClick: () => void add(node.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, text: '' }) });
+      items.push({ label: 'New chapter in this part', hint: 'One piece of text', icon: <BookMarked size={14} />, onClick: () => void add(node.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, text: '' }) });
+      items.push({ label: 'New chapter in scenes in this part', hint: 'Several pieces you can move about; a scene break is printed between them', icon: <BookMarked size={14} />, onClick: () => void add(node.id, { type: 'chapter', kind: 'chapter', title: 'New chapter', numbered: true, children: [{ type: 'doc', kind: 'scene', title: 'Scene 1', text: '' }] }) });
     }
     if (node.type === 'chapter') {
       items.push({ label: 'New scene in this chapter', icon: <FileText size={14} />, onClick: () => void add(node.id, { type: 'doc', kind: 'scene', title: `Scene ${(node.children?.length ?? 0) + 1}`, text: '' }) });
@@ -105,18 +146,21 @@ export function Binder(props: { counts: Map<string, number> }) {
       items.push(
         node.generated
           ? { label: 'Write this page by hand instead', onClick: () => void run(async () => { await project.setGenerated(node.id, false); selectDoc(node.id); }) }
-          : { label: 'Generate this page automatically again', onClick: () => void run(() => project.setGenerated(node.id, true)) },
+          : { label: 'Build this page automatically again', onClick: () => void run(() => project.setGenerated(node.id, true)) },
       );
     }
     items.push({ separator: true });
     items.push({
       label: 'Move to trash',
+      icon: <Trash2 size={14} />,
       danger: true,
       onClick: () =>
         void run(async () => {
-          await project.removeNode(node.id);
-          if (activeId === node.id) selectDoc(null);
-          toast('info', `"${node.title}" was moved to the trash folder of this book (manuscript/.trash). Nothing was deleted.`);
+          const title = node.title || KIND_TITLES[node.kind] || 'The item';
+          const open = activeId !== null && (activeId === node.id || (node.children ?? []).some((c) => c.id === activeId));
+          const id = await project.removeNode(node.id);
+          if (open) selectDoc(null);
+          toast('info', `"${title}" was moved to the trash at the foot of the binder.`, { action: { label: 'Put it back', run: () => putBack(id, title) } });
         }, `"${node.title}" was not moved to the trash.`),
     });
     return items;
@@ -186,7 +230,8 @@ export function Binder(props: { counts: Map<string, number> }) {
     const hasKids = (node.children?.length ?? 0) > 0;
     const open = !collapsed.has(node.id);
     const words = sumWords(node, props.counts);
-    const Icon = node.type === 'part' ? Layers : node.type === 'chapter' ? BookMarked : node.generated && !node.file ? Wand2 : FileText;
+    // A page built automatically shows the wand even when it still has a text file from a time it was written by hand.
+    const Icon = node.type === 'part' ? Layers : node.type === 'chapter' ? BookMarked : node.generated ? Wand2 : FileText;
     const cls = ['node', node.type, activeId === node.id ? 'active' : '', node.include === false ? 'excluded' : '', drop?.id === node.id ? `drop-${drop.pos}` : ''].join(' ');
     return (
       <div key={node.id}>
@@ -222,7 +267,7 @@ export function Binder(props: { counts: Map<string, number> }) {
           >
             {hasKids ? open ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : null}
           </span>
-          <Icon size={14} className="kind-icon" />
+          <Icon size={14} className="kind-icon" aria-hidden="true" />
           {renaming === node.id ? (
             <input
               className="rename"
@@ -271,8 +316,67 @@ export function Binder(props: { counts: Map<string, number> }) {
             {(root.children ?? []).length === 0 && <div className="small faint" style={{ padding: '2px 10px 6px' }}>Nothing here yet.</div>}
           </div>
         ))}
+        <div className="trash-place">
+          <button className="tree-group trash-toggle" aria-expanded={trashOpen} onClick={() => setTrashOpen(!trashOpen)}
+            title="Chapters, scenes and pages you moved to the trash. Put them back from here.">
+            {trashOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+            <Trash2 size={13} aria-hidden="true" />
+            <span className="grow">Trash</span>
+            <span className="count" style={{ fontWeight: 400, letterSpacing: 0 }}>{trash.length > 0 ? trash.length : ''}</span>
+          </button>
+          {trashOpen && (
+            <ul className="trash-list" aria-label="Trash">
+              {trash.length === 0 && <li className="small faint" style={{ padding: '2px 10px 6px' }}>The trash is empty.</li>}
+              {trash.map((item) => (
+                <li key={item.id} className="trash-item">
+                  <div className="trash-name">{item.title || KIND_TITLES[item.kind] || 'Untitled'}</div>
+                  <div className="small dim">
+                    {trashDate(item.removedAt)}
+                    {item.words > 0 ? `, ${fmtNumber(item.words)} word${item.words === 1 ? '' : 's'}` : ', no text'}
+                    {item.from ? `, from ${item.from}` : ''}
+                  </div>
+                  <div className="row" style={{ gap: 4, marginTop: 3 }}>
+                    <button className="btn small" onClick={() => void putBack(item.id, item.title)} aria-label={`Put back "${item.title}"`}>
+                      <RotateCcw size={12} aria-hidden="true" /> Put back
+                    </button>
+                    <button className="btn small ghost danger" onClick={() => setForGood(item)} aria-label={`Delete "${item.title}" for good`}>
+                      Delete for good
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menu.items} label="Binder" onClose={() => setMenu(null)} />}
+      {forGood && (
+        <Modal
+          title={`Delete "${forGood.title}" for good?`}
+          onClose={() => setForGood(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setForGood(null)}>Cancel</button>
+              <button className="btn danger" onClick={() => void deleteForGood(forGood)}>Delete for good</button>
+            </>
+          }
+        >
+          <p>
+            {forGood.words > 0
+              ? `Its text (${fmtNumber(forGood.words)} word${forGood.words === 1 ? '' : 's'}) cannot be brought back after this.`
+              : 'It cannot be brought back after this.'}
+          </p>
+          <p className="dim">To keep it, choose Cancel: it stays in the trash and does not appear in the book.</p>
+        </Modal>
+      )}
     </div>
   );
+}
+
+/** "14 Dec, 2:24 pm" for something moved to the trash this year; with the year otherwise. */
+function trashDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Moved to the trash earlier';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return `Moved ${d.toLocaleString('en-AU', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit' })}`;
 }

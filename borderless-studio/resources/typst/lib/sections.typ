@@ -108,9 +108,12 @@
   begin-section(cfg, sec, style: "quiet")
   enter-zone(sec)
   v(1fr)
-  set text(size: 0.8em, number-type: "lining", hyphenate: false)
-  set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.85em)
-  render-blocks(cfg, sec.blocks, ctx: (in-box: true))
+  // Smaller than the text, but never below 7 pt, the smallest size printers and readers can rely on.
+  context {
+    set text(size: calc.max(7pt, 0.8em.to-absolute()), number-type: "lining", hyphenate: false)
+    set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0.85em)
+    render-blocks(cfg, sec.blocks, ctx: (in-box: true))
+  }
   end-section()
 }
 
@@ -154,8 +157,11 @@
     set par(justify: false, first-line-indent: 0pt, leading: 0.5em, spacing: 0pt)
     set text(font: cfg.fonts.heading, hyphenate: false, number-type: "lining")
     if label != none and label != "" {
+      // "Chapter One" as small capitals, as capitals ("CHAPTER ONE") or as written.
       let lt = text(size: op.numberSizePt * 1pt, tracking: if op.numberCase == "as-is" { 0pt } else { 0.08em },
-        if op.numberCase == "smallcaps" { sc(cfg, label, which: "heading") } else { label })
+        if op.numberCase == "smallcaps" { sc(cfg, label, which: "heading") }
+        else if op.numberCase == "upper" { upper(label) }
+        else { label })
       block(below: if title != "" { calc.max(9pt, op.titleSizePt * 0.55pt) } else { 0pt }, lt)
     }
     if title != "" {
@@ -278,7 +284,13 @@
   for g in sec.data.groups {
     if g.at("label", default: "") != "" {
       v(0.9em)
-      text(size: 0.9em, tracking: 0.05em, sc(cfg, g.label))
+      // A group label ("The Salt Road series") is a little smaller than the titles, but never below 7 pt.
+      // Without real small capitals the small letters are drawn at 0.8 of the size, so the size is kept at 7 pt / 0.8 then.
+      context {
+        let real = cfg.fontCaps.at("body", default: (smcp: false)).smcp
+        let size = calc.max(if real { 7pt } else { 8.75pt }, 0.9em.to-absolute())
+        text(size: size, tracking: 0.05em, sc(cfg, g.label))
+      }
       v(0.3em)
     }
     for t in g.titles { block(emph(t)) }

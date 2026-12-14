@@ -6,8 +6,10 @@
  *   2. Before a document is overwritten, its previous version is copied to
  *      snapshots/ if the last snapshot is older than a few minutes, or if the
  *      new version is much shorter (a guard against accidental mass deletion).
- *   3. Nothing is ever deleted outright: removed documents go to
- *      manuscript/.trash with a timestamp.
+ *   3. Nothing is deleted without being asked: removed documents go to
+ *      manuscript/.trash with a timestamp and a record of where they were,
+ *      so they can be put back (listTrash, restoreFromTrash). Only
+ *      deleteFromTrash removes them for good.
  *   4. A document is never written if the text has not changed, and an empty
  *      string never replaces a non empty document without a snapshot.
  */
@@ -15,7 +17,7 @@ import { applyLanguageDefaults } from '../i18n/design';
 import type { Host } from '../host';
 import { readJson, writeJson } from '../host';
 import {
-  BibleSchema, BinderSchema, BookSchema, WritingLogSchema,
+  BibleSchema, BinderNodeSchema, BinderSchema, BookSchema, WritingLogSchema,
   type Bible, type Binder, type BinderNode, type Book, type BookFormat, type Genre, type PlatformId, type WritingLog,
   findNode, findParent, textNodes, walkBinder,
 } from '../model/book';
@@ -25,7 +27,7 @@ import { basename, joinPath, slugify } from '../util/paths';
 import { countWords, fileStamp, fileStampMs, isoDate } from '../util/text';
 import { maskMarkdown } from '../markdown/mask';
 import { LAYOUT, PROJECT_README } from './layout';
-import { GENRE_TEMPLATES, genreStructure, instantiate, type NewNodeSpec } from './templates';
+import { BACK_KINDS, FRONT_KINDS, GENRE_TEMPLATES, genreStructure, instantiate, type NewNodeSpec } from './templates';
 
 export interface NewBookOptions {
   /** Folder that will contain the new book folder. */
@@ -65,6 +67,35 @@ export interface SnapshotPolicy {
 
 export const DEFAULT_SNAPSHOT_POLICY: SnapshotPolicy = { intervalMinutes: 10, bigDeletionShare: 0.2, bigDeletionChars: 400 };
 
+/** Something in the book's trash, as the binder lists it. */
+export interface TrashItem {
+  /** Name of its record in the trash; pass it to restoreFromTrash or deleteFromTrash. */
+  id: string;
+  title: string;
+  type: BinderNode['type'];
+  kind: BinderNode['kind'];
+  /** When it was moved to the trash (ISO time). */
+  removedAt: string;
+  /** Words in all its documents. */
+  words: number;
+  /** Number of documents with text inside it (a chapter with three scenes has three). */
+  documents: number;
+  /** Title of the part, chapter or group it was in, when known. */
+  from: string;
+}
+
+/** What removeNode writes into the trash next to the text files. Older books wrote the bare node. */
+interface TrashRecord {
+  trashRecord: 1;
+  node: BinderNode;
+  parentId: string;
+  parentTitle: string;
+  index: number;
+  removedAt: string;
+}
+
+const TRASH_RECORD = '.binder.json';
+
 const makeFileName = (title: string, id: string) => `${slugify(title || 'untitled', 40)}-${id.replace(/^[a-z]+_/, '')}.md`;
 
 export function sortName(name: string): string {
@@ -74,7 +105,10 @@ export function sortName(name: string): string {
   return `${parts[parts.length - 1]}, ${parts.slice(0, -1).join(' ')}`;
 }
 
-/** Default formats for a new book: paperback, hardcover and ebook, each waiting for its own ISBN. */
+/**
+ * Default formats for a new book: paperback, hardcover and ebook, each waiting for its own ISBN.
+ * Without a print platform (an ebook only book) the paperback is set up but not published.
+ */
 export function defaultFormats(trim: string, paper: 'white' | 'cream', platforms: PlatformId[]): BookFormat[] {
   const print = platforms.filter((p) => p === 'kdp' || p === 'ingramspark');
   const base = { isbn: '', enabled: true, paper, ink: 'bw' as const, bleed: false, coverFinish: 'matte' as const };
@@ -90,7 +124,7 @@ export function defaultFormats(trim: string, paper: 'white' | 'cream', platforms
       ...f,
     }) as BookFormat;
   return [
-    fmt({ id: 'paperback', type: 'paperback', label: 'Paperback', platforms: print }),
+    fmt({ id: 'paperback', type: 'paperback', label: 'Paperback', platforms: print, enabled: print.length > 0 }),
     fmt({ id: 'hardcover', type: 'hardcover', label: 'Hardcover', platforms: print, enabled: false }),
     fmt({ id: 'ebook', type: 'ebook', label: 'Ebook', platforms: platforms.length ? platforms : ['kdp'] }),
   ];
@@ -452,12 +486,16 @@ export class Project {
     return node;
   }
 
-  /** Remove a node. Its text files move to manuscript/.trash; nothing is destroyed. */
-  async removeNode(id: string): Promise<void> {
+  /**
+   * Remove a node. Its text files move to manuscript/.trash, with a record of where it was; nothing is destroyed.
+   * Returns the id of its record in the trash, for restoreFromTrash.
+   */
+  async removeNode(id: string): Promise<string> {
     const node = this.node(id);
     const parent = findParent(this.binder, id);
     if (!parent || node.type === 'group') throw new Error('This item cannot be removed.');
-    const stamp = fileStamp();
+    const now = new Date();
+    const stamp = fileStamp(now);
     const withFiles: BinderNode[] = [];
     walkBinder([node], (n) => {
       if (n.file) withFiles.push(n);
@@ -470,13 +508,138 @@ export class Project {
       }
       this.saved.delete(n.file!);
     }
-    // Keep the removed binder entry too, so the item can be put back by hand.
-    await this.host.writeText(
-      this.path(LAYOUT.trashDir, `${stamp}--${slugify(node.title || node.kind)}-${shortId(4)}.binder.json`),
-      JSON.stringify(node, null, 2) + '\n',
-    );
+    // Keep the removed binder entry and its place, so the item can be put back where it was.
+    const record: TrashRecord = {
+      trashRecord: 1,
+      node,
+      parentId: parent.id,
+      parentTitle: parent.title,
+      index: (parent.children ?? []).indexOf(node),
+      removedAt: now.toISOString(),
+    };
+    await this.host.mkdirp(this.path(LAYOUT.trashDir));
+    const recordName = `${stamp}--${slugify(node.title || node.kind)}-${shortId(4)}${TRASH_RECORD}`;
+    await this.host.writeText(this.path(LAYOUT.trashDir, recordName), JSON.stringify(record, null, 2) + '\n');
     parent.children = (parent.children ?? []).filter((c) => c !== node);
     await this.saveBinder();
+    return recordName;
+  }
+
+  /** Read one record of the trash. Records written before records had a place are the bare node. */
+  private async readTrashRecord(id: string): Promise<TrashRecord> {
+    const name = basename(id);
+    if (!name.endsWith(TRASH_RECORD)) throw new Error(`"${name}" is not in the trash of this book.`);
+    const raw = JSON.parse(await this.host.readText(this.path(LAYOUT.trashDir, name))) as Partial<TrashRecord> & BinderNode;
+    if (raw.trashRecord === 1 && raw.node) return raw as TrashRecord;
+    const m = /^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)/.exec(name);
+    const removedAt = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])).toISOString() : '';
+    return { trashRecord: 1, node: BinderNodeSchema.parse(raw), parentId: '', parentTitle: '', index: -1, removedAt };
+  }
+
+  /** The stamp that the text files of a record were moved under (the start of its name). */
+  private trashStamp(id: string): string {
+    return basename(id).split('--')[0];
+  }
+
+  /** Everything in the book's trash, the most recently removed first. Damaged records are skipped. */
+  async listTrash(): Promise<TrashItem[]> {
+    const dir = this.path(LAYOUT.trashDir);
+    if (!(await this.host.exists(dir))) return [];
+    const items: TrashItem[] = [];
+    for (const e of await this.host.list(dir)) {
+      if (!e.isFile || !e.name.endsWith(TRASH_RECORD)) continue;
+      try {
+        const rec = await this.readTrashRecord(e.name);
+        const stamp = this.trashStamp(e.name);
+        let words = 0;
+        let documents = 0;
+        const files: string[] = [];
+        walkBinder([rec.node], (n) => {
+          if (n.file) files.push(n.file);
+        });
+        for (const f of files) {
+          const p = joinPath(dir, `${stamp}--${f}`);
+          if (!(await this.host.exists(p))) continue;
+          documents++;
+          words += countWords(maskMarkdown(await this.host.readText(p)));
+        }
+        items.push({
+          id: e.name, title: rec.node.title, type: rec.node.type, kind: rec.node.kind, removedAt: rec.removedAt, words, documents,
+          from: rec.parentTitle || (rec.parentId ? (findNode(this.binder, rec.parentId)?.title ?? '') : ''),
+        });
+      } catch {
+        // A record that cannot be read is left alone: it stays in the folder and is not listed.
+      }
+    }
+    return items.sort((a, b) => (a.removedAt < b.removedAt ? 1 : a.removedAt > b.removedAt ? -1 : 0));
+  }
+
+  /**
+   * Put an item from the trash back into the book, at the place it was taken
+   * from when that place still exists, otherwise at the end of the front
+   * matter, the manuscript or the back matter. Returns the item.
+   */
+  async restoreFromTrash(id: string): Promise<BinderNode> {
+    const rec = await this.readTrashRecord(id);
+    const stamp = this.trashStamp(id);
+    const node = rec.node;
+    // Ids already used in the book (an item restored twice by hand) get new ones.
+    const used = new Set<string>();
+    walkBinder(this.binder.roots, (n) => {
+      used.add(n.id);
+    });
+    walkBinder([node], (n) => {
+      if (used.has(n.id)) n.id = prefixedId(n.type === 'chapter' ? 'ch' : n.type === 'part' ? 'pt' : 'd');
+      used.add(n.id);
+    });
+    // The text files go back to the manuscript folder, under a new name if that one is taken.
+    await this.host.mkdirp(this.path(LAYOUT.manuscriptDir));
+    const docs: BinderNode[] = [];
+    walkBinder([node], (n) => {
+      if (n.file) docs.push(n);
+    });
+    for (const n of docs) {
+      const from = this.path(LAYOUT.trashDir, `${stamp}--${n.file}`);
+      if (await this.host.exists(this.docPath(n))) n.file = makeFileName(n.title, n.id);
+      if (await this.host.exists(from)) await this.host.rename(from, this.docPath(n));
+      else await this.host.writeText(this.docPath(n), '');
+      this.saved.delete(n.file!);
+    }
+    const parent = this.restorePlace(rec);
+    parent.children = parent.children ?? [];
+    const at = rec.index >= 0 ? Math.min(rec.index, parent.children.length) : parent.children.length;
+    parent.children.splice(at, 0, node);
+    await this.saveBinder();
+    await this.host.remove(this.path(LAYOUT.trashDir, basename(id)));
+    return node;
+  }
+
+  /** Where an item from the trash goes back: its old parent if it can hold it, else the right group. */
+  private restorePlace(rec: TrashRecord): BinderNode {
+    const node = rec.node;
+    const old = rec.parentId ? findNode(this.binder, rec.parentId) : undefined;
+    const fits = (p: BinderNode | null | undefined): p is BinderNode =>
+      Boolean(p) && p!.type !== 'doc' && !(node.type === 'part' && p!.type !== 'group') && !(node.type === 'chapter' && p!.type === 'chapter');
+    if (fits(old)) return old;
+    const role = FRONT_KINDS.includes(node.kind) ? 'front' : BACK_KINDS.includes(node.kind) ? 'back' : 'body';
+    const root = this.binder.roots.find((r) => r.role === role) ?? this.binder.roots.find((r) => r.role === 'body') ?? this.binder.roots[0];
+    if (!root) throw new Error('This book has no binder to put the item back into.');
+    return root;
+  }
+
+  /** Delete an item in the trash for good: its record and its text files. */
+  async deleteFromTrash(id: string): Promise<void> {
+    const rec = await this.readTrashRecord(id);
+    const stamp = this.trashStamp(id);
+    const files: string[] = [];
+    walkBinder([rec.node], (n) => {
+      if (n.file) files.push(n.file);
+    });
+    for (const f of files) {
+      const p = this.path(LAYOUT.trashDir, `${stamp}--${f}`);
+      if (await this.host.exists(p)) await this.host.remove(p);
+    }
+    await this.host.remove(this.path(LAYOUT.trashDir, basename(id)));
   }
 
   /** Give a generated section an editable text file (or the other way round). */

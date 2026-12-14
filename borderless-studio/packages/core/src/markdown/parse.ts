@@ -15,6 +15,14 @@
  *
  * Unknown directives are kept as literal text, so a stray colon in prose can
  * never make words disappear.
+ *
+ * Paragraphs follow the way people type, not strict Markdown: every line of
+ * prose is a paragraph of its own, whether or not a blank line follows it, so
+ * pressing Enter once (as in Word) starts a new paragraph in print, in the
+ * ebook, in Word files and in audiobook scripts alike. A line that ends with a
+ * backslash (Shift+Enter in the editor) or two spaces is a line break inside
+ * the paragraph instead, for an address or a letter's sign-off. Verse and
+ * typed passages keep every line break, as before.
  */
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFootnote } from 'micromark-extension-gfm-footnote';
@@ -37,6 +45,24 @@ interface MdNode {
 }
 
 const CALLOUT_KINDS = new Set(['callout', 'note', 'tip', 'warning', 'box', 'key', 'exercise', 'summary']);
+
+/** A line that is a block directive such as ::image[...]{...} or ::pagebreak. */
+const LEAF_LINE = /^::[A-Za-z][\w-]*(?:\[.*\])?(?:\{.*\})?$/;
+
+/** Inline wrappers whose text can run across a line end (and is split there into one piece per line). */
+const WRAPPERS = new Set(['emphasis', 'strong', 'delete', 'link', 'textDirective']);
+
+/** A line of a paragraph without the spaces at its two ends; a line with no visible content at all is dropped. */
+function trimInlines(c: Inline[]): Inline[] {
+  const out = [...c];
+  const first = out[0];
+  if (first && first.t === 'text') out[0] = { t: 'text', v: first.v.replace(/^[ \t]+/, '') };
+  const lastIndex = out.length - 1;
+  const last = out[lastIndex];
+  if (last && last.t === 'text') out[lastIndex] = { t: 'text', v: last.v.replace(/[ \t]+$/, '') };
+  const kept = out.filter((x) => !(x.t === 'text' && x.v === ''));
+  return kept.some((x) => x.t !== 'br') ? kept : [];
+}
 
 export interface ParseOptions {
   /** How pending tracked changes are read. Default: as if none were accepted. */
@@ -183,6 +209,52 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
     return out;
   }
 
+  /**
+   * The lines of a paragraph, each as the nodes that make it up. A newline in
+   * the text ends a line; emphasis, links and other wrappers that run across
+   * a newline are split into one piece on each line, so "*one\ntwo*" gives two
+   * italic lines. Code, notes and pictures are never split.
+   */
+  function splitLines(nodes: MdNode[]): MdNode[][] {
+    const lines: MdNode[][] = [[]];
+    const hasNewline = (n: MdNode): boolean =>
+      n.type === 'text' ? String(n.value ?? '').includes('\n') : WRAPPERS.has(n.type) && (n.children ?? []).some(hasNewline);
+    for (const n of nodes) {
+      if (n.type === 'text' && hasNewline(n)) {
+        String(n.value ?? '').split('\n').forEach((part, i) => {
+          if (i > 0) lines.push([]);
+          if (part) lines[lines.length - 1].push({ ...n, value: part });
+        });
+      } else if (hasNewline(n)) {
+        splitLines(n.children ?? []).forEach((part, i) => {
+          if (i > 0) lines.push([]);
+          if (part.length) lines[lines.length - 1].push({ ...n, children: part });
+        });
+      } else {
+        lines[lines.length - 1].push(n);
+      }
+    }
+    return lines;
+  }
+
+  /**
+   * The lines of a paragraph that are block directives on their own ("::image[...]{...}"), read from the
+   * paragraph's text as written, in order. The Markdown reader takes them for text when no blank line comes first.
+   */
+  function leafLines(n: MdNode): MdNode[] {
+    const a = n.position?.start.offset;
+    const b = n.position?.end.offset;
+    if (a === undefined || b === undefined) return [];
+    const out: MdNode[] = [];
+    for (const src of resolved.text.slice(a, b).split('\n')) {
+      if (!LEAF_LINE.test(src.trim())) continue;
+      const tree = fromMarkdown(src.trim(), { extensions: [directive()], mdastExtensions: [directiveFromMarkdown()] }) as unknown as MdNode;
+      const leaf = tree.children?.[0];
+      if (leaf?.type === 'leafDirective') out.push(leaf);
+    }
+    return out;
+  }
+
   /** A paragraph that holds nothing but one image becomes a figure. */
   function loneImage(n: MdNode): MdNode | null {
     const kids = (n.children ?? []).filter((k) => !(k.type === 'text' && !String(k.value).trim()));
@@ -239,20 +311,34 @@ export function parseMarkdown(source: string, opts: ParseOptions = {}): ParsedDo
       const line = lineOf(n);
       switch (n.type) {
         case 'paragraph': {
-          const img = loneImage(n);
-          if (img) {
-            const title = String(img.title ?? '');
-            out.push({
-              t: 'figure',
-              src: String(img.url ?? ''),
-              alt: String(img.alt ?? ''),
-              caption: title ? [{ t: 'text', v: title }] : undefined,
-              line,
-            });
-          } else {
-            const c = inlines(n.children ?? []);
-            if (c.length) out.push({ t: 'p', c, line });
-          }
+          // Inside a typed passage the line breaks stay inside one paragraph; elsewhere each line is a paragraph.
+          const lines = keepLineBreaks ? [n.children ?? []] : splitLines(n.children ?? []);
+          const leaves = keepLineBreaks ? [] : leafLines(n);
+          lines.forEach((kids, i) => {
+            const at = line === undefined ? undefined : line + i;
+            // "::image[...]{...}" or "::pagebreak" on a line straight after a line of text (no blank line between)
+            // is read by the Markdown reader as text; it is the picture or page break the author meant.
+            if (leaves.length && kids.length === 1 && kids[0].type === 'text' && LEAF_LINE.test(String(kids[0].value))) {
+              const leaf = leaves.shift()!;
+              out.push(...blocks([{ ...leaf, position: undefined }]).map((b) => ({ ...b, line: at })));
+              return;
+            }
+            const piece: MdNode = { ...n, children: kids };
+            const img = loneImage(piece);
+            if (img) {
+              const title = String(img.title ?? '');
+              out.push({
+                t: 'figure',
+                src: String(img.url ?? ''),
+                alt: String(img.alt ?? ''),
+                caption: title ? [{ t: 'text', v: title }] : undefined,
+                line: at,
+              });
+            } else {
+              const c = trimInlines(inlines(kids));
+              if (c.length) out.push({ t: 'p', c, line: at });
+            }
+          });
           break;
         }
         case 'heading': {

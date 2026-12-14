@@ -51,6 +51,8 @@ export interface LargePrintInput {
   format: Pick<BookFormat, 'coverFinish' | 'label'>;
   /** Number of passages in italics in the text, when known. */
   italicPassages?: number;
+  /** Number of typed passages (letters, notes set as if typed), when known. */
+  typedPassages?: number;
   /** The finished PDF, when there is one: the smallest type in it is reported. */
   pdf?: PdfReport;
 }
@@ -61,7 +63,7 @@ const pt = (n: number): string => `${Math.round(n * 10) / 10} pt`;
 export function largePrintChecks(input: LargePrintInput): Check[] {
   const { spec, design, format } = input;
   const r = spec.rules;
-  const where = 'Book, Editions: the large print edition has its own type settings.';
+  const where = 'Book, Formats: the large print format has its own type settings.';
   const checks: Check[] = [];
   const add = (c: Omit<Check, 'group'>) => checks.push({ group: 'text', ...c });
 
@@ -87,7 +89,13 @@ export function largePrintChecks(input: LargePrintInput): Check[] {
     : { id: 'lp-hyphens', title: 'Large print: words split at line ends', status: 'pass', detail: design.hyphenate ? 'Words may be split at line ends.' : 'Words are not split at line ends.' });
 
   const face = fontInfo(design.bodyFont);
-  if (r.sansSerifPreferred && face && face.kind === 'serif') {
+  if (face?.kind === 'typewriter') {
+    // Not a rule of the guidance file: typewriter faces are made for the look of a typed page, not for reading a whole book.
+    const why = face.fixedPitch
+      ? 'Every letter takes the same width, which leaves gaps around narrow letters such as i and l and makes words slower to recognise for readers with low vision. At large print sizes its wide letters also fit few words on a line, which adds many pages.'
+      : 'Its letters are uneven and inky, like a worn typewriter, which makes them hard to make out for readers with low vision.';
+    add({ id: 'lp-typeface', title: 'Large print: typeface', status: 'warn', detail: `The body is set in ${design.bodyFont}, a typewriter face. ${why}`, fix: 'Choose a book typeface for the body under Book, Interior design (for example Source Sans 3 or EB Garamond), and keep the typewriter face for typed passages.' });
+  } else if (r.sansSerifPreferred && face && face.kind === 'serif') {
     add({ id: 'lp-typeface', title: 'Large print: typeface', status: 'info', detail: `The body is set in ${design.bodyFont}, a serif typeface. The summary of the guidance names a sans serif typeface, while its detail says the evidence between the two is not definitive. A clear serif at this size is widely used for large print books; change it only if your readers ask.` });
   } else {
     add({ id: 'lp-typeface', title: 'Large print: typeface', status: 'pass', detail: `The body is set in ${design.bodyFont}.` });
@@ -99,8 +107,16 @@ export function largePrintChecks(input: LargePrintInput): Check[] {
       : { id: 'lp-italics', title: 'Large print: italics', status: 'pass', detail: 'The text uses no italics.' });
   }
 
+  // Typed passages (letters, telegrams) keep their typewriter face in large print; a worn face is the harder one to read.
+  const typed = fontInfo(design.typedFont);
+  if (input.typedPassages && face?.kind !== 'typewriter' && typed?.kind === 'typewriter') {
+    add(typed.fixedPitch
+      ? { id: 'lp-typed', title: 'Large print: typed passages', status: 'pass', detail: `${input.typedPassages.toLocaleString('en-AU')} typed passage${input.typedPassages === 1 ? ' is' : 's are'} set in ${design.typedFont}, a clear typewriter face.` }
+      : { id: 'lp-typed', title: 'Large print: typed passages', status: 'info', detail: `${input.typedPassages.toLocaleString('en-AU')} typed passage${input.typedPassages === 1 ? ' is' : 's are'} set in ${design.typedFont}, a worn typewriter face whose uneven letters are hard to make out with low vision. Courier Prime, chosen under Book, Interior design, Typed passages, is the clearer choice for a large print format.` });
+  }
+
   if (format.coverFinish === 'gloss' && !r.glossyCoverAllowed) {
-    add({ id: 'lp-cover', title: 'Large print: cover finish', status: 'info', detail: 'The cover has a gloss finish. Glare from glossy surfaces is a problem for many readers with low vision; a matte cover is kinder.', fix: 'Choose the matte finish for this edition under Book, Editions.' });
+    add({ id: 'lp-cover', title: 'Large print: cover finish', status: 'info', detail: 'The cover has a gloss finish. Glare from glossy surfaces is a problem for many readers with low vision; a matte cover is kinder.', fix: 'Choose the matte finish for this format under Book, Formats.' });
   }
 
   const smallest = input.pdf?.pages.reduce<number | null>((min, p) => (p.minFontPt !== null && (min === null || p.minFontPt < min) ? p.minFontPt : min), null) ?? null;

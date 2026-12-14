@@ -134,8 +134,13 @@ export function splitWords(inlines: Inline[]): Inline[][] {
 
 const OPENING_QUOTES = /^[\u201C\u2018"'\u00AB\u2039(\[]+/;
 
-/** First letter of the paragraph for a drop capital, or null when the text does not start with a cased letter. */
-function takeCap(words: Inline[][]): { cap: string; words: Inline[][] } | null {
+/**
+ * First letter of the paragraph for a drop capital, or null when the text
+ * does not start with a cased letter. An opening quotation mark (or bracket)
+ * before the letter is kept apart in `quote`: it is printed beside the drop
+ * capital, hanging in the margin, and never lost.
+ */
+export function takeCap(words: Inline[][]): { cap: string; quote: string; words: Inline[][] } | null {
   const first = words[0];
   if (!first || first.length === 0) return null;
   // Find the first text node, descending into wrappers.
@@ -148,7 +153,8 @@ function takeCap(words: Inline[][]): { cap: string; words: Inline[][] } | null {
     } else return null;
   }
   if (!node || node.t !== 'text') return null;
-  const stripped = node.v.replace(OPENING_QUOTES, '');
+  const quote = OPENING_QUOTES.exec(node.v)?.[0] ?? '';
+  const stripped = node.v.slice(quote.length);
   const ch = [...stripped][0];
   if (!ch || !/\p{Lu}|\p{Ll}/u.test(ch)) return null;
   const rest = stripped.slice(ch.length);
@@ -165,11 +171,11 @@ function takeCap(words: Inline[][]): { cap: string; words: Inline[][] } | null {
     host = chain[i];
   }
   void host;
-  return { cap: ch.toUpperCase(), words: [rebuilt, ...words.slice(1)] };
+  return { cap: ch.toUpperCase(), quote, words: [rebuilt, ...words.slice(1)] };
 }
 
 /** Add drop capital and lead-in instructions to the first paragraph of a section. */
-function markOpening(blocks: Block[], design: Design): Block[] {
+export function markOpening(blocks: Block[], design: Design): Block[] {
   const op = design.chapterOpener;
   if (!op.dropCap.enabled && op.leadIn === 'none') return blocks;
   const first = blocks[0];
@@ -177,10 +183,12 @@ function markOpening(blocks: Block[], design: Design): Block[] {
   let words = splitWords(first.c);
   if (words.length === 0 || (words.length === 1 && words[0].length === 0)) return blocks;
   let cap: string | null = null;
+  let capQuote = '';
   if (op.dropCap.enabled) {
     const taken = takeCap(words);
     if (taken) {
       cap = taken.cap;
+      capQuote = taken.quote;
       words = taken.words;
     }
   }
@@ -189,6 +197,8 @@ function markOpening(blocks: Block[], design: Design): Block[] {
   if (cap) {
     open.cap = cap;
     open.capLines = op.dropCap.lines;
+    // The opening quotation mark of a chapter that starts with speech.
+    if (capQuote) open.capQuote = capQuote;
   }
   if (op.leadIn === 'words') {
     // Count real words (an empty remainder after a one letter drop cap does not count).
@@ -358,6 +368,8 @@ export function buildInteriorSpec(
   const cfg: Record<string, unknown> = {
     meta: {
       title: book.title,
+      /** The title as the running heads print it: the short title for the tops of pages, when there is one. */
+      runningTitle: book.runningTitle?.trim() || book.title,
       subtitle: book.subtitle,
       author: primaryAuthor(book),
       authors: book.contributors.filter((c) => c.role === 'author').map((c) => c.name),
@@ -636,7 +648,7 @@ export async function buildInterior(host: Host, assembled: AssembledBook, opts: 
           : [{
               severity: 'fail' as const, code: 'typst',
               message: res.code === -1
-                ? 'The typesetting engine (Typst) could not be started. Check Settings, Tools.'
+                ? 'The typesetting engine (Typst), the part of the app that makes the PDF, could not be started. Please reinstall Borderless Studio, then press this button again.'
                 : `Typesetting failed: ${res.stderr.slice(0, 600)}`,
             }]),
       );
@@ -803,7 +815,7 @@ export async function renderInteriorPreview(host: Host, assembled: AssembledBook
       const parsed = parseTypstLog(res.stderr).filter((w) => w.severity === 'fail');
       warnings.push(...(parsed.length ? parsed : [{
         severity: 'fail' as const, code: 'typst',
-        message: res.code === -1 ? 'The typesetting engine (Typst) could not be started. Check Settings, Tools.' : `The preview could not be drawn: ${res.stderr.slice(0, 400)}`,
+        message: res.code === -1 ? 'The typesetting engine (Typst), the part of the app that makes the PDF, could not be started. Please reinstall Borderless Studio, then press this button again.' : `The preview could not be drawn: ${res.stderr.slice(0, 400)}`,
       }]));
       return { ok: false, pages: [], pageCount: 0, margins, page, safe: { insideIn: minInsideMargin(rules, guess), outerIn: minOuterMargin(rules, format.bleed) }, warnings };
     }

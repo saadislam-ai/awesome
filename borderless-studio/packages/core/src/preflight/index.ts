@@ -20,6 +20,7 @@ import type { BuildWarning } from '../build/assemble';
 import type { StagedImage } from '../typeset/interior';
 import { rectInside, type CoverGeometry, type Rect } from '../cover/geometry';
 import { readingDirection, rightToLeftRules } from '../cover/direction';
+import { languageInfo } from '../i18n/languages';
 
 export type CheckStatus = 'pass' | 'info' | 'warn' | 'fail';
 export type CheckGroup = 'file' | 'pages' | 'margins' | 'fonts' | 'pictures' | 'colour' | 'book' | 'text' | 'cover' | 'ebook';
@@ -56,17 +57,138 @@ export interface PreflightReport {
 export function summarise(
   target: string, kind: PreflightReport['kind'], platform: PlatformId, formatId: string, checks: Check[], now: Date = new Date(),
 ): PreflightReport {
+  const kept = withoutRepeats(checks);
   const counts: Record<CheckStatus, number> = { pass: 0, info: 0, warn: 0, fail: 0 };
-  for (const c of checks) counts[c.status]++;
+  for (const c of kept) counts[c.status]++;
   const order: Record<CheckStatus, number> = { fail: 0, warn: 1, info: 2, pass: 3 };
-  const sorted = [...checks].sort((a, b) => order[a.status] - order[b.status]);
+  const sorted = [...kept].sort((a, b) => order[a.status] - order[b.status]);
   return { target, kind, platform, formatId, checks: sorted, counts, ready: counts.fail === 0, createdAt: now.toISOString() };
 }
+
+/* ------------------------------------------------------------------ */
+/* Remarks made while building                                         */
+/* ------------------------------------------------------------------ */
+
+/** What each remark made while building is about, so the list names its subject ("Empty page.", "Barcode."). */
+const REMARK_TITLES: Record<string, string> = {
+  'empty-section': 'Empty page',
+  markdown: 'Manuscript formatting',
+  'pending-changes': 'Tracked changes',
+  dashes: 'Long dashes',
+  'alt-text': 'Picture description',
+  'missing-image': 'Missing picture',
+  'image-type': 'Picture file',
+  'image-unusable': 'Picture file',
+  'image-format': 'Picture file',
+  'docx-image': 'Missing picture',
+  'no-isbn': 'ISBN',
+  'no-cover': 'Ebook cover',
+  'ebook-cover-wrap': 'Ebook cover',
+  'ebook-cover-small': 'Ebook cover picture',
+  'epubcheck-missing': 'EPUBCheck',
+  'logo-missing': 'Publisher logo',
+  'logo-type': 'Publisher logo',
+  'logo-size': 'Publisher logo',
+  'page-count': 'Page count',
+  gutter: 'Inside (gutter) margin',
+  pdfx: 'PDF/X-1a',
+  typst: 'Typesetting',
+  'trim-unavailable': 'Trim size',
+  barcode: 'Barcode',
+  'barcode-addon': 'Barcode',
+  'barcode-size': 'Barcode',
+  'barcode-isbn': 'Barcode',
+  'spine-width': 'Spine width',
+  'spine-text': 'Spine text',
+  'spine-logo': 'Publisher logo',
+  'back-logo': 'Publisher logo',
+  'cover-contrast': 'Front cover colours',
+  'cover-contrast-back': 'Back cover colours',
+  'cover-art-missing': 'Cover picture',
+  'cover-art-type': 'Cover picture',
+  'cover-layout': 'Cover size',
+  'ink-limit': 'Ink coverage',
+  'own-missing': 'Your own PDF',
+  'own-unreadable': 'Your own PDF',
+  'own-page-order': 'Page order',
+  'own-preview': 'Your own PDF',
+  // WRITE lane: empty front and back matter pages left out of the book (build/assemble.ts).
+  'empty-pages': 'Empty pages',
+};
+
+/**
+ * A remark made while building, as a check that names its subject. A remark
+ * of a kind without a name of its own is said to be about the file.
+ */
+export function remarkCheck(w: BuildWarning, group: CheckGroup, opts: { supplied?: boolean } = {}): Check {
+  const title = REMARK_TITLES[w.code] ?? (opts.supplied ? 'Your own PDF' : group === 'cover' ? 'Cover file' : 'The file');
+  return { id: `build-${w.code}`, group, title, status: w.severity === 'fail' ? 'fail' : w.severity === 'warn' ? 'warn' : 'info', detail: w.message, nodeId: w.nodeId };
+}
+
+/** Remarks made while building that a named check covers: the check says the same, with what to do. */
+const COVERED_BY: Record<string, string> = {
+  'build-page-count': 'page-count',
+  'build-gutter': 'margin-inside',
+  'build-pending-changes': 'tracked-changes',
+  'build-dashes': 'dashes',
+  'build-no-isbn': 'isbn',
+  'build-barcode': 'barcode',
+  'build-ink-limit': 'ink-limit',
+};
+
+/**
+ * The checks without the remarks made while building that a named check
+ * already reports ("Page count" and "Amazon KDP needs at least 24 pages"
+ * are one problem, not two).
+ */
+export function withoutRepeats(checks: Check[]): Check[] {
+  return checks.filter((c) => {
+    const by = COVERED_BY[c.id];
+    return !by || !checks.some((o) => o.id === by && o.status !== 'pass');
+  });
+}
+
+/** The colour kinds of a PDF in words. */
+const COLOUR_WORDS: Record<string, string> = {
+  rgb: 'screen colours (RGB)',
+  'icc-rgb': 'screen colours (RGB) with a colour profile',
+  'cal-rgb': 'screen colours (RGB) with a colour profile',
+  'icc-gray': 'grey with a colour profile',
+  'cal-gray': 'grey with a colour profile',
+  'icc-cmyk': 'printing inks (CMYK) with a colour profile',
+  lab: 'Lab colour',
+  spot: 'a spot colour',
+  indexed: 'a limited colour table (indexed colour)',
+};
 
 const fmtIn = (v: number): string => `${Math.round(v * 1000) / 1000} in`;
 const first = (pages: number[], n = 8): number[] => pages.slice(0, n);
 const pageList = (pages: number[]): string =>
   pages.length <= 8 ? pages.join(', ') : `${pages.slice(0, 8).join(', ')} and ${pages.length - 8} more`;
+
+const TYPE_PLURAL = { ebook: 'ebooks', paperback: 'paperbacks', hardcover: 'hardcovers' } as const;
+
+/** The language of a book in words ("Arabic"), or its code in quotation marks when the app does not know it. */
+export function languageInWords(language: string): string {
+  const info = languageInfo(language);
+  return info.name && info.name !== language ? info.name : `the language "${baseLanguage(language)}"`;
+}
+
+/**
+ * The sentences of a spec file's language note that are about this language
+ * (named in English, or by its script, as in "Bengali (Bangla)"), so that the
+ * author of an Arabic book does not read about Japanese paperbacks.
+ */
+function noteAbout(note: string | undefined, language: string): string {
+  if (!note) return '';
+  const info = languageInfo(language);
+  const names = [info.name, info.script].filter((n) => n && /^[A-Za-z ]+$/.test(n)).map((n) => n.toLowerCase());
+  const sentences = note.match(/[^.!?]+[.!?]+/g) ?? [note];
+  return sentences
+    .map((s) => s.trim())
+    .filter((s) => names.some((n) => new RegExp(`\\b${n}\\b`, 'i').test(s)))
+    .join(' ');
+}
 
 /** Does the platform accept this language for this kind of book? Returns a problem sentence, or null. */
 export function languageProblem(spec: PlatformSpec, type: BookFormat['type'], language: string): string | null {
@@ -74,7 +196,8 @@ export function languageProblem(spec: PlatformSpec, type: BookFormat['type'], la
   if (!list || list.supported === 'any') return null;
   const base = baseLanguage(language).toLowerCase();
   if (list.supported.map((l) => l.toLowerCase()).includes(base)) return null;
-  return `${spec.displayName} does not list "${base}" among the languages it supports for ${type} books.${list.note ? ' ' + list.note : ''}`;
+  const note = noteAbout(list.note, language);
+  return `${spec.displayName} does not accept ${TYPE_PLURAL[type]} in ${languageInWords(language)}.${note ? ' ' + note : ''}`;
 }
 
 /** A platform that refuses some kinds of book in a language. */
@@ -126,6 +249,8 @@ export interface InteriorPreflightInput {
   isbnRegister?: IsbnRegister | null;
   /** The file has its pages in reverse order (the last page of the book first), as IngramSpark asks for right-to-left books. */
   reversed?: boolean;
+  /** The other platforms, so that a refused language can name one that takes the book. */
+  otherPlatforms?: PlatformSpec[];
   /**
    * The file is a PDF of the publisher's own, not typeset by the app. The advice then speaks of making
    * the PDF again instead of building again. `changes` says what was done to the copy for the printer.
@@ -143,6 +268,9 @@ export interface SuppliedFile {
 /** The size of a page in words: "6 x 9 in". */
 const sizeIn = (w: number, h: number): string => `${Math.round(w * 1000) / 1000} x ${Math.round(h * 1000) / 1000} in`;
 
+/** How a picture is made to run off the page, in the manuscript (see markdown/parse.ts). */
+export const BLEED_PICTURE_FIX = 'Make the picture run off the page: in the manuscript, add bleed="page" to the picture, as in ::image[Caption]{src="images/map.png" bleed="page"}. Or make the picture smaller, so that it stays inside the margins.';
+
 /** What to do about a failed check of an interior PDF of the publisher's own, by check id. */
 function suppliedInteriorFix(id: string, ctx: { needInside: number; needOuter: number; bleed: boolean }): string | undefined {
   switch (id) {
@@ -152,7 +280,7 @@ function suppliedInteriorFix(id: string, ctx: { needInside: number; needOuter: n
     case 'margin-outer': return `Make the PDF again with margins of at least ${fmtIn(ctx.needOuter)} at the top, the bottom and the outside edge.`;
     case 'bleed': return ctx.bleed
       ? 'Make the PDF again so that pictures meant to run off the page reach past its edge into the bleed, or keep them inside the margins.'
-      : 'Keep pictures and text inside the margins and make the PDF again, or switch bleed on for this edition on the Book screen, under Editions, and make the PDF with bleed.';
+      : 'Keep pictures and text inside the margins and make the PDF again, or tick "Pictures run to the page edge (bleed)" for this format under Book, Formats, and make the PDF with bleed.';
     case 'fonts-embedded': return 'Make the PDF again with all fonts embedded (exporting as PDF/X-1a does this). Some fonts do not allow embedding: use another font for that text.';
     case 'font-size': return 'Make that type larger in the document and make the PDF again.';
     case 'picture-dpi': return 'Put larger originals of these pictures into the document and make the PDF again.';
@@ -205,13 +333,13 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
     const isTrim = Math.abs(p.width - trim.widthIn * 72) <= 0.6 && Math.abs(p.height - trim.heightIn * 72) <= 0.6;
     const isBleed = Math.abs(p.width - (trim.widthIn + rules.bleedIn) * 72) <= 0.6 && Math.abs(p.height - (trim.heightIn + 2 * rules.bleedIn) * 72) <= 0.6;
     const fix = format.bleed && isTrim
-      ? `This PDF has no bleed. Make it again with ${rules.bleedIn} in bleed at the top, the bottom and the outside edge, or, if no picture runs to the edge of a page, switch bleed off for this edition on the Book screen, under Editions.`
+      ? `This PDF has no bleed. Make it again with ${rules.bleedIn} in bleed at the top, the bottom and the outside edge, or, if no picture runs to the edge of a page, untick "Pictures run to the page edge (bleed)" for this format under Book, Formats.`
       : !format.bleed && isBleed
-        ? 'This PDF has bleed. Switch bleed on for this edition on the Book screen, under Editions.'
-        : `Make the PDF again with the page size set to ${sizeIn(trim.widthIn, trim.heightIn)}${format.bleed ? ' and bleed' : ''}, or, if the book should have the size of the PDF, choose that trim size for this edition on the Book screen, under Editions.`;
+        ? 'This PDF has bleed. Tick "Pictures run to the page edge (bleed)" for this format under Book, Formats.'
+        : `Make the PDF again with the page size set to ${sizeIn(trim.widthIn, trim.heightIn)}${format.bleed ? ' and bleed' : ''}, or, if the book should have the size of the PDF, choose that trim size for this format under Book, Formats.`;
     add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'fail', detail: `${which} ${has}. The ${format.label || format.type} edition needs pages of ${needs}.`, pages: first(wrongSize), fix });
   } else {
-    add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'fail', detail: `Pages ${pageList(wrongSize)} do not have the expected size of ${fmtIn(wantW / 72)} x ${fmtIn(wantH / 72)}.`, pages: first(wrongSize), fix: 'Build the interior again. If it persists, check the trim size of this edition.' });
+    add({ id: 'page-size', group: 'pages', title: 'Page size', status: 'fail', detail: `Pages ${pageList(wrongSize)} do not have the expected size of ${fmtIn(wantW / 72)} x ${fmtIn(wantH / 72)}.`, pages: first(wrongSize), fix: 'Build the inside pages again. If it happens again, check the trim size of this format under Book, Formats.' });
   }
   if (format.bleed) {
     const noTrim = report.pages.filter((p) => !p.hasTrimBox).map((p) => p.number);
@@ -228,7 +356,9 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
       ? (count < limits.min
         ? `Check that the PDF holds the whole book. ${name} needs at least ${limits.min} pages for this size, paper and ink; blank pages count too.`
         : 'Make the PDF again with fewer pages (a larger trim size, a smaller type size or tighter margins), or split the book.')
-      : (count < limits.min ? 'Add pages, choose a smaller trim size or a larger type size.' : 'Choose a larger trim size, a smaller type size or tighter margins, or split the book.');
+      : (count < limits.min
+        ? 'Add pages, choose a smaller trim size under Book, Formats, or a larger type size under Book, Interior design.'
+        : 'Choose a larger trim size under Book, Formats, a smaller type size or tighter margins under Book, Interior design, or split the book.');
     add({ id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: `The book has ${count} pages. ${name} prints this size, paper and ink from ${limits.min} to ${limits.max} pages.`, fix });
   } else if (count % rules.pageMultiple !== 0) {
     add({ id: 'page-count', group: 'pages', title: 'Page count', status: 'fail', detail: `The book has ${count} pages; ${name} needs a multiple of ${rules.pageMultiple}.`, fix: input.supplied ? 'Add a blank page at the end of the document and make the PDF again.' : 'Build the interior again: blank pages are added automatically.' });
@@ -291,18 +421,18 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
   }
   add(insideBad.length === 0
     ? { id: 'margin-inside', group: 'margins', title: 'Inside (gutter) margin', status: 'pass', detail: `Smallest measured inside margin: ${fmtIn(worstInside)}. ${name} needs ${fmtIn(needInside)} for ${count} pages.` }
-    : { id: 'margin-inside', group: 'margins', title: 'Inside (gutter) margin', status: 'fail', detail: `On pages ${pageList(insideBad)} content comes closer to the spine than the ${fmtIn(needInside)} that ${name} needs for ${count} pages (smallest: ${fmtIn(worstInside)}).`, pages: first(insideBad), fix: 'Increase the inside margin in the design settings, or make the item on that page narrower.' });
+    : { id: 'margin-inside', group: 'margins', title: 'Inside (gutter) margin', status: 'fail', detail: `On pages ${pageList(insideBad)} content comes closer to the spine than the ${fmtIn(needInside)} that ${name} needs for ${count} pages (smallest: ${fmtIn(worstInside)}).`, pages: first(insideBad), fix: 'Make the inside margin larger under Book, Interior design, or make the item on that page narrower.' });
   add(outerBad.length === 0
     ? { id: 'margin-outer', group: 'margins', title: 'Top, bottom and outside margins', status: 'pass', detail: `Smallest measured margin: ${fmtIn(worstOuter)}. ${name} needs ${fmtIn(needOuter)}.` }
-    : { id: 'margin-outer', group: 'margins', title: 'Top, bottom and outside margins', status: 'fail', detail: `On pages ${pageList(outerBad)} content comes closer to the page edge than ${fmtIn(needOuter)} (smallest: ${fmtIn(worstOuter)}).`, pages: first(outerBad), fix: 'Increase the margin, or reduce the picture or table on that page.' });
+    : { id: 'margin-outer', group: 'margins', title: 'Top, bottom and outside margins', status: 'fail', detail: `On pages ${pageList(outerBad)} content comes closer to the page edge than ${fmtIn(needOuter)} (smallest: ${fmtIn(worstOuter)}).`, pages: first(outerBad), fix: 'Make the margins larger under Book, Interior design, or make the picture or table on that page smaller.' });
   if (format.bleed) {
     add(bleedShort.length === 0
       ? { id: 'bleed', group: 'margins', title: 'Bleed', status: 'pass', detail: `Pictures that run off the page extend ${fmtIn(rules.bleedIn)} past the trim.` }
-      : { id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `On pages ${pageList(bleedShort)} a picture leaves the page but stops short of the bleed edge, which can leave a white sliver after trimming.`, pages: first(bleedShort), fix: 'Mark the picture as a bleed picture so it is extended to the edge.' });
+      : { id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `On pages ${pageList(bleedShort)} a picture leaves the page but stops short of the bleed edge, which can leave a white sliver after trimming.`, pages: first(bleedShort), fix: BLEED_PICTURE_FIX });
   } else {
     const touching = report.pages.filter((p) => p.ink && (p.ink.x0 < p.trim.x0 + 1 || p.ink.x1 > p.trim.x1 - 1 || p.ink.y0 < p.trim.y0 + 1 || p.ink.y1 > p.trim.y1 - 1)).map((p) => p.number);
     if (touching.length) {
-      add({ id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `Content reaches the page edge on pages ${pageList(touching)} but this edition is set up without bleed.`, pages: first(touching), fix: 'Switch bleed on for this edition, or keep pictures inside the margins.' });
+      add({ id: 'bleed', group: 'margins', title: 'Bleed', status: 'fail', detail: `Content reaches the page edge on pages ${pageList(touching)} but this format is set up without bleed.`, pages: first(touching), fix: 'Tick "Pictures run to the page edge (bleed)" for this format under Book, Formats, or keep pictures inside the margins.' });
     }
   }
 
@@ -345,7 +475,7 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
     if (format.ink === 'bw') {
       add(colourful.length === 0
         ? { id: 'picture-colour', group: 'pictures', title: 'Pictures in a black and white book', status: 'pass', detail: 'All pictures are greyscale.' }
-        : { id: 'picture-colour', group: 'pictures', title: 'Pictures in a black and white book', status: 'warn', detail: `Colour pictures on pages ${pageList(colourful.map((i) => i.page))} will be printed in grey by the press.`, pages: first(colourful.map((i) => i.page)), fix: 'Switch on "Convert pictures to greyscale" in the design settings to see the real result.' });
+        : { id: 'picture-colour', group: 'pictures', title: 'Pictures in a black and white book', status: 'warn', detail: `Colour pictures on pages ${pageList(colourful.map((i) => i.page))} will be printed in grey by the press.`, pages: first(colourful.map((i) => i.page)), fix: 'Tick "Convert pictures to greyscale in black and white editions" under Book, Interior design, to see the real result.' });
     }
     const profiled = report.images.filter((i) => i.color.startsWith('icc-') || i.color === 'rgb' || i.color === 'cal-rgb' || i.color === 'lab');
     if (!fileRules.iccProfilesAllowed || report.pdfx) {
@@ -370,7 +500,8 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
     add({ id: 'text-colour', group: 'colour', title: 'Text colour', status: 'pass', detail: 'Text and line work use black or CMYK ink values only.' });
   } else {
     const pages = report.pages.filter((p) => p.colors.some((c) => offending.includes(c))).map((p) => p.number);
-    add({ id: 'text-colour', group: 'colour', title: 'Text colour', status: strict ? 'fail' : 'warn', detail: `Text or line work on pages ${pageList(pages)} uses ${offending.join(', ')} colour.`, pages: first(pages), fix: 'This usually comes from an SVG drawing. Export the drawing as a PNG picture instead.' });
+    const words = [...new Set(offending.map((f) => COLOUR_WORDS[f] ?? 'colours the printer cannot read'))];
+    add({ id: 'text-colour', group: 'colour', title: 'Text colour', status: strict ? 'fail' : 'warn', detail: `Text or line work on pages ${pageList(pages)} uses ${words.join(' and ')}, not plain black or printing inks (CMYK).`, pages: first(pages), fix: 'This usually comes from an SVG drawing. Export the drawing as a PNG picture instead.' });
   }
 
   // --- File --------------------------------------------------------------
@@ -409,45 +540,76 @@ export function preflightInterior(input: InteriorPreflightInput): PreflightRepor
   }
 
   // --- Book level ----------------------------------------------------------
-  checks.push(...bookChecks(spec, book, format, input.isbnRegister ?? null));
+  checks.push(...bookChecks(spec, book, format, input.isbnRegister ?? null, { otherPlatforms: input.otherPlatforms }));
   for (const w of input.buildWarnings ?? []) {
-    if (w.severity === 'info') continue;
-    add({ id: `build-${w.code}`, group: 'book', title: input.supplied ? 'Your own PDF' : 'Reported while building', status: w.severity === 'fail' ? 'fail' : 'warn', detail: w.message, nodeId: w.nodeId });
+    if (w.severity === 'info' && w.code !== 'empty-pages') continue;
+    add(remarkCheck(w, 'book', { supplied: Boolean(input.supplied) }));
   }
 
   const label = `${format.label || format.type} interior for ${name}`;
   return summarise(label.charAt(0).toUpperCase() + label.slice(1), 'interior', spec.platform, format.id, checks, input.now);
 }
 
-/** Checks that concern the book rather than the file: ISBN and language. */
-export function bookChecks(spec: PlatformSpec, book: Book, format: BookFormat, register: IsbnRegister | null): Check[] {
+/** "IngramSpark", "IngramSpark and Draft2Digital", "A, B and C". */
+const joinAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** Where ISBNs come from, for the advice on a missing one. */
+const OWN_ISBN = 'Choose one of your ISBNs under Publish, ISBNs. In Australia ISBNs are bought from Thorpe-Bowker (MyIdentifiers).';
+const OWN_ISBN_INSTEAD = 'To use your own, choose one of your ISBNs under Publish, ISBNs. In Australia ISBNs are bought from Thorpe-Bowker (MyIdentifiers).';
+
+/**
+ * The ISBN check of a format that has none, in the words of each platform:
+ * a Kindle ebook needs none, KDP and Draft2Digital offer a free ISBN that
+ * works only with them, and IngramSpark takes only an ISBN of your own.
+ */
+function missingIsbn(spec: PlatformSpec, format: BookFormat): Check {
+  const base = { id: 'isbn', group: 'book' as const, title: 'ISBN' };
+  if (spec.platform === 'kdp' && format.type === 'ebook') {
+    return { ...base, status: 'info', detail: 'No ISBN. A Kindle ebook does not need one. Nothing to do.' };
+  }
+  if (spec.platform === 'kdp') {
+    return { ...base, status: 'warn', detail: 'No ISBN. You can take a free one from KDP when you upload (it works only at Amazon) or use your own.', fix: OWN_ISBN_INSTEAD };
+  }
+  if (spec.platform === 'draft2digital') {
+    return { ...base, status: 'warn', detail: 'No ISBN. You can take a free one from Draft2Digital when you upload (it works only through Draft2Digital) or use your own.', fix: OWN_ISBN_INSTEAD };
+  }
+  return { ...base, status: 'fail', detail: `No ISBN. ${spec.displayName} needs your own ISBN before you can upload.`, fix: OWN_ISBN };
+}
+
+/** Checks that concern the book rather than the file: ISBN, language, title and author. */
+export function bookChecks(spec: PlatformSpec, book: Book, format: BookFormat, register: IsbnRegister | null, opts: { otherPlatforms?: PlatformSpec[] } = {}): Check[] {
   const out: Check[] = [];
   const name = spec.displayName;
   if (!format.isbn) {
-    out.push({
-      id: 'isbn', group: 'book', title: 'ISBN', status: 'warn',
-      detail: `This edition has no ISBN yet. ${spec.platform === 'ingramspark' ? 'IngramSpark needs your own ISBN.' : spec.platform === 'kdp' ? (format.type === 'ebook' ? 'A Kindle ebook does not need one.' : 'KDP can assign a free ISBN, which can then only be used at KDP.') : 'Draft2Digital can assign a free one.'}`,
-      fix: 'Assign an ISBN from your register in the ISBN manager.',
-    });
+    out.push(missingIsbn(spec, format));
   } else {
     const v = validateIsbn(format.isbn);
     out.push(v.valid
       ? { id: 'isbn', group: 'book', title: 'ISBN', status: 'pass', detail: `${v.isbn13} has a correct check digit.` }
-      : { id: 'isbn', group: 'book', title: 'ISBN', status: 'fail', detail: `The ISBN "${format.isbn}" is not valid: ${v.problem}`, fix: 'Correct it in the edition settings.' });
+      : { id: 'isbn', group: 'book', title: 'ISBN', status: 'fail', detail: `The ISBN "${format.isbn}" is not valid. ${v.problem}`, fix: 'Correct it under Book, Formats, or choose one of your ISBNs under Publish, ISBNs.' });
   }
   const problems = checkBookIsbns(register ?? { schema: 1, prefixes: [], records: [] }, {
     id: book.id, title: book.title,
     formats: book.formats.map((f) => ({ id: f.id, label: f.label, isbn: f.isbn, enabled: f.enabled })),
   }).filter((p) => /same ISBN|belongs|assigned/i.test(p.message));
-  for (const p of problems) out.push({ id: 'isbn-reuse', group: 'book', title: 'ISBN used twice', status: p.severity === 'fail' ? 'fail' : 'warn', detail: p.message, fix: 'Each format (ebook, paperback, hardcover) needs its own ISBN.' });
+  for (const p of problems) out.push({ id: 'isbn-reuse', group: 'book', title: 'ISBN used twice', status: p.severity === 'fail' ? 'fail' : 'warn', detail: p.message, fix: 'Each format (ebook, paperback, hardcover) needs its own ISBN. Choose another one under Publish, ISBNs.' });
   const lang = languageProblem(spec, format.type, book.language);
-  out.push(lang
-    ? { id: 'language', group: 'book', title: 'Language', status: 'fail', detail: lang, fix: spec.languages?.consequence || `Publish this edition through a platform that accepts the language, or check ${name}'s current language list.` }
-    : { id: 'language', group: 'book', title: 'Language', status: 'pass', detail: `${name} accepts books in this language (${book.language}).` });
+  if (lang) {
+    // Name the platforms that do take this kind of book in this language, so the advice can be followed.
+    const takers = (opts.otherPlatforms ?? [])
+      .filter((s) => s.platform !== spec.platform && (format.type === 'ebook' ? Boolean(s.ebook) : Boolean(s.print?.formats[format.type])) && !languageProblem(s, format.type, book.language))
+      .map((s) => s.displayName);
+    const fix = takers.length
+      ? `Untick ${name} for this format under Book, Formats, and sell it through ${joinAnd(takers)}.`
+      : `Untick ${name} for this format under Book, Formats. ${opts.otherPlatforms ? `No other platform in the app takes ${TYPE_PLURAL[format.type]} in ${languageInWords(book.language)}.` : 'Sell it through a platform that accepts the language.'}`;
+    out.push({ id: 'language', group: 'book', title: 'Language', status: 'fail', detail: lang, fix });
+  } else {
+    out.push({ id: 'language', group: 'book', title: 'Language', status: 'pass', detail: `${name} accepts ${TYPE_PLURAL[format.type]} in ${languageInWords(book.language)}.` });
+  }
   // A refused language already fails above; the direction matters only for a book the platform takes.
   if (!lang && format.type !== 'ebook' && readingDirection(book.language) === 'rtl') out.push(...rightToLeftChecks(spec, format));
-  if (!book.title.trim()) out.push({ id: 'title', group: 'book', title: 'Title', status: 'fail', detail: 'The book has no title.' });
-  if (!book.contributors.some((c) => c.name.trim())) out.push({ id: 'author', group: 'book', title: 'Author', status: 'fail', detail: 'The book has no author name.' });
+  if (!book.title.trim()) out.push({ id: 'title', group: 'book', title: 'Title', status: 'fail', detail: 'The book has no title.', fix: 'Type the title under Book, Details.' });
+  if (!book.contributors.some((c) => c.name.trim())) out.push({ id: 'author', group: 'book', title: 'Author', status: 'fail', detail: 'The book has no author name.', fix: "Type the author's name under Book, Details, People." });
   return out;
 }
 
@@ -463,14 +625,14 @@ function rightToLeftChecks(spec: PlatformSpec, format: BookFormat): Check[] {
   const type = format.type as 'paperback' | 'hardcover';
   const rules = rightToLeftRules(spec);
   if (!rules) {
-    return [{ id: 'right-to-left', group: 'book', title: 'Right-to-left book', status: 'warn', detail: `The ${name} spec file says nothing about books read from right to left.`, fix: `Ask ${name} how it wants the cover and the pages of a right-to-left book before you upload.` }];
+    return [{ id: 'right-to-left', group: 'book', title: 'Right-to-left book', status: 'warn', detail: `The app's rules for ${name} (Settings, Platform rules) say nothing about books read from right to left.`, fix: `Ask ${name} how it wants the cover and the pages of a right-to-left book before you upload.` }];
   }
   const out: Check[] = [];
   out.push(rules.formats.includes(type)
     ? { id: 'right-to-left', group: 'book', title: 'Right-to-left book', status: 'pass', detail: `${name} prints ${type}s that read from right to left.` }
     : { id: 'right-to-left', group: 'book', title: 'Right-to-left book', status: 'warn', detail: `${name} does not print ${type}s that read from right to left.`, fix: `Publish this ${type} through a platform that does, or offer only the ${rules.formats.join(' and ') || 'ebook'} at ${name}.` });
   if (rules.inks && !rules.inks.includes(format.ink)) {
-    out.push({ id: 'right-to-left-ink', group: 'book', title: 'Ink for a right-to-left book', status: 'warn', detail: `${name} does not offer ${INK_NAME[format.ink]} for books that read from right to left.`, fix: `Choose ${rules.inks.map((i) => INK_NAME[i]).join(' or ')} for this edition on the Book screen, under Editions.` });
+    out.push({ id: 'right-to-left-ink', group: 'book', title: 'Ink for a right-to-left book', status: 'warn', detail: `${name} does not offer ${INK_NAME[format.ink]} for books that read from right to left.`, fix: `Choose ${rules.inks.map((i) => INK_NAME[i]).join(' or ')} for this format under Book, Formats.` });
   }
   return out;
 }
@@ -535,7 +697,58 @@ export interface EpubPreflightInput {
   cover?: { info: ImageInfo; sizeBytes: number } | null;
   buildWarnings?: BuildWarning[];
   isbnRegister?: IsbnRegister | null;
+  /**
+   * The front cover picture the ebook cover was made from, when there is one:
+   * a small picture enlarged to the store's size looks blurred on the shop page.
+   */
+  coverSource?: EbookCoverSource | null;
+  /** The other platforms, so that a refused language can name one that takes the book. */
+  otherPlatforms?: PlatformSpec[];
   now?: Date;
+}
+
+/** The front cover picture of an ebook cover, and how much it had to be enlarged to fill the cover. */
+export interface EbookCoverSource {
+  /** File name of the picture, as chosen on the Cover screen. */
+  name: string;
+  widthPx: number;
+  heightPx: number;
+  /** The size of the finished ebook cover. */
+  coverWidthPx: number;
+  coverHeightPx: number;
+  /** The picture fills the whole front ("full") or its upper part only ("top"), as on the Cover screen. */
+  mode: 'full' | 'top';
+}
+
+/** Share of the cover height that a picture in the upper part fills (cover.typ, front-classic). */
+const TOP_PICTURE_SHARE = 0.55;
+
+/** The smallest picture that fills the cover without being enlarged, in pixels. */
+export function ebookCoverPictureNeeded(s: EbookCoverSource): { widthPx: number; heightPx: number } {
+  return { widthPx: s.coverWidthPx, heightPx: Math.round(s.mode === 'top' ? s.coverHeightPx * TOP_PICTURE_SHARE : s.coverHeightPx) };
+}
+
+/** How many times the picture is enlarged to fill the cover (1 or less: not enlarged). */
+export function ebookCoverEnlargement(s: EbookCoverSource): number {
+  if (s.widthPx <= 0 || s.heightPx <= 0) return 1;
+  const need = ebookCoverPictureNeeded(s);
+  return Math.max(need.widthPx / s.widthPx, need.heightPx / s.heightPx);
+}
+
+/**
+ * A remark about an ebook cover made from a picture smaller than the cover,
+ * or null when the picture is large enough. A picture up to a tenth smaller
+ * is fine on a screen; beyond that it looks soft, and much beyond, blurred.
+ */
+export function ebookCoverSourceProblem(s: EbookCoverSource): { detail: string; fix: string } | null {
+  const times = ebookCoverEnlargement(s);
+  if (times <= 1.1) return null;
+  const by = times < 1.95 ? `by ${Math.round((times - 1) * 100)} %` : `${Math.round(times * 10) / 10} times`;
+  const need = ebookCoverPictureNeeded(s);
+  return {
+    detail: `The front picture "${s.name}" is ${s.widthPx} x ${s.heightPx} pixels. To fill the ${s.coverWidthPx} x ${s.coverHeightPx} pixel ebook cover it was enlarged ${by}, so it will look ${times < 1.5 ? 'soft' : 'blurred'} on the shop page.`,
+    fix: `Use a larger original picture: at least ${need.widthPx} x ${need.heightPx} pixels. Choose it as the front picture on the Cover screen, then build the ebook again.`,
+  };
 }
 
 export function preflightEpub(input: EpubPreflightInput): PreflightReport {
@@ -545,11 +758,11 @@ export function preflightEpub(input: EpubPreflightInput): PreflightReport {
   const checks: Check[] = [];
   const add = (c: Check) => checks.push(c);
   if (!rules) {
-    add({ id: 'no-ebook', group: 'ebook', title: 'Ebooks', status: 'fail', detail: `The ${name} spec file has no ebook section.` });
+    add({ id: 'no-ebook', group: 'ebook', title: 'Ebooks', status: 'fail', detail: `The rules for ${name} have no part about ebooks, so this ebook cannot be checked for ${name}.`, fix: `Open Settings, Platform rules, press Open next to ${name} and correct your copy (or press "Go back to the file that came with the app"). Then build the ebook again.` });
     return summarise(`Ebook for ${name}`, 'ebook', spec.platform, format.id, checks, input.now);
   }
   if (!check.ran) {
-    add({ id: 'epubcheck', group: 'ebook', title: 'EPUBCheck', status: rules.epubCheckRequired ? 'fail' : 'warn', detail: check.problem ?? 'EPUBCheck could not be run.', fix: 'See Settings, Tools: EPUBCheck needs Java.' });
+    add({ id: 'epubcheck', group: 'ebook', title: 'EPUBCheck', status: rules.epubCheckRequired ? 'fail' : 'warn', detail: check.problem ?? 'EPUBCheck could not be run.', fix: check.todo ?? 'Press Rebuild on the ebook row to try again.' });
   } else if (check.passed) {
     add({ id: 'epubcheck', group: 'ebook', title: 'EPUBCheck', status: check.warnings ? 'warn' : 'pass', detail: `${check.checker || 'EPUBCheck'}: no errors${check.warnings ? `, ${check.warnings} warning${check.warnings === 1 ? '' : 's'}` : ' and no warnings'}.` });
   } else {
@@ -567,7 +780,7 @@ export function preflightEpub(input: EpubPreflightInput): PreflightReport {
   const cover = input.cover;
   const c = rules.cover;
   if (!cover) {
-    add({ id: 'cover', group: 'cover', title: 'Cover picture', status: 'warn', detail: `No ebook cover was found. ${name} asks for a separate cover of ${c.idealWidthPx} x ${c.idealHeightPx} pixels.`, fix: 'Create it in the Cover builder.' });
+    add({ id: 'cover', group: 'cover', title: 'Cover picture', status: 'warn', detail: `No ebook cover was found. ${name} asks for a separate cover of ${c.idealWidthPx} x ${c.idealHeightPx} pixels.`, fix: 'Design the cover on the Cover screen, then build the ebook again: the ebook cover is made with it.' });
   } else {
     const { width, height, format: type, color } = cover.info;
     const problems: string[] = [];
@@ -598,12 +811,18 @@ export function preflightEpub(input: EpubPreflightInput): PreflightReport {
       problems.push(`the recommended size is ${c.idealWidthPx} x ${c.idealHeightPx} pixels`);
       status = 'warn';
     }
-    add({ id: 'cover', group: 'cover', title: 'Cover picture', status, detail: problems.length ? `The cover is ${width} x ${height} pixels: ${problems.join('; ')}.` : `${width} x ${height} pixels, as ${name} recommends.`, fix: problems.length ? 'Export the ebook cover again from the Cover builder.' : undefined });
+    // The finished picture can have the right size and still be a small picture made larger: say so, as the print cover check does.
+    const small = input.coverSource ? ebookCoverSourceProblem(input.coverSource) : null;
+    if (status === 'pass' && small) {
+      add({ id: 'cover', group: 'cover', title: 'Cover picture', status: 'warn', detail: small.detail, fix: small.fix });
+    } else {
+      add({ id: 'cover', group: 'cover', title: 'Cover picture', status, detail: problems.length ? `The cover is ${width} x ${height} pixels: ${problems.join('; ')}.` : `${width} x ${height} pixels, as ${name} recommends.`, fix: problems.length ? 'Build the ebook again: the ebook cover is made again from the Cover screen design. If this stays, look at the front picture on the Cover screen.' : undefined });
+    }
   }
-  checks.push(...bookChecks(spec, book, format, input.isbnRegister ?? null));
+  checks.push(...bookChecks(spec, book, format, input.isbnRegister ?? null, { otherPlatforms: input.otherPlatforms }));
   for (const w of input.buildWarnings ?? []) {
-    if (w.severity === 'info' || w.code === 'no-cover' || w.code === 'epubcheck-missing') continue;
-    add({ id: `build-${w.code}`, group: 'book', title: 'Reported while building', status: w.severity === 'fail' ? 'fail' : 'warn', detail: w.message, nodeId: w.nodeId });
+    if ((w.severity === 'info' && w.code !== 'empty-pages') || w.code === 'no-cover' || w.code === 'epubcheck-missing' || w.code === 'ebook-cover-small') continue;
+    add(remarkCheck(w, 'book'));
   }
   return summarise(`Ebook for ${name}`, 'ebook', spec.platform, format.id, checks, input.now);
 }
@@ -630,6 +849,8 @@ export interface CoverPreflightInput {
   isbnRegister?: IsbnRegister | null;
   /** The file is a finished cover PDF of the publisher's own (from a designer), not made by the cover builder. */
   supplied?: SuppliedFile | null;
+  /** The other platforms, so that a refused language can name one that takes the book. */
+  otherPlatforms?: PlatformSpec[];
   now?: Date;
 }
 
@@ -713,7 +934,7 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
   if (supplied && (!input.interiorPages || input.interiorPages === g.pages)) {
     add({ id: 'cover-spine', group: 'cover', title: 'Spine width for this page count', status: 'info', detail: `${g.spineWidthIn} in for ${g.pages} pages (${g.spineBasis}).` });
   } else if (input.interiorPages && input.interiorPages !== g.pages) {
-    add({ id: 'cover-spine', group: 'cover', title: 'Spine and page count', status: 'fail', detail: `The cover was built for ${g.pages} pages, but the newest interior has ${input.interiorPages}. The spine width no longer matches.`, fix: spec.print!.formats[format.type as 'paperback' | 'hardcover']!.spine.mode === 'template' ? `Generate a new ${name} cover template for ${input.interiorPages} pages, enter its spine width, and build the cover again.` : 'Build the cover again.' });
+    add({ id: 'cover-spine', group: 'cover', title: 'Spine and page count', status: 'fail', detail: `The cover was built for ${g.pages} pages, but the newest inside pages have ${input.interiorPages}. The spine width no longer matches.`, fix: spec.print!.formats[format.type as 'paperback' | 'hardcover']!.spine.mode === 'template' ? `Make a new ${name} cover template for ${input.interiorPages} pages, type its spine width for this format under Book, Formats, and build the cover again.` : 'Build the cover again.' });
   } else {
     add({ id: 'cover-spine', group: 'cover', title: 'Spine width', status: 'pass', detail: `${g.spineWidthIn} in for ${g.pages} pages (${g.spineBasis}).` });
   }
@@ -737,7 +958,7 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
     else if (mag < 0.8 - 1e-6) add({ id: 'barcode', group: 'cover', title: 'Barcode', status: 'fail', detail: `The barcode is printed at ${Math.round(mag * 100)} %, below the 80 % that scanners need.` });
     else add({ id: 'barcode', group: 'cover', title: 'Barcode', status: 'pass', detail: `ISBN barcode at ${Math.round(mag * 100)} % size in pure black on white, inside the safe area of the back cover.` });
   } else if (rules.barcode.required) {
-    add({ id: 'barcode', group: 'cover', title: 'Barcode', status: 'fail', detail: `${name} needs a barcode on the back cover and this file has none.`, fix: 'Give the edition an ISBN and set the barcode to "draw the barcode" in the cover builder.' });
+    add({ id: 'barcode', group: 'cover', title: 'Barcode', status: 'fail', detail: `${name} needs a barcode on the back cover and this file has none.`, fix: format.isbn ? 'Choose "Draw the barcode" under Barcode on the Cover screen, then build the cover again.' : 'Choose an ISBN for this format under Publish, ISBNs, then build the cover again: the barcode is drawn from it.' });
   } else {
     add({ id: 'barcode', group: 'cover', title: 'Barcode', status: 'info', detail: rules.barcode.platformAdds ? `The file has no barcode; ${name} prints its own in the reserved area (${rules.barcode.widthIn} x ${rules.barcode.heightIn} in). Leave the "cover has a barcode" box unticked when uploading.` : 'The file has no barcode.' });
   }
@@ -750,8 +971,8 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
   const low = report.images.filter((i) => i.dpi + 1 < rules.minImageDpi);
   if (report.images.length) {
     add(low.length === 0
-      ? { id: 'picture-dpi', group: 'pictures', title: 'Picture resolution', status: 'pass', detail: `Cover pictures print at ${Math.min(...report.images.map((i) => Math.round(i.dpi)))} dpi or more (${name} asks for ${rules.minImageDpi}).` }
-      : { id: 'picture-dpi', group: 'pictures', title: 'Picture resolution', status: low.some((i) => i.dpi < rules.minImageDpi * 0.67) ? 'fail' : 'warn', detail: low.map((i) => `A picture of ${i.widthPx} x ${i.heightPx} pixels prints at ${Math.round(i.dpi)} dpi`).join('; ') + `. ${name} asks for ${rules.minImageDpi} dpi.`, fix: 'Use a larger original picture.' });
+      ? { id: 'picture-dpi', group: 'pictures', title: 'Picture size', status: 'pass', detail: `Cover pictures print at ${Math.min(...report.images.map((i) => Math.round(i.dpi)))} dpi or more (${name} asks for ${rules.minImageDpi}).` }
+      : { id: 'picture-dpi', group: 'pictures', title: 'Picture size', status: low.some((i) => i.dpi < rules.minImageDpi * 0.67) ? 'fail' : 'warn', detail: low.map((i) => `A picture of ${i.widthPx} x ${i.heightPx} pixels prints at ${Math.round(i.dpi)} dpi`).join('; ') + `. ${name} asks for ${rules.minImageDpi} dpi.`, fix: `Use a larger original picture: ${low.map((i) => `at least ${Math.ceil((i.widthPx * rules.minImageDpi) / Math.max(1, i.dpi))} x ${Math.ceil((i.heightPx * rules.minImageDpi) / Math.max(1, i.dpi))} pixels instead of ${i.widthPx} x ${i.heightPx}`).join('; ')}. Choose it on the Cover screen, then build the cover again.` });
   }
   const cmykOnly = rules.colorSpace === 'cmyk' || Boolean(report.pdfx);
   const badImages = report.images.filter((i) => !['gray', 'cmyk'].includes(i.color));
@@ -797,10 +1018,10 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
   if (supplied) {
     for (const c of checks) if (c.status !== 'pass' && c.status !== 'info' && SUPPLIED_COVER_FIX[c.id]) c.fix = SUPPLIED_COVER_FIX[c.id];
   }
-  checks.push(...bookChecks(spec, book, format, input.isbnRegister ?? null).filter((c) => c.id !== 'language' || c.status !== 'pass'));
+  checks.push(...bookChecks(spec, book, format, input.isbnRegister ?? null, { otherPlatforms: input.otherPlatforms }).filter((c) => c.id !== 'language' || c.status !== 'pass'));
   for (const w of input.buildWarnings ?? []) {
     if (w.severity === 'info') continue;
-    add({ id: `build-${w.code}`, group: 'cover', title: supplied ? 'Your own PDF' : 'Reported while building', status: w.severity === 'fail' ? 'fail' : 'warn', detail: w.message });
+    add({ ...remarkCheck(w, 'cover', { supplied: Boolean(supplied) }), nodeId: undefined });
   }
   const kindName = g.kind === 'paperback' ? 'cover' : g.kind === 'case-laminate' ? 'hardcover case' : 'dust jacket';
   const label = `${format.label || format.type} ${kindName} for ${name}`;
@@ -813,14 +1034,23 @@ export function preflightCover(input: CoverPreflightInput): PreflightReport {
 
 const STATUS_WORD: Record<CheckStatus, string> = { pass: 'OK  ', info: 'NOTE', warn: 'WARN', fail: 'FAIL' };
 
+/**
+ * The verdict on a file in one sentence: whether it may be uploaded, and how
+ * many things are left to fix or to look at.
+ */
+export function verdictText(report: Pick<PreflightReport, 'ready' | 'counts'>): string {
+  const { fail, warn, pass } = report.counts;
+  if (!report.ready) return `Not ready: ${fail} problem${fail === 1 ? '' : 's'} to fix before you upload.`;
+  if (warn) return `You can upload this file. ${warn} optional thing${warn === 1 ? '' : 's'} to look at.`;
+  return `Ready to upload: all ${pass} checks passed.`;
+}
+
 /** The report as plain text, for the exports folder and the command line. */
 export function formatPreflight(report: PreflightReport): string {
   const lines: string[] = [];
   lines.push(`Preflight: ${report.target}`);
   lines.push(`Checked ${report.createdAt.slice(0, 16).replace('T', ' ')} UTC`);
-  lines.push(report.ready
-    ? (report.counts.warn ? `Ready to upload, with ${report.counts.warn} thing${report.counts.warn === 1 ? '' : 's'} to look at.` : 'Ready to upload.')
-    : `Not ready: ${report.counts.fail} problem${report.counts.fail === 1 ? '' : 's'} to fix.`);
+  lines.push(verdictText(report));
   lines.push('');
   for (const c of report.checks) {
     lines.push(`[${STATUS_WORD[c.status]}] ${c.title}: ${c.detail}`);

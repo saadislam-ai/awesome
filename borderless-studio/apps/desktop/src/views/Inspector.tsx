@@ -2,14 +2,14 @@
  * The inspector beside the editor: details of the selected item, review of
  * tracked changes and typography, version history, and search across the book.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronRight, History, ListChecks, MessageSquare, RotateCcw, Search, SlidersHorizontal, Sparkles, SpellCheck, X } from 'lucide-react';
 import {
-  KIND_TITLES, STATUSES, applyAllChanges, applyEdits, changeResult, findDashes, parseCritic, replaceInProject, searchProject, summariseEdits,
+  KIND_TITLES, STATUSES, applyAllChanges, applyEdits, buildPattern, changeResult, findDashes, parseCritic, placeInBook, replaceInProject, searchProject, searchText, summariseEdits,
   typographyEdits, type BinderNode, type CriticSpan, type DocStatus, type SearchMatch, type SnapshotInfo,
 } from '@borderless/core';
 import { useStore } from '../state/store';
-import { Field, Modal, fmtNumber } from '../ui/kit';
+import { Field, Modal, Seg, fmtNumber } from '../ui/kit';
 import type { EditorHandle } from '../editor/MarkdownEditor';
 import type { SpellStatus } from '../editor/spell';
 import { CheckPanel } from './CheckPanel';
@@ -18,7 +18,12 @@ import { AssistantPanel } from './AssistantPanel';
 export type InspectorTab = 'details' | 'review' | 'check' | 'assistant' | 'history' | 'search';
 
 interface Props {
+  /** The item chosen in the binder. */
   node: BinderNode | null;
+  /** The item whose text is open in the editor: the chosen item, or the only scene of a chapter made of one scene. */
+  doc: BinderNode | null;
+  /** Ctrl or Cmd + F in the editor opens Search for this document, with the selected words; Ctrl or Cmd + Shift + H for the whole book. */
+  find: { query: string; n: number; scope: 'doc' | 'book' } | null;
   tab: InspectorTab;
   onTab(t: InspectorTab): void;
   editor: React.RefObject<EditorHandle | null>;
@@ -35,7 +40,7 @@ interface Props {
 }
 
 export function Inspector(props: Props) {
-  const { node, tab } = props;
+  const { node, doc, tab } = props;
   const pending = useMemo(() => parseCritic(props.text).filter((s) => s.kind !== 'highlight').length, [props.text]);
   return (
     <div className="pane inspector">
@@ -48,16 +53,16 @@ export function Inspector(props: Props) {
           <button aria-label={`Check${props.misspelled.size > 0 ? `, ${props.misspelled.size} words marked` : ''}`} aria-pressed={tab === 'check'} className={tab === 'check' ? 'on' : ''} onClick={() => props.onTab('check')} title="Spelling, style and consistency"><SpellCheck size={14} /><span className="lbl">Check</span>{props.misspelled.size > 0 && <span className="count">{props.misspelled.size}</span>}</button>
           <button aria-label="Assistant" aria-pressed={tab === 'assistant'} className={tab === 'assistant' ? 'on' : ''} onClick={() => props.onTab('assistant')} title="Writing assistant (optional, off unless you switch it on)"><Sparkles size={14} /><span className="lbl">Assistant</span></button>
           <button aria-label="History" aria-pressed={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={() => props.onTab('history')} title="Earlier versions"><History size={14} /><span className="lbl">History</span></button>
-          <button aria-label="Search" aria-pressed={tab === 'search'} className={tab === 'search' ? 'on' : ''} onClick={() => props.onTab('search')} title="Search the whole book"><Search size={14} /><span className="lbl">Search</span></button>
+          <button aria-label="Search" aria-pressed={tab === 'search'} className={tab === 'search' ? 'on' : ''} onClick={() => props.onTab('search')} title="Search this document (Ctrl or Cmd + F) or the whole book (Ctrl or Cmd + Shift + H)"><Search size={14} /><span className="lbl">Search</span></button>
         </div>
       </div>
       <div className="scroll">
-        {tab === 'details' && (node ? <Details node={node} words={props.words} /> : <div className="dim">Select an item in the binder.</div>)}
+        {tab === 'details' && (node ? <Details node={node} doc={doc} words={props.words} /> : <div className="dim">Select an item in the binder.</div>)}
         {tab === 'review' && <Review {...props} />}
-        {tab === 'history' && (node?.file ? <Snapshots node={node} editor={props.editor} onReload={props.onReload} /> : <div className="dim">Open a document to see its earlier versions.</div>)}
+        {tab === 'history' && (doc?.file ? <Snapshots node={doc} editor={props.editor} onReload={props.onReload} /> : <div className="dim">Open a document to see its earlier versions.</div>)}
         {tab === 'check' && <CheckPanel text={props.text} editor={props.editor} misspelled={props.misspelled} spellStatus={props.spellStatus} />}
-        {tab === 'assistant' && (node?.file ? <AssistantPanel editor={props.editor} selectionWords={props.selectionWords} onReview={() => props.onTab('review')} /> : <div className="dim">Open a document to use the assistant.</div>)}
-        {tab === 'search' && <SearchPanel editor={props.editor} onReload={props.onReload} />}
+        {tab === 'assistant' && (doc?.file ? <AssistantPanel editor={props.editor} selectionWords={props.selectionWords} onReview={() => props.onTab('review')} /> : <div className="dim">Open a document to use the assistant.</div>)}
+        {tab === 'search' && <SearchPanel editor={props.editor} onReload={props.onReload} doc={doc} text={props.text} find={props.find} />}
       </div>
     </div>
   );
@@ -65,15 +70,19 @@ export function Inspector(props: Props) {
 
 /* ------------------------------------------------------------------ */
 
-function Details({ node, words }: { node: BinderNode; words: number }) {
+function Details({ node, doc, words }: { node: BinderNode; doc: BinderNode | null; words: number }) {
   const project = useStore((s) => s.project)!;
   const touch = useStore((s) => s.touch);
   const toastError = useStore((s) => s.toastError);
   useStore((s) => s.rev);
-  const patch = (p: Partial<BinderNode>) =>
-    void project.updateNode(node.id, p).then(touch, (e) => toastError('The change to this document\'s details could not be saved.', e));
-  const isDoc = Boolean(node.file);
-  const target = node.target ?? 0;
+  const patchNode = (id: string, p: Partial<BinderNode>) =>
+    void project.updateNode(id, p).then(touch, (e) => toastError('The change to this document\'s details could not be saved.', e));
+  const patch = (p: Partial<BinderNode>) => patchNode(node.id, p);
+  // A chapter made of one scene shows the chapter's details and, under them, those of its text.
+  const text = doc && doc.id !== node.id ? doc : node;
+  const patchText = (p: Partial<BinderNode>) => patchNode(text.id, p);
+  const isDoc = Boolean(text.file);
+  const target = text.target ?? 0;
   return (
     <>
       <Field label="Title">
@@ -86,7 +95,7 @@ function Details({ node, words }: { node: BinderNode; words: number }) {
       )}
       <div className="row wrap">
         <span className="badge">{KIND_TITLES[node.kind] ?? (node.type === 'doc' ? 'Scene' : node.type)}</span>
-        {node.generated && !node.file && <span className="badge accent">Generated from book details</span>}
+        {node.generated && <span className="badge accent">Built automatically from the book details</span>}
       </div>
       {node.type === 'chapter' && (
         <label className="check">
@@ -103,24 +112,24 @@ function Details({ node, words }: { node: BinderNode; words: number }) {
           <input className="input" key={node.id + 'src'} defaultValue={String(node.data?.source ?? '')} onBlur={(e) => patch({ data: { ...(node.data ?? {}), source: e.target.value } })} />
         </Field>
       )}
-      {isDoc && (
+      {isDoc && !node.generated && (
         <>
           <Field label="Status">
-            <select className="select" value={node.status ?? 'draft'} onChange={(e) => patch({ status: e.target.value as DocStatus })}>
+            <select className="select" value={text.status ?? 'draft'} onChange={(e) => patchText({ status: e.target.value as DocStatus })}>
               {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
             </select>
           </Field>
           <Field label="Point of view">
-            <input className="input" key={node.id + 'pov'} defaultValue={node.pov ?? ''} onBlur={(e) => patch({ pov: e.target.value })} placeholder="Whose eyes are we seeing through?" />
+            <input className="input" key={text.id + 'pov'} defaultValue={text.pov ?? ''} onBlur={(e) => patchText({ pov: e.target.value })} placeholder="Whose eyes are we seeing through?" />
           </Field>
           <Field label="Synopsis" hint="Shown on the index card for this document.">
-            <textarea className="textarea" rows={4} key={node.id + 'syn'} defaultValue={node.synopsis ?? ''} onBlur={(e) => patch({ synopsis: e.target.value })} />
+            <textarea className="textarea" rows={4} key={text.id + 'syn'} defaultValue={text.synopsis ?? ''} onBlur={(e) => patchText({ synopsis: e.target.value })} />
           </Field>
           <Field label="Labels" hint="Separate with commas.">
-            <input className="input" key={node.id + 'lab'} defaultValue={(node.labels ?? []).join(', ')} onBlur={(e) => patch({ labels: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+            <input className="input" key={text.id + 'lab'} defaultValue={(text.labels ?? []).join(', ')} onBlur={(e) => patchText({ labels: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
           </Field>
           <Field label="Word target for this document">
-            <input className="input" type="number" min={0} step={100} key={node.id + 'tgt'} defaultValue={target || ''} onBlur={(e) => patch({ target: Number(e.target.value) || 0 })} />
+            <input className="input" type="number" min={0} step={100} key={text.id + 'tgt'} defaultValue={target || ''} onBlur={(e) => patchText({ target: Number(e.target.value) || 0 })} />
           </Field>
           {target > 0 && (
             <div>
@@ -147,7 +156,9 @@ function spanPreview(s: CriticSpan) {
 function Review(props: Props) {
   const project = useStore((s) => s.project)!;
   const toast = useStore((s) => s.toast);
+  const toastError = useStore((s) => s.toastError);
   const { text, editor } = props;
+  const [askAll, setAskAll] = useState<{ accept: boolean; count: number } | null>(null);
   const style = project.book.style;
   const spans = useMemo(() => parseCritic(text).filter((s) => s.kind !== 'highlight'), [text]);
   const changes = spans.filter((s) => s.kind !== 'comment');
@@ -156,7 +167,8 @@ function Review(props: Props) {
   const dashes = useMemo(() => (style.dashPolicy.mode === 'allow' ? [] : findDashes(text, style.dashPolicy.includeTypedHyphens)), [text, style]);
   const [dashIndex, setDashIndex] = useState(0);
 
-  if (!props.node?.file) return <div className="dim">Open a document to review its changes.</div>;
+  const doc = props.doc;
+  if (!doc?.file) return <div className="dim">Open a document to review its changes.</div>;
 
   const resolve = (s: CriticSpan, accept: boolean) => {
     const view = editor.current?.view();
@@ -164,7 +176,26 @@ function Review(props: Props) {
     const insert = s.kind === 'comment' ? '' : changeResult(s, accept);
     view.dispatch({ changes: { from: s.start, to: s.kind === 'comment' ? s.end : s.endWithMeta, insert }, userEvent: 'input.review' });
   };
-  const resolveAll = (accept: boolean) => editor.current?.setText(applyAllChanges(text, accept));
+  /** Accept or reject every tracked change, after keeping the text as it is now as a version in History. */
+  const resolveAll = async (accept: boolean) => {
+    setAskAll(null);
+    const handle = editor.current;
+    if (!handle) return;
+    try {
+      await handle.flush();
+      await project.snapshotDoc(doc.id, accept ? 'before accept all' : 'before reject all');
+    } catch (e) {
+      toastError('Nothing was changed, because a version of the text as it is now could not be kept first.', e);
+      return;
+    }
+    const now = handle.getText();
+    const count = parseCritic(now).filter((s) => s.kind !== 'highlight' && s.kind !== 'comment').length;
+    handle.setText(applyAllChanges(now, accept));
+    toast(
+      'ok',
+      `${count === 1 ? 'The change was' : `${count} changes were`} ${accept ? 'accepted' : 'rejected'}. Undo (Ctrl or Cmd + Z) brings back the suggestion${count === 1 ? '' : 's'}, and the text as it was is kept in the History tab.`,
+    );
+  };
   const clean = (asSuggestions: boolean) => {
     if (edits.length === 0) return;
     editor.current?.setText(applyEdits(text, edits, asSuggestions));
@@ -211,8 +242,8 @@ function Review(props: Props) {
         <h3 className="grow">Tracked changes</h3>
         {changes.length > 0 && (
           <>
-            <button className="btn small" onClick={() => resolveAll(true)}>Accept all</button>
-            <button className="btn small" onClick={() => resolveAll(false)}>Reject all</button>
+            <button className="btn small" onClick={() => setAskAll({ accept: true, count: changes.length })}>Accept all</button>
+            <button className="btn small" onClick={() => setAskAll({ accept: false, count: changes.length })}>Reject all</button>
           </>
         )}
       </div>
@@ -238,6 +269,28 @@ function Review(props: Props) {
           </div>
         </div>
       ))}
+      {askAll && (
+        <Modal
+          title={askAll.accept ? `Accept all ${askAll.count} suggested change${askAll.count === 1 ? '' : 's'}?` : `Reject all ${askAll.count} suggested change${askAll.count === 1 ? '' : 's'}?`}
+          onClose={() => setAskAll(null)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setAskAll(null)}>Cancel</button>
+              <button className="btn primary" onClick={() => void resolveAll(askAll.accept)}>
+                {askAll.accept ? 'Accept all' : 'Reject all'} {askAll.count}
+              </button>
+            </>
+          }
+        >
+          <p>
+            {askAll.accept
+              ? `Every suggested change in this document becomes part of the text: ${askAll.count} in all.`
+              : `Every suggested change in this document is dropped and the text stays as it was before them: ${askAll.count} in all.`}
+            {' '}Comments stay.
+          </p>
+          <p className="dim">A version of the text as it is now is kept first, so you can bring it back from the History tab.</p>
+        </Modal>
+      )}
     </>
   );
 }
@@ -329,12 +382,22 @@ function Snapshots({ node, editor, onReload }: { node: BinderNode; editor: Props
 
 /* ------------------------------------------------------------------ */
 
-function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload(): void }) {
+type SearchScope = 'doc' | 'book';
+
+/**
+ * Search. "This document" searches the open text as it is in the editor
+ * (Ctrl or Cmd + F opens it there, with the selected words); "Whole book"
+ * searches every document. Each result is a button that shows the words in
+ * the editor; Enter in the search box shows the next one, Shift + Enter the
+ * one before.
+ */
+function SearchPanel({ editor, onReload, doc, text, find }: { editor: Props['editor']; onReload(): void; doc: BinderNode | null; text: string; find: Props['find'] }) {
   const project = useStore((s) => s.project)!;
   const selectDoc = useStore((s) => s.selectDoc);
   const toast = useStore((s) => s.toast);
   const toastError = useStore((s) => s.toastError);
-  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<SearchScope>(find?.scope ?? (doc?.file ? 'doc' : 'book'));
+  const [query, setQuery] = useState(find?.query ?? '');
   const [replacement, setReplacement] = useState('');
   const [regex, setRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -343,8 +406,45 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | undefined>();
   const [confirm, setConfirm] = useState(false);
+  const [current, setCurrent] = useState(-1);
+  const box = useRef<HTMLInputElement>(null);
+  const inDoc = scope === 'doc' && Boolean(doc?.file);
+
+  // Ctrl or Cmd + F: this document, the selected words, the cursor in the box.
+  useEffect(() => {
+    if (!find) return;
+    setScope(find.scope);
+    if (find.query) setQuery(find.query);
+    window.setTimeout(() => {
+      box.current?.focus();
+      box.current?.select();
+    }, 0);
+  }, [find?.n]);
+  useEffect(() => {
+    if (!find) box.current?.focus();
+  }, []);
 
   const run = async () => {
+    setCurrent(-1);
+    if (inDoc && doc) {
+      if (!query) {
+        setMatches([]);
+        setTotal(0);
+        setError(undefined);
+        return;
+      }
+      try {
+        const r = searchText(editor.current?.getText() ?? text, buildPattern({ query, regex, caseSensitive, wholeWord }), doc.id, doc.title, 400);
+        setMatches(r.matches);
+        setTotal(r.total);
+        setError(undefined);
+      } catch (e) {
+        setMatches([]);
+        setTotal(0);
+        setError(`This is not a valid search pattern: ${(e as Error).message}`);
+      }
+      return;
+    }
     await editor.current?.flush();
     const r = await searchProject(project, { query, regex, caseSensitive, wholeWord, limit: 400 });
     setMatches(r.matches);
@@ -355,14 +455,52 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
     const t = window.setTimeout(() => void run(), 260);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, regex, caseSensitive, wholeWord]);
+  }, [query, regex, caseSensitive, wholeWord, scope, doc?.id, inDoc ? text : '']);
+
+  const show = (m: SearchMatch, i: number) => {
+    setCurrent(i);
+    // In the open document the words are shown at once; in another one, that document opens first.
+    if (inDoc || m.nodeId === doc?.id) editor.current?.reveal(m.from, m.to);
+    else selectDoc(m.nodeId, { nodeId: m.nodeId, from: m.from, to: m.to });
+  };
+  const onBoxKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || matches.length === 0) return;
+    e.preventDefault();
+    const i = current < 0 ? (e.shiftKey ? matches.length - 1 : 0) : (current + (e.shiftKey ? -1 : 1) + matches.length) % matches.length;
+    show(matches[i], i);
+    // The words are shown in the editor; the cursor stays in the box for the next Enter.
+    window.setTimeout(() => box.current?.focus(), 0);
+  };
 
   const replaceAll = async () => {
     setConfirm(false);
+    if (inDoc && doc) {
+      const handle = editor.current;
+      if (!handle) return;
+      try {
+        await handle.flush();
+        await project.snapshotDoc(doc.id, 'before replace');
+        const pattern = buildPattern({ query, regex, caseSensitive, wholeWord });
+        const now = handle.getText();
+        let count = 0;
+        const next = now.replace(pattern, (...args) => {
+          count++;
+          if (!regex) return replacement;
+          const groups = args.slice(1, -2) as (string | undefined)[];
+          return replacement.replace(/\$(\d)/g, (_, d: string) => groups[Number(d) - 1] ?? '');
+        });
+        if (count > 0) handle.setText(next);
+        toast('ok', `${count} replacement${count === 1 ? '' : 's'} in this document. Undo (Ctrl or Cmd + Z) brings the text back.`);
+        await run();
+      } catch (e) {
+        toastError('Nothing was replaced.', e);
+      }
+      return;
+    }
     await editor.current?.flush();
     try {
       const r = await replaceInProject(project, { query, regex, caseSensitive, wholeWord }, replacement);
-      toast('ok', `${r.replacements} replacement${r.replacements === 1 ? '' : 's'} in ${r.documentsChanged} document${r.documentsChanged === 1 ? '' : 's'}. Each changed document has a "before replace" snapshot.`);
+      toast('ok', `${r.replacements} replacement${r.replacements === 1 ? '' : 's'} in ${r.documentsChanged} document${r.documentsChanged === 1 ? '' : 's'}. Each changed document has a "before replace" version in History.`);
       onReload();
       await run();
     } catch (e) {
@@ -371,18 +509,37 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
   };
 
   const groups = useMemo(() => {
-    const g: { nodeId: string; title: string; items: SearchMatch[] }[] = [];
-    for (const m of matches) {
+    const g: { nodeId: string; title: string; items: { m: SearchMatch; i: number }[] }[] = [];
+    matches.forEach((m, i) => {
       const last = g[g.length - 1];
-      if (last && last.nodeId === m.nodeId) last.items.push(m);
-      else g.push({ nodeId: m.nodeId, title: m.title, items: [m] });
-    }
+      if (last && last.nodeId === m.nodeId) last.items.push({ m, i });
+      else g.push({ nodeId: m.nodeId, title: placeInBook(project.binder, m.nodeId).join(', ') || m.title, items: [{ m, i }] });
+    });
     return g;
-  }, [matches]);
+  }, [matches, project]);
 
+  const where = inDoc ? 'this document' : 'the whole book';
   return (
     <>
-      <input className={`input${error ? ' invalid' : ''}`} autoFocus placeholder="Search the whole book" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search the whole book" />
+      <Seg<SearchScope>
+        value={inDoc ? 'doc' : 'book'}
+        onChange={(s) => setScope(s)}
+        label="Where to search"
+        options={[
+          ...(doc?.file ? [{ value: 'doc' as const, label: 'This document', title: 'Search the open document (Ctrl or Cmd + F)' }] : []),
+          { value: 'book', label: 'Whole book', title: 'Search every chapter, scene and page (Ctrl or Cmd + Shift + H)' },
+        ]}
+      />
+      <input
+        ref={box}
+        className={`input${error ? ' invalid' : ''}`}
+        placeholder={inDoc ? 'Search this document' : 'Search the whole book'}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={onBoxKey}
+        aria-label={inDoc ? 'Search this document' : 'Search the whole book'}
+        title="Enter shows the next match, Shift + Enter the one before"
+      />
       <div className="row wrap">
         <label className="check small"><input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} /> Regular expression</label>
         <label className="check small"><input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> Match case</label>
@@ -393,22 +550,30 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
         <button className="btn" disabled={!query || total === 0 || Boolean(error)} onClick={() => setConfirm(true)}>Replace all</button>
       </div>
       {error && <div className="notice fail small">{error}</div>}
-      {query && !error && <div className="small dim">{total === 0 ? 'No matches.' : `${fmtNumber(total)} match${total === 1 ? '' : 'es'} in ${groups.length} document${groups.length === 1 ? '' : 's'}${total > matches.length ? ` (showing the first ${matches.length})` : ''}`}</div>}
+      {query && !error && (
+        <div className="small dim" role="status">
+          {total === 0
+            ? `No matches in ${where}.`
+            : inDoc
+              ? `${current >= 0 ? `${fmtNumber(current + 1)} of ` : ''}${fmtNumber(total)} match${total === 1 ? '' : 'es'} in this document${total > matches.length ? ` (showing the first ${matches.length})` : ''}`
+              : `${fmtNumber(total)} match${total === 1 ? '' : 'es'} in ${groups.length} document${groups.length === 1 ? '' : 's'}${total > matches.length ? ` (showing the first ${matches.length})` : ''}`}
+        </div>
+      )}
       <div>
         {groups.map((g) => (
           <div key={g.nodeId}>
-            <div className="search-doc">{g.title} <span className="faint">({g.items.length})</span></div>
-            {g.items.map((m, i) => (
-              <div className="search-hit selectable" key={i} onClick={() => selectDoc(m.nodeId, { nodeId: m.nodeId, from: m.from, to: m.to })}>
+            {!inDoc && <div className="search-doc">{g.title} <span className="faint">({g.items.length})</span></div>}
+            {g.items.map(({ m, i }) => (
+              <button type="button" className={`search-hit${i === current ? ' on' : ''}`} key={i} onClick={() => show(m, i)}>
                 {m.excerpt.slice(0, m.excerptFrom)}<mark>{m.excerpt.slice(m.excerptFrom, m.excerptTo)}</mark>{m.excerpt.slice(m.excerptTo)}
-              </div>
+              </button>
             ))}
           </div>
         ))}
       </div>
       {confirm && (
         <Modal
-          title="Replace in the whole book?"
+          title={inDoc ? 'Replace in this document?' : 'Replace in the whole book?'}
           onClose={() => setConfirm(false)}
           footer={
             <>
@@ -417,8 +582,12 @@ function SearchPanel({ editor, onReload }: { editor: Props['editor']; onReload()
             </>
           }
         >
-          <p>This replaces {fmtNumber(total)} match{total === 1 ? '' : 'es'} of <b className="selectable">{query}</b> with <b className="selectable">{replacement || '(nothing)'}</b> in {groups.length} document{groups.length === 1 ? '' : 's'}.</p>
-          <p className="dim">A snapshot of every changed document is saved first, so you can restore any of them from the History tab.</p>
+          {inDoc ? (
+            <p>This replaces {fmtNumber(total)} match{total === 1 ? '' : 'es'} of <b className="selectable">{query}</b> with <b className="selectable">{replacement || '(nothing)'}</b> in this document.</p>
+          ) : (
+            <p>This replaces {fmtNumber(total)} match{total === 1 ? '' : 'es'} of <b className="selectable">{query}</b> with <b className="selectable">{replacement || '(nothing)'}</b> in {groups.length} document{groups.length === 1 ? '' : 's'}.</p>
+          )}
+          <p className="dim">A version of every changed document is kept first, so you can bring any of them back from the History tab.</p>
         </Modal>
       )}
     </>

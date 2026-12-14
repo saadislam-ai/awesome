@@ -70,10 +70,28 @@
   size
 }
 
+// The top edge of a line of type: the font's own cap height, unless the font states one far below its
+// real capitals. Special Elite states 0.35 em for capitals 0.69 em tall, which would set its lines on top
+// of each other; its real height is measured instead, so the line spacing follows the face. Needs context.
+#let line-top(font) = {
+  let stated = measure(text(font: font, size: 100pt, top-edge: "cap-height", bottom-edge: "baseline", "H")).height
+  let real = measure(text(font: font, size: 100pt, top-edge: "bounds", bottom-edge: "baseline", "H")).height
+  if stated < real * 0.85 { real / 100pt * 1em } else { "cap-height" }
+}
+
+// Small capitals for a face that has none of its own: the lower case letters become smaller capitals.
+#let scaled-caps(body) = {
+  show regex("\p{Ll}+"): m => text(size: 0.8em, upper(m))
+  body
+}
+
 #let title-text(spec, s) = {
   let c = spec.fonts.titleCase
   if c == "upper" { text(tracking: 0.04em, upper(s)) }
-  else if c == "small-caps" { text(tracking: 0.05em, smallcaps(s)) }
+  else if c == "small-caps" {
+    if spec.fonts.at("titleSmallCaps", default: true) { text(tracking: 0.05em, smallcaps(s)) }
+    else { text(tracking: 0.05em, scaled-caps(s)) }
+  }
   else { s }
 }
 
@@ -89,7 +107,7 @@
     fit(width, height, cap, 12pt, size => block(width: width, {
       set align(align-to)
       set par(leading: 0.28em, justify: false)
-      set text(font: font, fill: colour, hyphenate: false, lang: spec.lang)
+      set text(font: font, fill: colour, hyphenate: false, lang: spec.lang, top-edge: line-top(font))
       text(size: size, weight: weight, title-text(spec, f.title))
       if f.subtitle != "" {
         v(size * 0.42, weak: false)
@@ -224,7 +242,7 @@
     let foot = if mark != none { 0pt } else { head }
     // Each part of the row keeps the direction of the book's language.
     let dir = if spec.dir == "rtl" { rtl } else { ltr }
-    let set-in(size, body) = text(font: spec.fonts.title, size: size, fill: colour, top-edge: "cap-height", bottom-edge: "baseline", hyphenate: false, dir: dir, body)
+    let set-in(size, body) = text(font: spec.fonts.title, size: size, fill: colour, top-edge: line-top(spec.fonts.title), bottom-edge: "baseline", hyphenate: false, dir: dir, body)
     let author(size) = set-in(size * 0.8, text(tracking: 0.05em, upper(sp.author)))
     let title(size) = set-in(size, title-text(spec, sp.title))
     let imprint(size) = set-in(size * 0.7, text(tracking: 0.05em, upper(sp.imprint)))
@@ -273,7 +291,7 @@
   let inset-x = s.w * 0.04
   let tw = w - 2 * inset-x * 1in
   let body(size) = block(width: tw, {
-    set text(font: spec.fonts.body, size: size, fill: colour, lang: spec.lang, hyphenate: b.align == "justify")
+    set text(font: spec.fonts.body, size: size, fill: colour, lang: spec.lang, hyphenate: b.align == "justify", top-edge: line-top(spec.fonts.body))
     set par(leading: 0.62em, justify: b.align == "justify")
     set align(start-side(spec))
     if b.headline != "" {
@@ -357,7 +375,7 @@
   let h = r.h * 1in
   at(r.x, r.y, box(width: w, height: h, inset: (x: w * 0.08, y: h * 0.04),
     fit(w * 0.84, h * 0.9, 10.5pt, 7.5pt, size => block(width: w * 0.84, {
-      set text(font: spec.fonts.body, size: size, fill: col(spec, spec.colors.backText), lang: spec.lang)
+      set text(font: spec.fonts.body, size: size, fill: col(spec, spec.colors.backText), lang: spec.lang, top-edge: line-top(spec.fonts.body))
       set par(leading: 0.62em, justify: true)
       set align(start-side(spec))
       paragraphs(paras)
@@ -371,6 +389,10 @@
   let outline(r, stroke) = at(r.x, r.y, rect(width: r.w * 1in, height: r.h * 1in, fill: none, stroke: stroke))
   let shade(r, c) = at(r.x, r.y, rect(width: r.w * 1in, height: r.h * 1in, fill: c, stroke: none))
   let red = rgb(220, 40, 60)
+  // An ebook cover is the front alone: nothing is cut off or folded, so only the area to keep text inside is shown.
+  if spec.at("only", default: none) == "front" {
+    return outline(p.safeFront, (paint: rgb(0, 150, 90), thickness: 0.6pt, dash: "dashed"))
+  }
   // Bleed or wrap: everything outside the trim lines is cut off or folded away.
   let t = p.trim
   let a = spec.full

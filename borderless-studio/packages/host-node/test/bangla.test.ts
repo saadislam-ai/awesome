@@ -78,7 +78,8 @@ describe('a Bangla book', () => {
     expect(kdp.ready).toBe(false);
     const language = kdp.checks.find((c) => c.id === 'language')!;
     expect(language.status).toBe('fail');
-    expect(language.detail).toMatch(/does not list "bn"/);
+    expect(language.detail).toMatch(/^Amazon KDP does not accept paperbacks in Bangla\./);
+    expect(language.fix).toBe('Untick Amazon KDP for this format under Book, Formats, and sell it through IngramSpark.');
   });
 
   it('becomes a valid EPUB marked as Bangla, even though its file name is not plain ASCII', () => {

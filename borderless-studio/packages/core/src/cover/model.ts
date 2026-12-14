@@ -89,7 +89,14 @@ export const CoverDesignSchema = z.object({
       headline: z.string().default(''),
       /** Back cover text. Blank lines separate paragraphs; *italic* and **bold** work. */
       blurb: z.string().default(''),
+      /**
+       * Where the back cover text came from: typed on the Cover screen, a copy of the listing
+       * description (kept in step with it until it is changed here), or left empty on purpose.
+       */
+      blurbFrom: z.enum(['typed', 'listing', 'none']).default('typed'),
       bio: z.string().default(''),
+      /** Where "About the author" came from: typed here, the About the Author page, the listing, or left empty on purpose. */
+      bioFrom: z.enum(['typed', 'about-page', 'listing', 'none']).default('typed'),
       showImprint: z.boolean().default(true),
       showWebsite: z.boolean().default(true),
       /** The publisher logo beside the imprint name at the foot of the back cover. */

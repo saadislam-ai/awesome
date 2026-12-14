@@ -274,7 +274,16 @@ export const useStore = create<State>((set, get) => ({
       void persist(host, next).catch(() => undefined);
       // The daily safety net: one backup a day when the book has changed. A failure is reported, never hidden.
       if (settings.backup.auto) {
-        void autoBackupIfDue(project, settings.backup.dir || library.backupsDir, { keep: settings.backup.keep }).catch((e) => {
+        const backupDir = settings.backup.dir || library.backupsDir;
+        void autoBackupIfDue(project, backupDir, { keep: settings.backup.keep }).then((made) => {
+          // Library lane: once, after the first automatic backup, ask for a place off this drive when the backups sit beside the books.
+          const inLibrary = `${backupDir}/`.toLowerCase().startsWith(`${library.dir}/`.toLowerCase());
+          if (!made || !inLibrary || get().settings.backup.askedWhere) return;
+          void get().updateSettings({ backup: { ...get().settings.backup, askedWhere: true } });
+          get().toast('info', 'The first automatic backup was made. Your backups are on the same drive as your books, so if this computer is lost, both are lost. Choose a folder on another drive, iCloud Drive, OneDrive or Dropbox for them.', {
+            action: { label: 'Choose a folder', run: () => get().goTo({ view: 'book', tab: 'backup', field: 'backup.folder' }) },
+          });
+        }, (e) => {
           const f = describeFailure('The daily backup could not be made.', e, 'Your book is not affected. Make a backup by hand under Book, Backups, or choose another backup folder there.');
           get().toast('warn', f.text, { details: f.details, action: { label: 'Open Backups', run: () => get().goTo({ view: 'book', tab: 'backup' }) } });
         });

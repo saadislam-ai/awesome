@@ -15,6 +15,8 @@ interface Ctx {
   links: Map<string, string>;
   usedNotes: string[];
   headingLevel: Map<string, number>;
+  /** Style ids of Word's "Title" and "Subtitle" styles. */
+  titleStyles: Map<string, 'title' | 'subtitle'>;
   listKind: Map<string, boolean>;
   nextNote: number;
 }
@@ -117,6 +119,8 @@ interface Para {
   breakAfter: boolean;
   centered: boolean;
   quote: boolean;
+  /** Set in Word's "Title" or "Subtitle" style. */
+  role: 'title' | 'subtitle' | null;
 }
 
 /** Where a manual page break sits in a paragraph: before its text or after it. A section break ends the page as well. */
@@ -161,7 +165,7 @@ function paragraph(p: XmlNode, ctx: Ctx): Para {
     }
   }
   const breaks = pageBreaks(p, pr);
-  return { text, heading, list, start, breakBefore: breaks.before, breakAfter: breaks.after, centered: val(child(pr, 'w:jc')) === 'center', quote: /quote/i.test(style) };
+  return { text, heading, list, start, breakBefore: breaks.before, breakAfter: breaks.after, centered: val(child(pr, 'w:jc')) === 'center', quote: /quote/i.test(style), role: ctx.titleStyles.get(style) ?? null };
 }
 
 function tableMarkdown(tbl: XmlNode, ctx: Ctx): string {
@@ -223,7 +227,7 @@ function stripEnding(text: string): { text: string; removedEnd: boolean } {
  * When the file has no chapter headings at all, the page breaks are the best
  * guide to where chapters start.
  */
-function openingItems(pages: string[][], out: ImportedBook, hasChapters: boolean): ImportedItem[] {
+function openingItems(pages: string[][], out: ImportedBook, hasChapters: boolean, known: { author: string; titlePage: string[] | null } = { author: '', titlePage: null }): ImportedItem[] {
   const items: ImportedItem[] = [];
   const loose: string[][] = [];
   const filled = pages.filter((lines) => countWords(plainLines(lines)) > 0);
@@ -233,13 +237,17 @@ function openingItems(pages: string[][], out: ImportedBook, hasChapters: boolean
     const more = hasChapters || index < filled.length - 1;
     const text = tidyMarkdown(lines.join('\n\n'));
 
-    // Title page: short, and it names the author ("by ..."), a word count, or the title itself.
-    if (index === 0 && more && words <= 80) {
+    // Title page: short, and it names the author ("by ..."), a word count, or the title itself,
+    // or it is the page that held the title in Word's "Title" style.
+    if ((index === 0 || lines === known.titlePage) && more && words <= 80) {
       const by = plain.findIndex((l) => /^by\s+\S/i.test(l));
       const title = out.title.toLowerCase();
-      const namesBook = plain.some((l) => l.length >= 4 && (title === l.toLowerCase() || title.startsWith(l.toLowerCase() + ':'))) || (out.author !== '' && plain.some((l) => l.toLowerCase() === out.author.toLowerCase()));
-      if (by >= 0 || namesBook || plain.some((l) => /\b[\d,.]+\s+words\b/i.test(l))) {
+      const author = (out.author || known.author).toLowerCase();
+      const namesBook = plain.some((l) => l.length >= 4 && (title === l.toLowerCase() || title.startsWith(l.toLowerCase() + ':'))) || (author !== '' && plain.some((l) => l.toLowerCase() === author));
+      if (lines === known.titlePage || by >= 0 || namesBook || plain.some((l) => /\b[\d,.]+\s+words\b/i.test(l))) {
         if (by >= 0 && !out.author) out.author = plain[by].replace(/^by\s+/i, '').trim();
+        // The name in the hidden details, typed on the title page as well: the document names the author.
+        if (!out.author && known.author && plain.some((l) => l.toLowerCase() === known.author.toLowerCase())) out.author = known.author;
         if (!out.title && by > 0) {
           // The title is usually the line in capitals; failing that, the line above "by".
           const capitals = plain.slice(0, by).filter((l) => /[A-Z]/.test(l) && l === l.toUpperCase() && !/\d{3}/.test(l));
@@ -315,7 +323,7 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
   const part = (name: string): XmlNode | null => (zip[name] ? parseXml(strFromU8(zip[name])) : null);
   const doc = part('word/document.xml');
   if (!doc) throw new Error('This file is not a Word document: it has no word/document.xml inside.');
-  const ctx: Ctx = { footnotes: new Map(), comments: new Map(), images: new Map(), links: new Map(), usedNotes: [], headingLevel: new Map(), listKind: new Map(), nextNote: 1 };
+  const ctx: Ctx = { footnotes: new Map(), comments: new Map(), images: new Map(), links: new Map(), usedNotes: [], headingLevel: new Map(), titleStyles: new Map(), listKind: new Map(), nextNote: 1 };
 
   // Styles: which style ids are headings (by name, so localised and custom templates work).
   const styles = part('word/styles.xml');
@@ -325,11 +333,18 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
       const m = /^heading\s*(\d)/.exec(name);
       const lvl = child(child(s, 'w:pPr'), 'w:outlineLvl');
       if (m) ctx.headingLevel.set(s.attrs['w:styleId'], Number(m[1]));
-      else if (name === 'title') ctx.headingLevel.set(s.attrs['w:styleId'], 1);
+      else if (name === 'title') {
+        ctx.headingLevel.set(s.attrs['w:styleId'], 1);
+        ctx.titleStyles.set(s.attrs['w:styleId'], 'title');
+      } else if (name === 'subtitle') ctx.titleStyles.set(s.attrs['w:styleId'], 'subtitle');
       else if (lvl) ctx.headingLevel.set(s.attrs['w:styleId'], Number(val(lvl)) + 1);
     }
   }
   for (const id of ['Heading1', 'Heading2', 'Heading3', 'Heading4']) if (!ctx.headingLevel.has(id)) ctx.headingLevel.set(id, Number(id.slice(-1)));
+  if (!ctx.titleStyles.size) {
+    ctx.titleStyles.set('Title', 'title');
+    ctx.titleStyles.set('Subtitle', 'subtitle');
+  }
   // Numbering: whether a list is numbered or bulleted.
   const numbering = part('word/numbering.xml');
   if (numbering) {
@@ -367,12 +382,16 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
       ctx.footnotes.set(`${prefix}${n.attrs['w:id']}`, text);
     }
   }
+  // Word's hidden document properties. Their author is often whoever made the file (or the program that wrote it),
+  // so a title and an author typed in the document itself come first.
   const core = part('docProps/core.xml');
+  const props = { title: '', author: '' };
   if (core) {
-    out.title = descendants(core, 'dc:title').map(textOf).join('').trim();
-    out.author = descendants(core, 'dc:creator').map(textOf).join('').trim();
+    props.title = descendants(core, 'dc:title').map(textOf).join('').trim();
+    props.author = descendants(core, 'dc:creator').map(textOf).join('').trim();
     out.language = descendants(core, 'dc:language').map(textOf).join('').trim();
   }
+  if (TITLE_JUNK.test(props.title)) props.title = '';
 
   // Walk the body, starting a new document at every chapter heading.
   const body = descendants(doc, 'w:body')[0];
@@ -389,6 +408,12 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
   let orderedIndex = 0;
   // True right after a bare "Chapter One" heading: the next line may be the title of the chapter.
   let titleMayFollow = false;
+  // The title of the book in Word's "Title" style before the first chapter, with a "Subtitle" and a "by" line under it.
+  // It is not a chapter. The page it is on is the title page.
+  const typed = { title: '', subtitle: '', author: '' };
+  let titleOpen = false;
+  let titleDone = false;
+  let titlePage: string[] | null = null;
   const takeNotes = (): string => {
     const notes = ctx.usedNotes.join('\n\n');
     ctx.usedNotes = [];
@@ -414,18 +439,44 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
     if (kind === 'chapter') seenChapter = true;
     items.push({ title: current.title, kind: kind === 'part' && ended.text.trim() ? 'chapter' : kind, text: tidyMarkdown(ended.text + (notes ? '\n\n' + notes : '')) });
   };
-  const usesHeadings = descendants(body ?? doc, 'w:p').some((p) => (ctx.headingLevel.get(val(child(child(p, 'w:pPr'), 'w:pStyle'))) ?? 0) === 1);
+  const styleOf = (p: XmlNode) => val(child(child(p, 'w:pPr'), 'w:pStyle'));
+  const allParas = descendants(body ?? doc, 'w:p');
+  // A file that sets every chapter heading in the "Title" style (and has no "Heading 1") uses it as its chapter style.
+  const titleIsChapterStyle = allParas.filter((p) => ctx.titleStyles.get(styleOf(p)) === 'title').length >= 3
+    && !allParas.some((p) => ctx.headingLevel.get(styleOf(p)) === 1 && !ctx.titleStyles.has(styleOf(p)));
+  const usesHeadings = allParas.some((p) => (ctx.headingLevel.get(styleOf(p)) ?? 0) === 1 && (titleIsChapterStyle || !ctx.titleStyles.has(styleOf(p))));
   const addParagraph = (p: Para): void => {
     // The text as typed (escapes undone), and the same without emphasis markers for recognising headings.
-    const typed = unescapeMarkdown(p.text).trim();
-    if (SCENE_LINE.test(typed)) {
+    const asTyped = unescapeMarkdown(p.text).trim();
+    const bare = unescapeMarkdown(p.text.replace(/(?<!\\)[*_]/g, '')).replace(/\s+/g, ' ').trim();
+    if (!seenHeading && !titleDone && !titleIsChapterStyle && bare) {
+      if (p.role === 'title' && (titleOpen || !typed.title)) {
+        typed.title = typed.title ? `${typed.title} ${bare}` : bare;
+        titleOpen = true;
+        titlePage = current.lines;
+        return;
+      }
+      if (titleOpen && p.role === 'subtitle') {
+        typed.subtitle = typed.subtitle ? `${typed.subtitle} ${bare}` : bare;
+        return;
+      }
+      if (titleOpen && bare.length <= 80 && /^by\s+\S/i.test(bare)) {
+        typed.author = bare.replace(/^by\s+/i, '').trim();
+        titleDone = true;
+        return;
+      }
+      if (titleOpen) titleDone = true;
+    }
+    if (SCENE_LINE.test(asTyped)) {
       current.lines.push('***');
       listOpen = null;
       titleMayFollow = false;
       return;
     }
     const plain = unescapeMarkdown(p.text.replace(/(?<!\\)[*_]/g, '')).trim();
-    const isChapter = usesHeadings ? p.heading === 1 : p.heading === 1 || (plain.length < 90 && CHAPTER_LINE.test(plain));
+    // A "Title" paragraph that is not the title of the book is read as a heading, as before.
+    const heading = p.role === 'title' && !usesHeadings && !titleIsChapterStyle ? 0 : p.heading;
+    const isChapter = usesHeadings ? heading === 1 : heading === 1 || (plain.length < 90 && CHAPTER_LINE.test(plain));
     if (isChapter && plain) {
       flush();
       seenHeading = true;
@@ -474,10 +525,23 @@ export function importDocx(bytes: Uint8Array, fileName = ''): ImportedBook {
     if (p.breakAfter) splitOpening();
   }
   flush();
-  if (TITLE_JUNK.test(out.title)) out.title = '';
-  out.items = [...openingItems(opening, out, seenHeading), ...items];
+  // The title: as typed in the "Title" style, then the hidden title, then one read from a title page, then the file name.
+  // The author: from a "by" line in the document, then the hidden author.
+  out.title = typed.title ? (typed.subtitle ? `${typed.title}: ${typed.subtitle}` : typed.title) : props.title;
+  out.titleFrom = typed.title ? 'document' : props.title ? 'properties' : undefined;
+  out.author = typed.author;
+  out.items = [...openingItems(opening, out, seenHeading, { author: props.author, titlePage }), ...items];
+  if (out.title && !out.titleFrom) out.titleFrom = 'document';
+  if (out.author) out.authorFrom = 'document';
+  else if (props.author) {
+    out.author = props.author;
+    out.authorFrom = 'properties';
+  }
   if (removedEnd) out.notes.push('The closing line "THE END" was left out. Type it at the end of the last chapter if you want it printed.');
-  if (!out.title) out.title = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  if (!out.title) {
+    out.title = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    out.titleFrom = 'file-name';
+  }
   if (ctx.comments.size) out.notes.push(`${ctx.comments.size} comment${ctx.comments.size === 1 ? '' : 's'} from Word were kept as comments.`);
   return out;
 }

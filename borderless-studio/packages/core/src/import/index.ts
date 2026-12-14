@@ -261,6 +261,58 @@ export async function addImportToProject(project: Project, imported: ImportedBoo
   return summary;
 }
 
+/** What to do with one item of an import, chosen on the import screen. "omit" leaves it out. */
+export type ImportChoice = ImportedItem['kind'] | 'omit';
+
+/** The import with the kinds chosen by hand: a chapter made front matter, a short page left out. */
+export function applyImportChoices(imported: ImportedBook, choices: (ImportChoice | undefined)[]): ImportedBook {
+  const items = imported.items.flatMap((item, i): ImportedItem[] => {
+    const choice = choices[i] ?? item.kind;
+    if (choice === 'omit') return [];
+    return [{ ...item, kind: choice }];
+  });
+  return { ...imported, items };
+}
+
+/** Under this many words an item of an import is pointed out as very short ("Is this a chapter?"). */
+export const SHORT_IMPORT_ITEM_WORDS = 20;
+
+/**
+ * Add the chapters of a manuscript file to a book that already exists, at
+ * the end of its manuscript. When the manuscript holds only empty starter
+ * chapters (a book just made with New book), those are moved to the trash
+ * first, so the book does not start with an empty chapter. Returns what was
+ * added, and the titles of the starter chapters that were replaced.
+ */
+export async function addChaptersToBook(project: Project, imported: ImportedBook): Promise<ImportSummary & { replaced: string[] }> {
+  const body = project.binder.roots.find((r) => r.role === 'body');
+  const replaced: string[] = [];
+  if (body && (body.children ?? []).length && imported.items.some((i) => i.kind === 'chapter' || i.kind === 'part')) {
+    const docs: string[] = [];
+    const walk = (nodes: typeof body.children) => {
+      for (const n of nodes ?? []) {
+        if (n.file) docs.push(n.id);
+        walk(n.children);
+      }
+    };
+    walk(body.children);
+    let empty = true;
+    for (const id of docs) {
+      if ((await project.readDoc(id)).trim()) {
+        empty = false;
+        break;
+      }
+    }
+    if (empty) {
+      for (const child of [...(body.children ?? [])]) {
+        replaced.push(child.title);
+        await project.removeNode(child.id);
+      }
+    }
+  }
+  return { ...(await addImportToProject(project, imported)), replaced };
+}
+
 /**
  * Put an imported manuscript into a book that was just created. A new book
  * starts with an empty example chapter; when the import brings chapters of

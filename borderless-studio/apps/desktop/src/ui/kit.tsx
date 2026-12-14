@@ -128,6 +128,8 @@ export interface MenuItem {
   separator?: boolean;
   heading?: string;
   disabled?: boolean;
+  /** A short second line under the label, saying what the choice does. */
+  hint?: string;
 }
 
 /**
@@ -185,7 +187,7 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
 
   // Keep the menu inside the window.
   const left = Math.max(8, Math.min(props.x, window.innerWidth - 230));
-  const top = Math.min(props.y, window.innerHeight - props.items.length * 30 - 16);
+  const top = Math.min(props.y, window.innerHeight - props.items.reduce((h, it) => h + (it.hint ? 46 : 30), 0) - 16);
   return (
     <div className="menu" ref={ref} style={{ left, top: Math.max(8, top) }} role="menu" aria-label={props.label} onKeyDown={onKeyDown}>
       {props.items.map((it, i) =>
@@ -206,7 +208,14 @@ export function Menu(props: { x: number; y: number; items: MenuItem[]; onClose: 
             }}
           >
             {it.icon}
-            {it.label}
+            {it.hint ? (
+              <span className="menu-two-lines">
+                <span>{it.label}</span>
+                <span className="menu-hint">{it.hint}</span>
+              </span>
+            ) : (
+              it.label
+            )}
           </button>
         ),
       )}

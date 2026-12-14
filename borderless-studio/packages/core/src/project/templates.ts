@@ -127,19 +127,19 @@ export function genreStructure(genre: Genre): { front: NewNodeSpec[]; body: NewN
   switch (genre) {
     case 'novel':
       return {
-        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication', 'For ...')],
+        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication')],
         body: [chapter('Chapter title', ['Opening scene'])],
         back: [sec('acknowledgements'), sec('about-author'), sec('also-by')],
       };
     case 'memoir':
       return {
-        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication', 'For ...'), sec('note-to-readers')],
+        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication'), sec('note-to-readers')],
         body: [chapter('Chapter title')],
         back: [sec('acknowledgements'), sec('about-author'), sec('also-by')],
       };
     case 'nonfiction':
       return {
-        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication', 'For ...'), sec('toc'), sec('introduction')],
+        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication'), sec('toc'), sec('introduction')],
         body: [chapter('Chapter title')],
         back: [sec('acknowledgements'), sec('about-author'), sec('bibliography'), sec('index')],
       };
@@ -151,7 +151,7 @@ export function genreStructure(genre: Genre): { front: NewNodeSpec[]; body: NewN
       };
     case 'poetry':
       return {
-        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication', 'For ...'), sec('toc')],
+        front: [sec('half-title'), sec('title-page'), sec('copyright'), sec('dedication'), sec('toc')],
         body: [{ type: 'chapter', kind: 'chapter', title: 'First poem', numbered: false, text: ':::verse\nFirst line\nSecond line\n:::\n' }],
         back: [sec('acknowledgements'), sec('about-author')],
       };

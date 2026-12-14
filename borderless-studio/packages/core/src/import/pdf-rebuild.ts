@@ -238,7 +238,7 @@ function plainLines(paragraphs: string[]): string[] {
 /** A dedication or an epigraph is set in italics and set in by the old layout; the app's templates do that themselves. */
 const unstyled = (line: string): string => line.replace(/^(?:>\s*)+/, '').replace(/^\*([^*]+)\*$/, '$1');
 
-function openingItems(pages: string[][], out: ImportedBook): ImportedItem[] {
+function openingItems(pages: string[][], out: ImportedBook, hiddenAuthor = ''): ImportedItem[] {
   const items: ImportedItem[] = [];
   const loose: string[][] = [];
   const filled = pages.filter((lines) => wordsIn(plainLines(lines).join(' ')) > 0);
@@ -250,9 +250,12 @@ function openingItems(pages: string[][], out: ImportedBook): ImportedItem[] {
     const mainTitle = title.split(':')[0].trim();
     if (words <= 80 && loose.length === 0) {
       const by = plain.findIndex((l) => /^by\s+\S/i.test(l) || /^by$/i.test(l));
-      const namesBook = plain.some((l) => l.length >= 4 && (title === l.toLowerCase() || mainTitle === l.toLowerCase())) || (out.author !== '' && plain.some((l) => l.toLowerCase() === out.author.toLowerCase()));
+      const author = (out.author || hiddenAuthor).toLowerCase();
+      const namesBook = plain.some((l) => l.length >= 4 && (title === l.toLowerCase() || mainTitle === l.toLowerCase())) || (author !== '' && plain.some((l) => l.toLowerCase() === author));
       if (by >= 0 || namesBook || plain.some((l) => /\b[\d,.]+\s+words\b/i.test(l))) {
         if (by >= 0 && !out.author) out.author = (/^by$/i.test(plain[by]) ? plain[by + 1] ?? '' : plain[by].replace(/^by\s+/i, '')).trim();
+        // The name in the PDF's hidden details, printed on the title page as well: the document names the author.
+        if (!out.author && hiddenAuthor && plain.some((l) => l.toLowerCase() === hiddenAuthor.toLowerCase())) out.author = hiddenAuthor;
         if (!out.title && by > 0) {
           const capitals = plain.slice(0, by).filter((l) => /[A-Z]/.test(l) && l === l.toUpperCase() && !/\d{3}/.test(l));
           out.title = fromCapitals(capitals[capitals.length - 1] ?? plain[by - 1]);
@@ -338,8 +341,11 @@ export function rebuildBook(text: PdfText, fileName = '', opts: PdfImportOptions
     else { report.runningHeadsRemoved++; heads.set(r.text.replace(/\d+/g, '#'), (heads.get(r.text.replace(/\d+/g, '#')) ?? 0) + 1); }
   }
   report.runningHeadExamples = [...heads].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t);
+  // The PDF's hidden details give a title and an author, but a "by" line printed on the title page comes first:
+  // the hidden author is often whoever made the file. The same rule as for Word files.
   out.title = TITLE_JUNK.test(text.title) ? '' : text.title;
-  out.author = text.author;
+  out.titleFrom = out.title ? 'properties' : undefined;
+  const hiddenAuthor = text.author.trim();
   out.language = text.language;
 
   /* ---- Footnotes: small text at the foot of a page that starts with a number, matched to the same number in the text above. ---- */
@@ -848,7 +854,13 @@ export function rebuildBook(text: PdfText, fileName = '', opts: PdfImportOptions
   }
   flush();
 
-  const opened = openingItems(opening, out);
+  const opened = openingItems(opening, out, hiddenAuthor);
+  if (out.title && !out.titleFrom) out.titleFrom = 'document';
+  if (out.author) out.authorFrom = 'document';
+  else if (hiddenAuthor) {
+    out.author = hiddenAuthor;
+    out.authorFrom = 'properties';
+  }
   // Contents pages belong to the old layout; the app builds its own.
   const kept = items.filter((i) => !/^(contents|table of contents)$/i.test(i.title.trim()));
   if (kept.length !== items.length || opening.some((p) => /^(contents|table of contents)\b/i.test(plainLines(p)[0] ?? ''))) out.notes.push('The contents page of the file was left out: the app builds its own from the chapters.');
@@ -862,7 +874,10 @@ export function rebuildBook(text: PdfText, fileName = '', opts: PdfImportOptions
     }
   }
   if (removedEnd) out.notes.push('The closing line "THE END" was left out. Type it at the end of the last chapter if you want it printed.');
-  if (!out.title) out.title = fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  if (!out.title) {
+    out.title = fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    out.titleFrom = 'file-name';
+  }
 
   // An index printed in the file carries the page numbers of the old layout.
   for (const item of out.items) {

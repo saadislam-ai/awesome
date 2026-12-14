@@ -9,7 +9,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  bundledSpecsDir, createBook, exportInterior, inspectPdf, loadSpecs, preflightInteriorFile, type BuildContext, type InteriorExport, type PlatformSpec,
+  bundledSpecsDir, chooseOwnInterior, createBook, exportInterior, getFormat, inspectPdf, loadSpecs, preflightInteriorFile, setOwnInteriorReversed,
+  type BuildContext, type InteriorExport, type PlatformSpec,
 } from '@borderless/core';
 import { NodeHost } from '../src/nodeHost';
 
@@ -130,4 +131,60 @@ describe('the interior of a Hebrew book', () => {
     // With and without the blank last page, one of the two counts is odd.
     expect(odd).toBe(1);
   }, 240000);
+});
+
+describe('an interior PDF of your own for a Hebrew book', () => {
+  let source = '';
+  beforeAll(async () => {
+    if (!haveTypst) return;
+    // 45 pages in reading order, each with its page number, made by "the typesetter".
+    const dir = `${parent}/supplied`;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(`${dir}/own.typ`, [
+      '#set page(width: 5.5in, height: 8.5in, margin: (inside: 0.8in, outside: 0.6in, y: 0.8in))',
+      '#for i in range(1, 46) [',
+      '  Page #i of the book.',
+      '  #if i < 45 { pagebreak() }',
+      ']',
+    ].join('\n'));
+    const res = await host.runTool('typst', ['compile', '--ignore-system-fonts', 'own.typ', 'own.pdf'], { cwd: dir, timeoutMs: 120_000 });
+    if (res.code !== 0) throw new Error(res.stderr);
+    source = `${dir}/own.pdf`;
+  }, 120000);
+
+  it('is copied in its own order with a warning, until you ask for the reverse order; then the copy for IngramSpark is reversed', async () => {
+    if (!haveTypst) return;
+    const chosen = await chooseOwnInterior(ctx, 'paperback', source);
+    expect(chosen.ok, chosen.problem).toBe(true);
+    const asIs = await exportInterior(ctx, { formatId: 'paperback', platform: 'ingramspark' });
+    expect(asIs.reversed).toBe(false);
+    expect(asIs.warnings.find((w) => w.code === 'own-page-order')?.message).toMatch(/the app can make the copy for IngramSpark in reverse order/);
+    const before = await preflightInteriorFile(ctx, asIs, 'ingramspark');
+    expect(before.checks.find((c) => c.id === 'build-own-page-order')).toMatchObject({ title: 'Page order', status: 'warn' });
+
+    await setOwnInteriorReversed(ctx, 'paperback', true);
+    expect(getFormat(ctx.project.book, 'paperback').ownInterior?.reverseForPrinter).toBe(true);
+    const reversed = await exportInterior(ctx, { formatId: 'paperback', platform: 'ingramspark' });
+    expect(reversed.reversed).toBe(true);
+    expect(reversed.pageCount % 2).toBe(0);
+    expect(reversed.warnings.some((w) => w.code === 'own-page-order')).toBe(false);
+    expect(reversed.own?.changes.join(' ')).toContain('The pages were put in reverse order, as IngramSpark asks for a book read from right to left');
+    // The first page of the file is the blank last page of the book; the last page of the file is page 1.
+    const first = pageText(reversed.pdfPath, 1);
+    const last = pageText(reversed.pdfPath, reversed.pageCount);
+    if (first !== null && last !== null) {
+      expect(first.trim()).toBe('');
+      expect(last).toContain('Page 1 of the book.');
+    }
+    const after = await preflightInteriorFile(ctx, reversed, 'ingramspark');
+    expect(after.checks.find((c) => c.id === 'last-page')?.status).toBe('pass');
+    expect(after.checks.some((c) => c.id === 'build-own-page-order')).toBe(false);
+    // KDP keeps the reading order.
+    const kdp = await exportInterior(ctx, { formatId: 'paperback', platform: 'kdp' });
+    expect(kdp.reversed).toBe(false);
+    if (pageText(kdp.pdfPath, 1) !== null) expect(pageText(kdp.pdfPath, 1)).toContain('Page 1 of the book.');
+    // Back to typesetting, for anything that runs after.
+    getFormat(ctx.project.book, 'paperback').ownInterior!.use = false;
+    await ctx.project.saveBook();
+  }, 180000);
 });

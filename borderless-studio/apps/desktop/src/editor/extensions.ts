@@ -3,12 +3,12 @@
  * the Markdown file itself, so nothing is ever converted back and forth: what
  * is on screen is exactly what is saved.
  */
-import { Compartment, EditorState, Facet, type Extension, type TransactionSpec } from '@codemirror/state';
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { Compartment, EditorState, Facet, StateField, type Extension, type Range, type TransactionSpec } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { tags as t } from '@lezer/highlight';
-import { parseCritic } from '@borderless/core';
+import { parseCritic, readPictureLine, type PictureSpec } from '@borderless/core';
 
 /* ------------------------------------------------------------------ */
 /* Markdown look                                                       */
@@ -67,15 +67,20 @@ const FENCE_CLOSE = /^\s{0,3}:{3,}\s*$/;
  * editor can show them in the typewriter face the book prints them in.
  */
 function typedLineNumbers(doc: EditorView['state']['doc']): Set<number> {
+  return fencedLineNumbers(doc, ['typed', 'typewriter']);
+}
+
+/** Line numbers inside the named ::: blocks (not the fences themselves). */
+function fencedLineNumbers(doc: EditorView['state']['doc'], names: string[]): Set<number> {
   const inside = new Set<number>();
   const text = doc.toString();
-  if (!/:{3,}\s*(typed|typewriter)\b/.test(text)) return inside;
+  if (!new RegExp(`:{3,}\\s*(${names.join('|')})\\b`).test(text)) return inside;
   let depth = 0;
   for (let n = 1; n <= doc.lines; n++) {
     const line = doc.line(n).text;
     const open = FENCE_OPEN.exec(line);
     if (depth === 0) {
-      if (open && (open[1] === 'typed' || open[1] === 'typewriter')) depth = 1;
+      if (open && names.includes(open[1])) depth = 1;
       continue;
     }
     if (FENCE_CLOSE.test(line)) {
@@ -92,6 +97,9 @@ const WORD = /[\p{L}\p{M}]+(?:['\u2019][\p{L}\p{M}]+)*/gu;
 const lineDeco = (cls: string) => Decoration.line({ class: cls });
 const markDeco = (cls: string, attrs?: Record<string, string>) => Decoration.mark({ class: cls, attributes: attrs });
 const delim = markDeco('cm-critic-delim');
+const footnoteMark = markDeco('cm-fnref', { title: 'Footnote. Its text is at the end of this document.' });
+/** A line that ends in a line break inside its paragraph (Shift+Enter): a backslash, or two spaces. */
+const HARD_BREAK_END = /(?:\\| {2,})$/;
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -105,7 +113,8 @@ function buildDecorations(view: EditorView): DecorationSet {
     ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...opts.entityNames].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'gu')
     : null;
 
-  // Paragraph that holds the cursor (for focus mode).
+  // Paragraph that holds the cursor (for focus mode). Every line is a paragraph, so this is the line,
+  // with the lines it runs on to through a line break (a backslash or two spaces at the end).
   let paraFrom = -1;
   let paraTo = -1;
   if (opts.focusMode) {
@@ -113,22 +122,19 @@ function buildDecorations(view: EditorView): DecorationSet {
     let line = doc.lineAt(head);
     paraFrom = line.from;
     paraTo = line.to;
-    while (line.number > 1 && line.text.trim() !== '') {
-      const prev = doc.line(line.number - 1);
-      if (prev.text.trim() === '') break;
-      line = prev;
+    while (line.number > 1 && HARD_BREAK_END.test(doc.line(line.number - 1).text)) {
+      line = doc.line(line.number - 1);
       paraFrom = line.from;
     }
     line = doc.lineAt(head);
-    while (line.number < doc.lines && line.text.trim() !== '') {
-      const next = doc.line(line.number + 1);
-      if (next.text.trim() === '') break;
-      line = next;
+    while (line.number < doc.lines && HARD_BREAK_END.test(line.text)) {
+      line = doc.line(line.number + 1);
       paraTo = line.to;
     }
   }
 
   const typed = typedLineNumbers(doc);
+  const verse = fencedLineNumbers(doc, ['verse', 'poem']);
 
   for (const { from, to } of view.visibleRanges) {
     // Extend to whole lines, and a little beyond so tokens that start off screen are still found.
@@ -142,6 +148,8 @@ function buildDecorations(view: EditorView): DecorationSet {
       else if (DIRECTIVE.test(line.text)) decos.push(lineDeco('cm-directive').range(line.from));
       else if (FOOTNOTE_DEF.test(line.text)) decos.push(lineDeco('cm-fndef').range(line.from));
       if (typed.has(line.number)) decos.push(lineDeco('cm-typed').range(line.from));
+      // Lines that print as one paragraph or one poem get no paragraph space between them.
+      if (verse.has(line.number) || (HARD_BREAK_END.test(line.text) && line.number < doc.lines)) decos.push(lineDeco('cm-runs-on').range(line.from));
       if (opts.focusMode && line.from >= paraFrom && line.to <= paraTo) decos.push(lineDeco('cm-active-para').range(line.from));
       pos = line.to + 1;
     }
@@ -173,7 +181,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       }
     }
 
-    for (const m of text.matchAll(/\[\^[^\]\n]+\](?!:)/g)) decos.push(markDeco('cm-fnref').range(start + m.index, start + m.index + m[0].length));
+    for (const m of text.matchAll(/\[\^[^\]\n]+\](?!:)/g)) decos.push(footnoteMark.range(start + m.index, start + m.index + m[0].length));
     for (const m of text.matchAll(/:(?:index|idx)\[[^\]\n]*\]/g)) decos.push(markDeco('cm-indexmark').range(start + m.index, start + m.index + m[0].length));
     if (opts.flagDashes) {
       for (const m of text.matchAll(/[\u2013\u2014]|(?<![-{~>+<=])-{2,3}(?![-}~>+<=])/g)) {
@@ -324,4 +332,161 @@ export const baseTheme = EditorView.theme({
   '.cm-md-strong': { fontWeight: 'var(--editor-strong-weight, 700)', textDecoration: 'var(--editor-strong-line, none)', textUnderlineOffset: '0.2em' },
   // Typed passages (:::typed) in the face the book prints them in, set in from the left.
   '.cm-line.cm-typed': { fontFamily: 'var(--editor-typed-font, "Courier Prime", "Courier New", monospace)', fontSize: '0.9em', paddingLeft: '1.6em' },
+});
+
+/* ------------------------------------------------------------------ */
+/* Quiet marks: italics and bold look like italics and bold            */
+/* ------------------------------------------------------------------ */
+
+/** The little mark that stands for a line break inside a paragraph (Shift+Enter) on lines away from the cursor. */
+class LineBreakWidget extends WidgetType {
+  toDOM(): HTMLElement {
+    const el = document.createElement('span');
+    el.className = 'cm-linebreak-sign';
+    el.textContent = '↵';
+    el.title = 'Line break inside the paragraph (Shift + Enter)';
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  }
+  override eq(): boolean {
+    return true;
+  }
+}
+const hiddenMark = Decoration.replace({});
+const lineBreakSign = Decoration.replace({ widget: new LineBreakWidget() });
+
+/**
+ * The * and ** around italic and bold words, and the backslash of a line
+ * break, are hidden on every line except the ones the cursor or the
+ * selection is on. There they show, so they can be seen and deleted on
+ * purpose.
+ */
+function buildQuietMarks(view: EditorView): DecorationSet {
+  const { state } = view;
+  const sel = state.selection.main;
+  const fromLine = state.doc.lineAt(sel.from).number;
+  const toLine = state.doc.lineAt(sel.to).number;
+  const near = (pos: number) => {
+    const n = state.doc.lineAt(pos).number;
+    return n >= fromLine && n <= toLine;
+  };
+  const out: Range<Decoration>[] = [];
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: (node) => {
+        if (node.name === 'EmphasisMark') {
+          if (!near(node.from)) out.push(hiddenMark.range(node.from, node.to));
+        } else if (node.name === 'HardBreak') {
+          // Only the backslash form: two spaces are invisible anyway.
+          if (state.doc.sliceString(node.from, node.from + 1) === '\\' && !near(node.from)) out.push(lineBreakSign.range(node.from, node.from + 1));
+        } else if (node.name === 'FencedCode' || node.name === 'CodeBlock' || node.name === 'InlineCode') {
+          return false;
+        }
+        return undefined;
+      },
+    });
+  }
+  return Decoration.set(out, true);
+}
+
+export const quietMarks = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = buildQuietMarks(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.selectionSet || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = buildQuietMarks(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+/* ------------------------------------------------------------------ */
+/* Pictures in the text                                                */
+/* ------------------------------------------------------------------ */
+
+export interface PictureHooks {
+  /** A URL the web view can show for a picture path of the book (images/...), or null when the file is missing. */
+  load(src: string): Promise<string | null>;
+  /** The picture on a line was clicked: open its form. */
+  open(lineNumber: number, picture: PictureSpec): void;
+}
+
+export const pictureHooks = Facet.define<PictureHooks, PictureHooks | null>({ combine: (v) => v[v.length - 1] ?? null });
+
+const WIDTH_PCT = { full: 100, 'three-quarters': 75, half: 50 } as const;
+
+class PictureWidget extends WidgetType {
+  constructor(readonly picture: PictureSpec, readonly lineNumber: number) {
+    super();
+  }
+  override eq(other: PictureWidget): boolean {
+    return other.lineNumber === this.lineNumber && JSON.stringify(other.picture) === JSON.stringify(this.picture);
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const p = this.picture;
+    const box = document.createElement('div');
+    box.className = 'cm-picture';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cm-picture-frame';
+    button.style.width = `${WIDTH_PCT[p.width]}%`;
+    button.title = 'Change the description, caption or width of this picture';
+    button.setAttribute('aria-label', `Picture: ${p.alt || 'no description yet'}. Change it`);
+    const holder = document.createElement('span');
+    holder.className = 'cm-picture-placeholder';
+    holder.textContent = 'Loading the picture...';
+    button.append(holder);
+    const hooks = view.state.facet(pictureHooks);
+    void hooks?.load(p.src).then((url) => {
+      if (!url) {
+        holder.textContent = `The picture "${p.src.replace(/^images\//, '')}" is not in the book's images folder. Click to choose it again.`;
+        holder.classList.add('missing');
+        return;
+      }
+      const img = document.createElement('img');
+      img.alt = p.alt;
+      img.src = url;
+      img.onload = () => view.requestMeasure();
+      holder.replaceWith(img);
+    });
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('click', (e) => {
+      e.preventDefault();
+      view.state.facet(pictureHooks)?.open(this.lineNumber, p);
+    });
+    box.append(button);
+    const note = document.createElement('div');
+    note.className = 'cm-picture-note';
+    note.textContent = p.alt ? (p.caption ? p.caption : `Description: ${p.alt}`) : 'No description yet. Click the picture to add one.';
+    if (!p.alt) note.classList.add('missing');
+    box.append(note);
+    return box;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function buildPictures(state: EditorState): DecorationSet {
+  const out: Range<Decoration>[] = [];
+  const text = state.doc.toString();
+  if (!/::(image|figure)/.test(text)) return Decoration.none;
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const line = state.doc.line(n);
+    if (!line.text.includes('::')) continue;
+    const picture = readPictureLine(line.text);
+    if (picture) out.push(Decoration.widget({ widget: new PictureWidget(picture, n), block: true, side: 1 }).range(line.to));
+  }
+  return Decoration.set(out, true);
+}
+
+/** Shows each picture of the text under its line; a click on it opens its form. */
+export const pictureField = StateField.define<DecorationSet>({
+  create: (state) => buildPictures(state),
+  update: (deco, tr) => (tr.docChanged ? buildPictures(tr.state) : deco),
+  provide: (f) => EditorView.decorations.from(f),
 });

@@ -20,7 +20,8 @@ import { joinPath, slugify } from '../util/paths';
 import { barcodePlan } from '../cover/build';
 import { coverGeometry } from '../cover/geometry';
 import { readingDirection } from '../cover/direction';
-import { exportBaseName, lastPageCount, loadCoverDesign, type BuildContext } from './pipeline';
+import { exportBaseName, lastPageCount, loadCoverDesign, missingRulesMessage, type BuildContext, type MovedExports } from './pipeline';
+import { retireOlderExports } from './results';
 
 /* ------------------------------------------------------------------ */
 /* Pricing and listing files                                           */
@@ -82,7 +83,7 @@ export async function sheetFor(ctx: BuildContext, formatId: string, platform: Pl
   const book = ctx.project.book;
   const format = getFormat(book, formatId);
   const spec = ctx.specs.platforms[platform];
-  if (!spec) throw new Error(`There is no spec file for ${platform}.`);
+  if (!spec) throw new Error(missingRulesMessage(platform));
   const base = exportBaseName(ctx, { formatId }, platform);
   const exists = async (rel: string) => ((await ctx.host.exists(ctx.project.path(rel))) ? rel : '');
   const pages = format.type === 'ebook' ? null : await lastPageCount(ctx, formatId, platform);
@@ -107,7 +108,7 @@ export async function sheetFor(ctx: BuildContext, formatId: string, platform: Pl
 }
 
 /** Write a listing sheet for every edition and platform, and one ONIX file, to the exports folder. */
-export async function exportListingFiles(ctx: BuildContext, listing: Listing, settings: PricingSettings): Promise<{ files: string[]; onixPath: string }> {
+export async function exportListingFiles(ctx: BuildContext, listing: Listing, settings: PricingSettings): Promise<{ files: string[]; onixPath: string; moved: MovedExports }> {
   const book = ctx.project.book;
   const plan = await reachPlan(ctx, settings);
   const files: string[] = [];
@@ -140,7 +141,9 @@ export async function exportListingFiles(ctx: BuildContext, listing: Listing, se
   const onixPath = ctx.project.path(LAYOUT.exportsDir, `${slugify(book.title, 40)}_onix.xml`);
   await ctx.host.writeText(onixPath, buildOnix({ book, listing, editions }));
   files.push(onixPath);
-  return { files, onixPath };
+  // Listing sheets made under an earlier title go to exports/older, so that an old sheet is not used by mistake.
+  const moved = await retireOlderExports(ctx.host, files);
+  return { files, onixPath, moved };
 }
 
 /* ------------------------------------------------------------------ */

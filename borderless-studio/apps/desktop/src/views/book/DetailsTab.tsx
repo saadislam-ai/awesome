@@ -32,7 +32,7 @@ export function DetailsTab() {
       <div className="card">
         <h2>Title</h2>
         <div className="grid2">
-          <Field label="Title"><input className="input" value={book.title} onChange={(e) => update((b) => { b.title = e.target.value; })} /></Field>
+          <Field label="Title" name="book.title"><input className="input" value={book.title} onChange={(e) => update((b) => { b.title = e.target.value; })} /></Field>
           <Field label="Subtitle"><input className="input" value={book.subtitle} onChange={(e) => update((b) => { b.subtitle = e.target.value; })} /></Field>
           <Field label="Series" hint="Leave empty for a standalone book.">
             <input className="input" value={book.series?.name ?? ''} onChange={(e) => update((b) => { b.series = e.target.value ? { id: b.series?.id ?? '', name: e.target.value, number: b.series?.number ?? null } : null; })} />
@@ -40,7 +40,7 @@ export function DetailsTab() {
           <Field label="Number in the series">
             <input className="input" type="number" min={1} disabled={!book.series} value={book.series?.number ?? ''} onChange={(e) => update((b) => { if (b.series) b.series.number = e.target.value ? Number(e.target.value) : null; })} />
           </Field>
-          <Field label="Language of the text">
+          <Field label="Language of the text" name="book.language">
             <LanguageSelect value={book.language} onChange={(tag) => update((b) => { changeBookLanguage(b, tag); })} />
           </Field>
           <Field label="Planned publication date"><input className="input" type="date" value={book.publicationDate} onChange={(e) => update((b) => { b.publicationDate = e.target.value; })} /></Field>
@@ -61,7 +61,7 @@ export function DetailsTab() {
                 </select>
               </Field>
             </div>
-            <div className="grow"><Field label={i === 0 ? 'Name as printed' : ''}><input className="input" value={c.name} onChange={(e) => update((b) => { b.contributors[i].name = e.target.value; })} /></Field></div>
+            <div className="grow"><Field label={i === 0 ? 'Name as printed' : ''} name={i === 0 ? 'book.author' : undefined}><input className="input" value={c.name} onChange={(e) => update((b) => { b.contributors[i].name = e.target.value; })} /></Field></div>
             <div className="grow"><Field label={i === 0 ? 'Name for sorting (Surname, Given)' : ''}><input className="input" value={c.sortName} onChange={(e) => update((b) => { b.contributors[i].sortName = e.target.value; })} /></Field></div>
             <button className="btn ghost icon" title="Remove" disabled={book.contributors.length <= 1} onClick={() => update((b) => { b.contributors.splice(i, 1); })}><Trash2 size={15} /></button>
           </div>
@@ -72,7 +72,7 @@ export function DetailsTab() {
         <h2>Publisher and copyright</h2>
         <div className="grid3">
           <Field label="Imprint"><input className="input" value={book.imprint} onChange={(e) => update((b) => { b.imprint = e.target.value; })} /></Field>
-          <Field label="Publisher logo">
+          <Field label="Publisher logo" name="book.logo">
             <select className="select" aria-label="Publisher logo" value={logo.source} onChange={(e) => update((b) => { b.imprintLogo.source = e.target.value as ImprintLogoSource; })}>
               <option value="auto">Automatic</option>
               <option value="built-in">{`${HOUSE_IMPRINT} mark`}</option>

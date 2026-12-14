@@ -15,7 +15,9 @@ Built for Borderless Publishing, Sydney.
   printing costs and royalty rates live in editable spec files, each with a
   "last verified" date and the official page it came from.
 * Your writing is never destroyed: autosave, crash safe saves, automatic
-  snapshots, and deleted documents go to a trash folder inside the book.
+  snapshots, a copy of the open document kept on the computer while you
+  type (offered back if the app closes before the last words are saved),
+  and a trash at the foot of the binder to put chapters and scenes back.
 
 ## Contents
 
@@ -69,10 +71,10 @@ npm run cli -- tools                        show which helper tools were found
 
 | Screen | What you do there |
 | --- | --- |
-| Library | All books; new book, import a manuscript, add an existing folder, series |
+| Library | All books; new book, bring in a manuscript, restore from a backup, add an existing folder, series |
 | Write | The text with binder and inspector (details, review of changes, spelling and style check, assistant, history, search). The switch at the top changes to the outline, the index cards or the story bible; the split screen button keeps a second document in view |
 | Book | Details (with the publisher logo), editions (trim, paper, ISBN, large print), interior design with live pages, front and back matter, backups and versions |
-| Cover | Cover design for every edition, ebook cover, 3D picture |
+| Cover | Cover design for every format, ebook cover (also for a book that is only an ebook), 3D picture, and the IngramSpark spine width |
 | Export | Interiors, covers and ebooks with their checks; samples and advance copies; the manuscript for submission (typewriter style PDF); Word files; ebook preview and Kindle Previewer |
 | Publish | Prices, listing, ISBNs, checklist, marketing kit, audiobook preparation |
 | Settings | Appearance, publisher details, the optional assistant, helper tools, platform rules (spec files) |
@@ -92,8 +94,8 @@ npm run cli -- tools                        show which helper tools were found
   close it; the others go after a few seconds, and wait while the pointer or
   the keyboard is on them. Where there is more to know, "Show details" shows
   the technical text with a button to copy it for whoever helps you.
-* **The saved sign** at the top right of Book and Publish shows "Saving..."
-  and then "Saved". If a change could not be written it shows "Not saved"
+* **The saved sign** at the top right of Book, Cover and Publish shows
+  "Saving..." and then "Saved". If a change could not be written it shows "Not saved"
   in red: press it to see why, what to do, and "Try again".
 * **A missing library folder.** If the library folder was moved or renamed,
   or is on a drive that is not connected, the app does not make a new empty
@@ -101,17 +103,60 @@ npm run cli -- tools                        show which helper tools were found
   is now" and "Start a new empty library here". Only the very first start
   makes the default library (Documents, Borderless Studio). In Settings,
   "Change..." next to the library folder points the app at another library.
-* **Each book remembers** the tab that was last open on Book and on Publish
-  and the listing sheet that was last shown. This is kept in the app
+* **Each book remembers** the tab that was last open on Book and on Publish,
+  the listing sheet that was last shown, and the format, platform and kind
+  of cover last shown on Cover. This is kept in the app
   settings, not in the book folder.
 
-### Importing a manuscript
+### The Library
 
-**Import a manuscript** on the Library screen starts a new book from a
+* **An empty library** says "Start your first book" with two equal buttons,
+  **Start a new book** and **Bring in a manuscript**, and one line that names
+  the five steps a book goes through (Write, Book, Cover, Export, Publish).
+* **New book** asks the title, the author, the language and the kind of
+  book, then where it will be published and, for a paperback, its page size
+  and paper. The page size list is grouped by who prints it: both Amazon KDP
+  and IngramSpark, IngramSpark only, and Amazon KDP only. When a platform
+  does not take books in the chosen language (Amazon KDP takes no Bangla
+  books, and no Arabic paperbacks), its box is unticked for those formats
+  and a sentence says so and where the book goes instead; the box can be
+  ticked again. A book with no print platform is an ebook only book: it has
+  no paperback until you add one under Book, Editions, and the dialog does
+  not ask for a page size. These facts come from the platform rules in
+  `specs/`, not from the app.
+* **The cards.** Each book has one card, even after the library folder was
+  copied or moved (the old place is tidied out of `library.json`). The word
+  count and the time it was last edited are read again whenever the Library
+  is shown, from the newest file in the manuscript. The book's folder shows
+  when the pointer rests on the card, and "Show in folder" is in its menu.
+  A card works from the keyboard: Enter opens the book, and the Menu key or
+  Shift + F10 opens its menu.
+* **A damaged book.** When a book's settings file (`book.json`) cannot be
+  read, its card says so, says that the chapters are safe in its folder,
+  and offers "Show details", "Restore from a backup..." and "Show in folder".
+
+### Bringing in a manuscript
+
+**Bring in a manuscript** on the Library screen makes a new book from a
 manuscript file: Word (.docx), PDF, Markdown, plain text, EPUB or a Scrivener
 project. The import window shows what was found (chapters, words, footnotes,
-and notes on anything to check) and makes the book only when you press
-**Create the book**. The original file is only read.
+and notes on anything to check), asks the kind of book, where it will be
+published and the page size, as the New book dialog does, and makes the book
+only when you press **Create the book**. The original file is only read.
+
+* **Title and author.** A paragraph in Word's "Title" style before the first
+  chapter becomes the title of the book, and a "by" line under it the author.
+  These win over the file name and over the file's hidden details, which
+  often hold the name of whoever made the file. The window says where the
+  title and the author came from. A PDF follows the same rules with its
+  title page.
+* **What each part becomes.** Each part found can be made a chapter, front
+  matter or back matter, or be left out. Parts under 20 words are marked, as
+  they are often a stray line rather than a chapter.
+* **Adding chapters to a book you already have.** In Write, "Add to
+  manuscript" has **Add chapters from a file...**: the chapters of the file
+  are added at the end of the manuscript. An empty starter chapter is moved
+  to the trash.
 
 A Word file is always the more exact choice: it records where every
 paragraph and chapter begins. A PDF only records where each letter sits on a
@@ -148,6 +193,112 @@ each file):
 * a scan (pictures of pages) has no text to import; it first needs a text
   recognition program (OCR). A PDF locked with a password cannot be read
   either: ask for a copy without the password
+
+### The Cover screen
+
+* **What is shown.** The choices at the top are the format (a paperback or
+  hardcover with a print platform ticked, or "Ebook (front cover only)"),
+  the platform, and for a hardcover the kind of cover. The preview always
+  fits the space beside the settings, also while the results of a build,
+  the 3D picture and the ebook covers are shown under it.
+* **A book that is only an ebook** gets the front cover alone, at the ebook
+  size of the chosen shop (Amazon KDP: 1,600 x 2,560 pixels), with the same
+  layout, colours, fonts and pictures. "Build ebook cover" shows the
+  pictures it made. There are no paperback settings.
+* **IngramSpark spine width.** IngramSpark gives the spine width only in its
+  cover template, so the panel "IngramSpark spine width" on the left of the
+  Cover screen says how many pages to ask the template for and where that
+  number came from (your own interior PDF, or the interior last built for
+  IngramSpark), opens the template generator, reads the template size from
+  the template PDF and takes the spine width printed on it. The same boxes
+  are on the Book screen, under Editions. Until the width is typed, the
+  preview draws the spine at an estimate from the page count and says so
+  once, above the preview; "Build cover file" waits for the real width.
+* **Picture sizes.** Under each picture the screen gives its size in pixels
+  and says whether it is large enough, before anything is built: for print,
+  300 dots per inch of the part of the cover it fills; for an ebook cover,
+  the size of the shop's ebook cover. The size asked for keeps the
+  picture's own shape. A page of a PDF counts with the size it was turned
+  into.
+* **Back cover text.** "Back cover and spine" is open from the start. An
+  empty "Back cover text" is filled from the description on Publish,
+  Listing, and an empty "About the author" from the About the Author page
+  (or the author text of the listing). A note above the preview says where
+  the words came from, and "Show the texts" goes to them; words typed on the
+  Cover screen are never replaced. With no text anywhere, a notice above
+  the preview says where to add it. The legend explains the orange box on
+  the back: that is where the barcode goes.
+* **A mistyped ISBN** never takes the cover away. The barcode box is left
+  empty and a notice above the preview names the digit that is wrong, for
+  example "The paperback ISBN has a typing mistake (the last digit should
+  be 7), so the barcode is left out until it is corrected.", with a button
+  that opens the ISBN. Only "Build cover file" refuses until it is
+  corrected.
+* **Typewriter faces** have no small capitals of their own, so a title set
+  in small capitals uses slightly smaller capitals for the small letters.
+  The lines of a title or subtitle that wraps are spaced by the real height
+  of the letters, which matters for Special Elite.
+
+### The Export screen
+
+* **Before you upload.** After a build, one card at the top says what is
+  left: "Before you upload: 3 things to do", or "Ready to upload: every file
+  passed its checks." Each problem is listed once, with the files it
+  touches ("In 2 files: Amazon KDP: inside pages (interior); IngramSpark:
+  inside pages (interior).") and a button that opens the place to put it
+  right, for example "Open Book, Formats" on the ISBN of that format,
+  "Open Publish, ISBNs", "Open Book, Interior design" or "Open Cover". A
+  remark made while building is left out when a named check says the same
+  thing. Optional things to look at are folded under the list. "All exports
+  are finished" is said only when every file was built and passed.
+* **One row for each file.** The rows are named as the platforms name the
+  upload: "Amazon KDP: inside pages (interior)", "Amazon KDP: cover",
+  "IngramSpark: hardcover case", and "Ebook file (EPUB) for Amazon KDP,
+  IngramSpark and Draft2Digital", with a note that one file serves all of
+  them. Under each row is the verdict ("Ready to upload: all 18 checks
+  passed.", "You can upload this file. 1 optional thing to look at." or
+  "Not ready: 1 problem to fix before you upload.") and "Show the checks
+  (18)" for the detail. A cover is not built while the page count of its
+  inside pages is wrong, and its row says "Not built. Fix the page count of
+  the inside pages first."
+* **The results are kept.** The last results of every file are saved in
+  `exports/.build-results.json`, so they are still there after the app is
+  closed. Each row says "Built today at 2:22 pm", and "The book has changed
+  since this file was built." when the text, the settings, the cover or the
+  pictures changed after it was built.
+* **Building.** While files are built a bar says "Building 3 of 7: Amazon
+  KDP paperback cover", with "Stop after this file" and "You can keep
+  writing. The results stay here until you build again." You can go to any
+  screen; at the end a message says, for example, "Finished: 7 files built,
+  2 need attention."
+* **Earlier files.** A new build of the same format and platform replaces
+  the file of the same name. When the title of the book changed, the files
+  with the earlier title in their names are moved to `exports/older`, in a
+  folder named with the date, and the screen says so once: "Earlier files
+  were moved to exports/older so that you cannot upload them by mistake."
+  The file names stay the ones the platforms accept (letters, numbers and
+  hyphens, with underscores between the parts).
+* **ISBNs.** Each platform is spoken of in its own terms: a Kindle ebook
+  needs no ISBN; a KDP paperback or hardcover can take KDP's free ISBN,
+  which works only at Amazon; Draft2Digital offers a free one too;
+  IngramSpark needs your own. In Australia ISBNs are bought from
+  Thorpe-Bowker (MyIdentifiers). A mistyped ISBN is named with the digit
+  that is wrong.
+* **Languages.** A format a platform does not print or sell in the book's
+  language is named in words ("Amazon KDP does not accept paperbacks in
+  Bangla."), with what to do: "Untick Amazon KDP for this format under
+  Book, Formats, and sell it through IngramSpark."
+* **Ebook cover pictures.** When the front picture had to be enlarged to
+  fill the ebook cover, the ebook check gives a warning with the sizes, for
+  example "The front picture "front.png" is 800 x 1280 pixels. To fill the
+  1600 x 2560 pixel ebook cover it was enlarged 2 times, so it will look
+  blurred on the shop page.", and the size of picture to use instead, as
+  the print cover check does.
+* **Helper programs.** When Typst, EPUBCheck, Java or Kindle Previewer is
+  missing, the message says what the program does, where to get it when it
+  is optional, and to press the button again afterwards.
+* **The Word manuscript** numbers its pages from the first page of text, as
+  the PDF manuscript does: the title page has no number.
 
 ### What is different from the original plan
 
@@ -325,7 +476,7 @@ my-book/
   manuscript/
     binder.json          the order and structure of the manuscript
     *.md                 one Markdown file per scene, chapter or section
-    .trash/              documents you deleted in the app (never erased automatically)
+    .trash/              documents moved to the trash (listed under Trash at the foot of the binder; erased only by "Delete for good")
   images/                your original images, untouched
   cover/                 cover design and artwork
   bible/                 story bible: characters, places, timeline
@@ -341,17 +492,28 @@ The manuscript is ordinary Markdown with a few additions:
 
 | You type | Meaning |
 | --- | --- |
+| a line of text | a paragraph: Enter starts the next one, as in Word. A blank line between paragraphs is allowed and changes nothing |
+| `\` at the end of a line (Shift + Enter in the app) | a new line inside the paragraph, as in an address; two spaces at the end of the line do the same |
 | `***` on its own line | scene break |
 | `[^1]` and `[^1]: text` | footnote |
 | `{++added++}`, `{--deleted--}`, `{~~old~>new~~}` | tracked changes (CriticMarkup) |
 | `{>>a comment<<}`, `{==highlight==}` | comments and highlights |
-| `::image[Caption]{src="images/map.png" width="80%"}` | image with caption |
+| `::image[Caption]{src="images/map.png" alt="A map of the river" width="75%"}` | picture with a caption printed under it and a description for readers who cannot see it. "Insert a picture" on the Write screen copies a PNG or JPEG into `images` and writes this line; the editor shows the picture under it, and a click on it changes the description, caption or width (full, three quarters, half) |
 | `:::verse` ... `:::` | poetry, line breaks kept |
 | `:::callout` ... `:::` | boxed note (also `note`, `tip`, `warning`) |
 | `:::typed` ... `:::` | typed passage: a letter, note or telegram printed in a typewriter face (Courier Prime unless Design says otherwise), line breaks kept. The "Typed passage" button on the Write screen wraps the selected paragraphs in one |
 | `:index[Term]` | index entry |
 | `:sc[Small Caps]` | small capitals |
 | `::pagebreak` | forced page break |
+
+Text pasted from Word or a web page keeps its paragraphs, italics and bold;
+everything else (fonts, colours, sizes, links) is left behind. A page of the
+front or back matter with nothing written on it (a dedication still empty,
+Acknowledgements, About the Author) is left out of every file the app
+builds, and the build says so once. A page set to be built automatically
+(title page, copyright page, contents) is always built from the book's
+details; the Write screen says so and offers "Write this page by hand
+instead".
 
 The folder is friendly to git: text files only, stable ordering, and the
 `exports` folder and the app's working files are left out by a `.gitignore`.
@@ -458,6 +620,12 @@ to it. A cover PDF is copied byte for byte. An interior PDF is too, unless
 the printer needs blank pages at the end (an even page count; for
 IngramSpark a blank last page) or asks for links and bookmarks to be removed
 (KDP); the report says what was changed. Nothing printed on a page changes.
+For a book read from right to left, IngramSpark wants the pages in reverse
+order. The app cannot tell which order your PDF is in, so the IngramSpark
+row gives a warning with "Put the pages in reverse order": the copy is then
+made with the last page first (with a blank page added at the end of the
+book first when the count is odd), the row says so next to the file, and
+"Keep the order of my PDF instead" undoes it.
 
 **No PDF/X conversion.** A PDF of your own is checked, never converted. The
 PDF/X-1a step the app uses for its own files converts pictures to CMYK; on a
@@ -524,8 +692,9 @@ me. Where they concern a platform rule they are marked in the spec files too.
    The pricing calculator will use your 30 percent but warn about it.
 2. **IngramSpark spine width and template size.** IngramSpark publishes no
    spine formula. Take the spine width from its cover template generator for
-   the exact page count and paper, and enter it for the edition (Book screen,
-   Editions). IngramSpark also asks that the cover file keeps the document
+   the exact page count and paper, and enter it on the Cover screen, in the
+   "IngramSpark spine width" panel (the same boxes are on the Book screen,
+   under Editions). IngramSpark also asks that the cover file keeps the document
    size of its template. When you enter that size, or let the app read it
    from the template PDF, the cover is exported on a sheet of that size with
    the cover in the centre. A real template could not be examined while this
@@ -554,7 +723,9 @@ me. Where they concern a platform rule they are marked in the spec files too.
    lettering, the barcode and the logo are never mirrored. The spine text
    starts at the head; a switch on the Cover screen turns it the other way.
    IngramSpark gets the interior in reverse page order with an even page
-   count, as its File Creation Guide asks; KDP gets the normal order. KDP
+   count, as its File Creation Guide asks; KDP gets the normal order. An
+   interior PDF of your own is put in reverse order only when you ask for
+   it on the Export screen (see Using your own PDF files). KDP
    prints right to left paperbacks only in Hebrew and Yiddish (Arabic and
    Persian only as ebooks) and no right to left hardcovers. When you set up
    the title, choose Right to left as the reading direction at KDP, and tick
@@ -601,8 +772,11 @@ me. Where they concern a platform rule they are marked in the spec files too.
     the connection" in Settings before you rely on it.
 16. **Word import guesses.** Title pages, dedications, epigraphs and
     copyright pages are recognised by their shape, and chapter titles by
-    the "Heading 1" style or lines such as "Chapter Seven". The import
-    dialog lists what it found before anything is created; read that list.
+    the "Heading 1" style or lines such as "Chapter Seven". A "Title" style
+    paragraph before the first chapter is the title of the book; a file that
+    uses "Title" for every chapter and has no "Heading 1" is split at each of
+    them instead. The import dialog lists what it found before anything is
+    created; read that list.
 
 ## The optional writing assistant
 
@@ -638,9 +812,20 @@ every request.
 Under **Book, Backups** you can pack the whole book folder into one zip file
 (with a note such as "before the big edit"), and the app makes one such
 backup a day by itself when the book has changed, keeping the newest ten.
-Choose a backup folder on another drive or in a synced folder. Restoring
-always unpacks into a new folder and adds it to the library; it never writes
-over a book. If Git is installed you can also keep a version history in the
+Choose a backup folder on another drive or in a synced folder. While the
+backups are on the same drive as the books, the Backups tab shows a yellow
+line with a button to choose another folder, and the first automatic backup
+says so once.
+
+Restoring always unpacks into a new folder and adds it to the library; it
+never writes over a book. The restored copy gets its own identity, a title
+such as "The Salt Road (restored copy, 14 Dec 2026)", no number in its
+series, and a "Restored copy" label on its card; the message after a restore
+has "Open it". "Restore from a backup..." is on the Library top bar, in each
+card's menu and on the Backups tab. For a book whose settings file is
+damaged there is also "Put back the settings": only `book.json` is taken
+from the backup, the chapters stay as they are, and the damaged file is kept
+in the book's folder. If Git is installed you can also keep a version history in the
 book folder; the app runs Git only in folders you switched it on for.
 
 ## Tests
@@ -660,6 +845,13 @@ book folder; the app runs Git only in folders you switched it on for.
   installed the barcode on the finished cover is read back by it
 * preflight: deliberately broken files (wrong page size, text in the gutter,
   a font that is not embedded, a coarse RGB picture) must each be reported
+* the Export screen's rules: the ISBN and language texts for each platform,
+  build remarks left out when a named check says the same, the verdicts,
+  the warning for an enlarged ebook cover picture, earlier files moved to
+  `exports/older`, the saved results and when the book has changed since,
+  the Word manuscript page numbers, typewriter faces in large print, blank
+  pages added to a right to left book with bleed, and an interior PDF of
+  your own copied in reverse page order
 * pricing: printing cost, royalty and minimum list price for KDP (including
   the 50 and 60 percent price thresholds), IngramSpark and Draft2Digital,
   ebook plans, tax, price endings and currency conversion, all against
@@ -683,8 +875,20 @@ book folder; the app runs Git only in folders you switched it on for.
   (62,817 words with none lost, added or broken; 1,133 paragraphs with none
   merged or split; all 40 footnotes and 28 scene breaks in place)
 * backups: what goes into the zip, restoring into a new folder, entries
-  that try to write outside the folder, the daily backup and pruning; Git
-  history, including that hooks stored in a folder are not run
+  that try to write outside the folder, the daily backup and pruning; a
+  restored copy's new identity, title, series number and history; putting
+  back only the settings file of a damaged book; Git history, including that
+  hooks stored in a folder are not run
+* the Library: one card per book after the library folder was copied or
+  moved, a book kept from outside the library, the word count and edit time
+  after a change, and the card of a damaged book
+* the New book choices: platforms that refuse a language (Bangla, Arabic),
+  an ebook only book, the page size groups and a size a ticked platform
+  does not print
+* the import of a title and author: a "Title" style paragraph and its "by"
+  line, a Subtitle, hidden details that name someone else, a PDF title page
+  over the PDF's hidden author, Chinese, Japanese and Korean text in a PDF,
+  the choice for each part, and adding chapters to an existing book
 * samples, advance copies and the in-app ebook preview
 * the story bible (mentions in any script, wrong spellings, timeline) and
   the series manager

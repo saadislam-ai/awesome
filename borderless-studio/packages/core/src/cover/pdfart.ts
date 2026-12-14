@@ -99,7 +99,7 @@ const rootPath = (rel: string): string => '/' + rel.replace(/\\/g, '/').replace(
 /** A plain sentence for a failed Typst run on a PDF page. */
 function typstProblem(res: ToolResult): string {
   const text = `${res.stderr}\n${res.stdout}`;
-  if (res.code === -1) return 'The typesetting engine (Typst), which turns PDF pages into pictures, could not be started. Check Settings, Tools.';
+  if (res.code === -1) return 'The typesetting engine (Typst), the part of the app that turns PDF pages into pictures, could not be started. Please reinstall Borderless Studio, then press this button again.';
   if (/encrypted|password/i.test(text)) return PDF_PASSWORD;
   if (/could not be loaded|malformed|failed to load PDF/i.test(text)) return PDF_UNREADABLE;
   const first = text.split('\n').map((l) => l.trim()).find((l) => l.startsWith('error:')) ?? text.trim().split('\n')[0] ?? '';

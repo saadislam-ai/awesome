@@ -1,19 +1,27 @@
 /**
  * The manuscript editor: CodeMirror showing one Markdown document of the book.
  * Saving is automatic (a short pause after typing, when the window loses
- * focus, and before another document is opened). The save itself is crash
- * safe and snapshots are taken by the engine's project store.
+ * focus, before another document is opened, and before the window closes).
+ * The save itself is crash safe and snapshots are taken by the engine's
+ * project store. Between saves a copy of the text is kept on this computer
+ * (unsaved.ts), and offered back if the app stopped before it was saved.
+ *
+ * Enter starts a new paragraph; Shift+Enter a new line inside the paragraph.
  */
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { EditorState } from '@codemirror/state';
-import { EditorView, drawSelection, keymap } from '@codemirror/view';
+import { EditorView, drawSelection, keymap, placeholder as placeholderText } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { countWords, maskMarkdown, type Project } from '@borderless/core';
 import {
-  baseTheme, focusClass, markdownSupport, proseDecorations, proseOptions, proseOptionsCompartment, suggestingCompartment,
-  suggestingFilter, typewriterCompartment, typewriterScrolling, type ProseOptions,
+  baseTheme, focusClass, markdownSupport, pictureField, pictureHooks, proseDecorations, proseOptions, proseOptionsCompartment, quietMarks,
+  suggestingCompartment, suggestingFilter, typewriterCompartment, typewriterScrolling, type PictureHooks, type ProseOptions,
 } from './extensions';
+import { pasteHandler } from './paste';
+import { dropUnsavedCopy, keepUnsavedCopy, readUnsavedCopy } from './unsaved';
+import { saveBeforeClose } from './closeGuard';
+import { fmtNumber } from '../ui/kit';
 
 export interface EditorStats {
   words: number;
@@ -48,7 +56,23 @@ interface Props {
   onReady?(): void;
   /** Right click on a word the spell checker marked. Position is in window coordinates. */
   onMisspelledMenu?(info: { word: string; from: number; to: number; x: number; y: number }): void;
+  /** Grey hint shown while the document is empty. */
+  placeholder?: string;
+  /** Showing pictures under their lines, and opening a picture's form. */
+  pictures?: PictureHooks;
+  /** Ctrl or Cmd + F: find in this document (the Search tab), starting with the selected words. */
+  onFind?(selected: string): void;
 }
+
+/** CodeMirror's own find bar is not used: Ctrl or Cmd + F opens the Search tab instead (onFind). */
+const FIND_KEYS = new Set(['Mod-f', 'F3', 'Mod-g', 'Shift-F3', 'Shift-Mod-g', 'Escape']);
+const keptSearchKeys = searchKeymap.filter((k) => !FIND_KEYS.has(k.key ?? ''));
+
+/** Shift+Enter: a new line inside the paragraph (a backslash at the end of the line), for an address or a poem. */
+const lineBreakInParagraph = (view: EditorView) => {
+  view.dispatch(view.state.replaceSelection('\\\n'), { userEvent: 'input.type', scrollIntoView: true });
+  return true;
+};
 
 const wrapWith = (before: string, after: string) => (view: EditorView) => {
   const { from, to } = view.state.selection.main;
@@ -78,10 +102,26 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
   const statsTimer = useRef<number | null>(null);
   const loadedFor = useRef<string | null>(null);
 
-  const save = async () => {
+  const copyTimer = useRef<number | null>(null);
+  /** Text that came back from an earlier session that was not saved, waiting for "Put them back" or "Leave them out". */
+  const [recovered, setRecovered] = useState<{ text: string; words: number } | null>(null);
+  const recoveredRef = useRef(false);
+
+  /** Keep the copy on this computer now (no waiting), unless an older copy is still being offered back. */
+  const keepCopyNow = () => {
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    copyTimer.current = null;
     const view = viewRef.current;
     const nodeId = loadedFor.current;
-    if (!view || !nodeId || !dirty.current) return;
+    if (!view || !nodeId || !dirty.current || recoveredRef.current) return;
+    keepUnsavedCopy(propsRef.current.project.dir, nodeId, view.state.doc.toString());
+  };
+
+  /** Save now. True when the text on disk is the text in the editor. */
+  const save = async (): Promise<boolean> => {
+    const view = viewRef.current;
+    const nodeId = loadedFor.current;
+    if (!view || !nodeId || !dirty.current) return true;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = null;
     const text = view.state.doc.toString();
@@ -89,10 +129,16 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     propsRef.current.onSaveState('saving');
     try {
       await propsRef.current.project.writeDoc(nodeId, text);
-      if (!dirty.current) propsRef.current.onSaveState('saved');
+      if (!dirty.current) {
+        propsRef.current.onSaveState('saved');
+        if (!recoveredRef.current) dropUnsavedCopy(propsRef.current.project.dir, nodeId);
+      }
+      return true;
     } catch (e) {
       dirty.current = true;
+      keepCopyNow();
       propsRef.current.onSaveState('error', e instanceof Error ? e.message : String(e));
+      return false;
     }
   };
 
@@ -107,7 +153,9 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
   };
 
   useImperativeHandle(ref, () => ({
-    flush: save,
+    flush: async () => {
+      await save();
+    },
     view: () => viewRef.current,
     getText: () => viewRef.current?.state.doc.toString() ?? '',
     setText: (text) => {
@@ -144,8 +192,25 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     const parent = hostRef.current!;
     const { project, nodeId } = props;
 
-    void project.readDoc(nodeId).then((text) => {
+    void (async () => {
+      const text = await project.readDoc(nodeId);
+      // Words typed before the app stopped, that never reached the file: offered back when the file is older than them.
+      const copy = readUnsavedCopy(project.dir, nodeId);
+      let offer: { text: string; words: number } | null = null;
+      if (copy && copy.text !== text) {
+        const node = project.node(nodeId);
+        const stat = node.file ? await project.host.stat(project.docPath(node)).catch(() => null) : null;
+        if (!stat || stat.mtimeMs < copy.at) offer = { text: copy.text, words: countWords(maskMarkdown(copy.text)) - countWords(maskMarkdown(text)) };
+        else dropUnsavedCopy(project.dir, nodeId);
+      } else if (copy) {
+        dropUnsavedCopy(project.dir, nodeId);
+      }
+      return { text, offer };
+    })().then(({ text, offer }) => {
       if (!alive) return;
+      recoveredRef.current = Boolean(offer);
+      setRecovered(offer);
+      const hint = propsRef.current.placeholder;
       const state = EditorState.create({
         doc: text,
         extensions: [
@@ -159,14 +224,32 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
           baseTheme,
           proseOptionsCompartment.of(proseOptions.of(propsRef.current.options)),
           proseDecorations,
+          quietMarks,
+          pictureField,
+          pictureHooks.of({
+            load: (src) => propsRef.current.pictures?.load(src) ?? Promise.resolve(null),
+            open: (line, picture) => propsRef.current.pictures?.open(line, picture),
+          }),
           focusClass,
           typewriterCompartment.of(propsRef.current.typewriter ? typewriterScrolling : []),
           suggestingCompartment.of(propsRef.current.suggesting ? suggestingFilter : []),
+          hint ? placeholderText(hint) : [],
+          pasteHandler,
           keymap.of([
             { key: 'Mod-i', run: wrapWith('*', '*') },
             { key: 'Mod-b', run: wrapWith('**', '**') },
             { key: 'Mod-s', run: () => (void save(), true) },
-            ...searchKeymap,
+            { key: 'Shift-Enter', run: lineBreakInParagraph },
+            {
+              key: 'Mod-f',
+              run: (v) => {
+                const { from, to } = v.state.selection.main;
+                const selected = v.state.sliceDoc(from, to);
+                propsRef.current.onFind?.(selected.includes('\n') ? '' : selected);
+                return Boolean(propsRef.current.onFind);
+              },
+            },
+            ...keptSearchKeys,
             ...historyKeymap,
             ...defaultKeymap,
           ]),
@@ -197,6 +280,8 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
               propsRef.current.onSaveState('unsaved');
               if (saveTimer.current) window.clearTimeout(saveTimer.current);
               saveTimer.current = window.setTimeout(() => void save(), propsRef.current.autosaveMs);
+              // The copy on this computer follows every change (a few times a second at most while typing fast).
+              if (!copyTimer.current) copyTimer.current = window.setTimeout(keepCopyNow, 150);
               propsRef.current.onTextChanged?.(u.state.doc.toString());
             }
             if (u.docChanged || u.selectionSet) {
@@ -216,11 +301,22 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
       propsRef.current.onReady?.();
     });
 
-    const beforeUnload = () => void save();
+    // The page going away (a reload, or the browser closing): the copy is written at once, then a save is tried.
+    const beforeUnload = () => {
+      keepCopyNow();
+      void save();
+    };
     window.addEventListener('beforeunload', beforeUnload);
+    window.addEventListener('pagehide', keepCopyNow);
+    const unguard = saveBeforeClose(save);
     return () => {
       alive = false;
       window.removeEventListener('beforeunload', beforeUnload);
+      window.removeEventListener('pagehide', keepCopyNow);
+      unguard();
+      keepCopyNow();
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+      copyTimer.current = null;
       // Save what is in the editor before it goes away. The text is captured
       // now, so the save completes even though the view is destroyed below.
       const view = viewRef.current;
@@ -228,7 +324,13 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
       if (view && id && dirty.current) {
         const text = view.state.doc.toString();
         dirty.current = false;
-        void project.writeDoc(id, text).catch((e) => propsRef.current.onSaveState('error', String(e)));
+        const offered = recoveredRef.current;
+        void project.writeDoc(id, text).then(
+          () => {
+            if (!offered) dropUnsavedCopy(project.dir, id);
+          },
+          (e) => propsRef.current.onSaveState('error', String(e)),
+        );
       }
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
       if (statsTimer.current) window.clearTimeout(statsTimer.current);
@@ -251,5 +353,40 @@ export const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownE
     viewRef.current?.dispatch({ effects: suggestingCompartment.reconfigure(props.suggesting ? suggestingFilter : []) });
   }, [props.suggesting]);
 
-  return <div className="editor-host" ref={hostRef} />;
+  const putBack = () => {
+    const view = viewRef.current;
+    const nodeId = loadedFor.current;
+    if (!view || !nodeId || !recovered) return;
+    recoveredRef.current = false;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: recovered.text }, userEvent: 'input.restore' });
+    setRecovered(null);
+    keepCopyNow();
+    void save();
+    view.focus();
+  };
+  const leaveOut = () => {
+    const nodeId = loadedFor.current;
+    recoveredRef.current = false;
+    if (nodeId) dropUnsavedCopy(props.project.dir, nodeId);
+    setRecovered(null);
+    keepCopyNow();
+    viewRef.current?.focus();
+  };
+
+  return (
+    <>
+      {recovered && (
+        <div className="notice warn recovered-note" role="alert">
+          <div className="grow">
+            Some words you typed just before the app closed were not saved
+            {recovered.words > 0 ? ` (${fmtNumber(recovered.words)} more word${recovered.words === 1 ? '' : 's'} than the saved text)` : ''}.
+            Put them back into this document?
+          </div>
+          <button className="btn small primary" onClick={putBack}>Put them back</button>
+          <button className="btn small" onClick={leaveOut}>Leave them out</button>
+        </div>
+      )}
+      <div className="editor-host" ref={hostRef} />
+    </>
+  );
 });

@@ -51,6 +51,34 @@
   } else { s }
 }
 
+// A running head is always one line. When the text is wider than the room
+// it has (a long title, a long chapter title), whole words are kept as long
+// as they fit and an ellipsis ends the line, so that the head never runs
+// over two or three lines into the top of the page. The app warns about it
+// on the Details screen and offers a short title for the tops of pages.
+#let fit-head(cfg, raw, room) = {
+  let head = head-style(cfg, raw)
+  if room <= 0pt or measure(head).width <= room { return head }
+  let words = raw.split(" ").filter(w => w != "")
+  let k = words.len() - 1
+  while k >= 1 {
+    // Drop a comma, colon or similar before the ellipsis: "Night Market..." not "Night Market,...".
+    let kept = words.slice(0, k).join(" ").trim(regex("[,;:.-]+"), at: end)
+    let shorter = head-style(cfg, kept + "\u{2026}")
+    if measure(shorter).width <= room { return shorter }
+    k -= 1
+  }
+  // Not even one word fits: keep the letters that do.
+  let letters = raw.clusters()
+  let n = letters.len() - 1
+  while n >= 1 {
+    let shorter = head-style(cfg, letters.slice(0, n).join() + "\u{2026}")
+    if measure(shorter).width <= room { return shorter }
+    n -= 1
+  }
+  none
+}
+
 #let running-head(cfg) = context {
   let d = cfg.design
   let rh = d.runningHeads
@@ -63,19 +91,25 @@
   if not rh.enabled and not folio-top { return none }
   let verso = calc.even(p)
   let which = if verso { rh.verso } else { rh.recto }
-  let fallback(v) = if v == "" { cfg.meta.title } else { v }
+  // The short title for the tops of pages, when the book has one.
+  let book-title = cfg.meta.at("runningTitle", default: cfg.meta.title)
+  let fallback(v) = if v == "" { book-title } else { v }
   let raw = if not rh.enabled { none }
     else if which == "author" { cfg.meta.author }
-    else if which == "title" { cfg.meta.title }
+    else if which == "title" { book-title }
     else if which == "part" { fallback(st-part.get()) }
     else if which == "chapter" { fallback(st-section.get()) }
     else { none }
-  let head = if raw == none or raw == "" { none } else { head-style(cfg, raw) }
   let folio = if folio-top { folio-text(cfg, st-zone.get()) } else { none }
   // Left-hand pages are even in a left-to-right book and odd in a right-to-left one.
   // In both, the outer edge of an even page is where its lines start.
   set par(first-line-indent: 0pt, justify: false)
   set text(dir: book-dir(cfg))
+  layout(size => {
+  // The room the head has: the width of the text block, less the page number (on one side, or on both for a centred head) and its gap.
+  let side = if folio == none { 0pt } else { measure(folio).width + 1.1em.to-absolute() }
+  let room = if rh.align == "outside" { size.width - side } else { size.width - 2 * side }
+  let head = if raw == none or raw == "" { none } else { fit-head(cfg, raw, room) }
   let line-content = if rh.align == "outside" {
     let gap = h(1.1em)
     if verso { align(start, { folio; if folio != none and head != none { gap }; head }) }
@@ -90,6 +124,7 @@
   } else {
     line-content
   }
+  })
 }
 
 #let running-foot(cfg) = context {

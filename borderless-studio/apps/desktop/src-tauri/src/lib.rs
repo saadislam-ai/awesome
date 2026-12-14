@@ -390,7 +390,7 @@ fn locate(app: &AppHandle, state: &AppState, tool: &str) -> Located {
             }
             match find_program("typst") {
                 Some(p) => found(p, "path"),
-                None => missing("The typesetting engine (Typst) is missing from this installation. Reinstall Borderless Studio, or set the location of typst in Settings."),
+                None => missing("Part of the app is missing: the typesetting engine (Typst), which makes every PDF. Please reinstall Borderless Studio, then press this button again."),
             }
         }
         "epubcheck" => {
@@ -400,7 +400,7 @@ fn locate(app: &AppHandle, state: &AppState, tool: &str) -> Located {
                 .filter(|p| p.is_file())
                 .or_else(|| root.as_ref().map(|r| r.join("tools").join("epubcheck").join("epubcheck.jar")).filter(|p| p.is_file()));
             let Some(jar) = jar else {
-                return missing("EPUBCheck is missing from this installation. Reinstall Borderless Studio.");
+                return missing("Part of the app is missing: EPUBCheck, which checks ebook files the way the stores do. Please reinstall Borderless Studio, then press this button again.");
             };
             let java_conf = state.tool_paths.lock().ok().and_then(|m| m.get("java").cloned());
             match find_java(app, java_conf.as_ref()) {
@@ -411,12 +411,12 @@ fn locate(app: &AppHandle, state: &AppState, tool: &str) -> Located {
                     source: "bundled",
                     hint: None,
                 },
-                None => missing("EPUBCheck needs Java, which was not found. Install a Java runtime (for example Eclipse Temurin 17 or newer from adoptium.net), then restart the app."),
+                None => missing("EPUBCheck, which checks ebook files the way the stores do, needs Java, and Java was not found on this computer. Java is free: install it from adoptium.net (choose Temurin), then press this button again."),
             }
         }
         "java" => match find_java(app, configured.as_ref()) {
             Some((p, source)) => found(p, source),
-            None => missing("Install a Java runtime (for example Eclipse Temurin 17 or newer from adoptium.net)."),
+            None => missing("Java was not found. EPUBCheck needs it to check ebooks. Java is free: install it from adoptium.net (choose Temurin)."),
         },
         "kindle-previewer" => {
             let mut candidates: Vec<PathBuf> = Vec::new();
@@ -432,7 +432,7 @@ fn locate(app: &AppHandle, state: &AppState, tool: &str) -> Located {
             }
             match candidates.into_iter().find(|p| p.is_file()) {
                 Some(p) => found(p, "path"),
-                None => missing("Kindle Previewer is a free download from Amazon. Install it to preview ebooks exactly as Kindle shows them."),
+                None => missing("Kindle Previewer is a free Amazon program for Mac and Windows that shows an ebook as Kindle devices do. It is optional: search for Kindle Previewer on the KDP help pages and install it, then press this button again."),
             }
         }
         "pandoc" | "git" => match find_program(tool) {
@@ -881,10 +881,46 @@ async fn http_request(req: HttpRequest) -> Result<HttpResponse, String> {
     .map_err(err)?
 }
 
+/// The menu item that quits the app on a Mac (Cmd + Q). It asks the window to save the open
+/// document first, as closing the window does (see src/editor/closeGuard.ts); the window then
+/// closes itself, and the app ends with its last window.
+// Built on every system so that it is checked everywhere; used on a Mac only.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const QUIT_SAVING: &str = "quit-saving";
+
+/// The standard menu, with "Quit" replaced by one that saves first. The standard Quit item ends
+/// the app at once, without a word to the window, so the last words typed could be lost.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
+        if let Some(quit) = first.items()?.into_iter().last() {
+            first.remove(&quit)?;
+        }
+        let name = app.package_info().name.clone();
+        first.append(&MenuItem::with_id(app, QUIT_SAVING, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?)?;
+    }
+    Ok(menu)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // Windows and Linux have no app menu: closing the window is the way out, and the window saves first.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu).on_menu_event(|app, event| {
+        if event.id().as_ref() == QUIT_SAVING {
+            use tauri::Emitter;
+            if app.webview_windows().is_empty() {
+                app.exit(0);
+            } else {
+                // Each window saves, then closes itself (or says why it cannot).
+                let _ = app.emit("borderless://quit-requested", ());
+            }
+        }
+    });
+    builder
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             host_paths,

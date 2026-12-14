@@ -32,6 +32,7 @@ export function MatterTab() {
   const libraryBooks = useStore((s) => s.books);
   const touch = useStore((s) => s.touch);
   const selectDoc = useStore((s) => s.selectDoc);
+  const toast = useStore((s) => s.toast);
   const [busy, setBusy] = useState(false);
   void rev;
 
@@ -42,6 +43,14 @@ export function MatterTab() {
     if (saved) touch();
     setBusy(false);
   };
+  // Nothing is asked: the page goes to the trash, and the message offers to put it back.
+  const remove = (n: BinderNode) =>
+    void run(async () => {
+      const id = await project.removeNode(n.id);
+      toast('info', `"${n.title}" was moved to the trash. It is listed at the foot of the binder on the Write screen.`, {
+        action: { label: 'Put it back', run: () => void run(() => project.restoreFromTrash(id)) },
+      });
+    });
 
   const section = (role: 'front' | 'back', kinds: SectionKind[], title: string) => {
     const root = project.binder.roots.find((r) => r.role === role);
@@ -70,15 +79,16 @@ export function MatterTab() {
                 <td className="right" style={{ whiteSpace: 'nowrap' }}>
                   {!n.generated && n.file && <button className="btn small" onClick={() => selectDoc(n.id)}><PenLine size={13} /> Write</button>}
                   {GENERATED_KINDS.has(n.kind) && !['toc', 'index', 'endnotes', 'also-by'].includes(n.kind) && (
-                    <button className="btn small ghost" disabled={busy} title={n.generated ? 'Replace the automatic page by a document you write yourself' : 'Go back to the automatic page (your text is kept in the file)'}
+                    <button className="btn small ghost" disabled={busy}
+                      title={n.generated ? 'Write this page by hand instead of building it from the book details' : 'Build this page from the book details again. The text you wrote is kept and comes back if you write it by hand again.'}
                       onClick={() => void run(() => project.setGenerated(n.id, !n.generated))}>
-                      {n.generated ? 'Write it myself' : 'Build automatically'}
+                      {n.generated ? 'Write it by hand' : 'Build automatically'}
                     </button>
                   )}
                   <button aria-label="Move up" className="btn ghost icon" title="Move up" disabled={busy || i === 0} onClick={() => void move(n, -1)}><ArrowUp size={14} /></button>
                   <button aria-label="Move down" className="btn ghost icon" title="Move down" disabled={busy || i === present.length - 1} onClick={() => void move(n, 1)}><ArrowDown size={14} /></button>
-                  <button aria-label="Remove (a document goes to the trash folder of the book)" className="btn ghost icon" title="Remove (a document goes to the trash folder of the book)" disabled={busy}
-                    onClick={() => { if (window.confirm(`Remove "${n.title}" from the book?${n.file ? ' Its text is moved to the trash folder inside the book, not deleted.' : ''}`)) void run(() => project.removeNode(n.id)); }}>
+                  <button aria-label={`Move "${n.title}" to the trash`} className="btn ghost icon" title="Move to the trash (you can put it back from the foot of the binder on the Write screen)" disabled={busy}
+                    onClick={() => remove(n)}>
                     <Trash2 size={14} />
                   </button>
                 </td>

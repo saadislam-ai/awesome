@@ -202,6 +202,8 @@ export function assembleBook(
   let partNo = 0;
   let bodyChapters = 0;
   let afterPart = false;
+  /** Front and back matter pages left out because nothing is written on them yet. */
+  const leftOut: string[] = [];
 
   const included = (n: BinderNode): boolean =>
     n.include !== false && (!n.onlyFormats || n.onlyFormats.length === 0 || n.onlyFormats.includes(format.id));
@@ -278,6 +280,11 @@ export function assembleBook(
       if (/^chapter title$/i.test(node.title) || node.title.trim() === '') sec.title = '';
       sec.head = sec.title || sec.label || `${s.chapter} ${sec.tocLabel}`;
     }
+    // A page of the front or back matter with nothing written on it (Acknowledgements, About the Author) is left out.
+    if (zone !== 'body' && sec.blocks.length === 0) {
+      leftOut.push(sec.title || s.kinds[kind] || kind);
+      return;
+    }
     if (zone === 'body') {
       bodyChapters++;
       if (kind === 'chapter') stats.chapters++;
@@ -288,7 +295,7 @@ export function assembleBook(
     if (sec.blocks.length === 0) {
       warnings.push({
         severity: 'warn', code: 'empty-section', nodeId: node.id,
-        message: `"${node.title || sec.label || kind}" has no text. Empty chapters are flagged by retailers; write it or untick "include".`,
+        message: `"${node.title || sec.label || kind}" has no text yet. Stores flag empty chapters: write it, or leave it out of exports (right click it in the binder on the Write screen).`,
       });
     }
     finish(sec);
@@ -359,8 +366,14 @@ export function assembleBook(
     // Dedication and epigraph: short text on a page of its own.
     const sec = base(node, zone, node.kind);
     const from = 0;
-    sec.blocks = parseDoc(node);
-    if (sec.blocks.length === 0) return; // nothing written yet: leave the page out silently
+    // The "For ..." that older versions of the app put on a new book's dedication page counts as nothing written.
+    const starter = node.kind === 'dedication' && /^For\s*(\.\.\.|\u2026)$/.test((docs.get(node.id) ?? '').trim());
+    sec.blocks = starter ? [] : parseDoc(node);
+    if (sec.blocks.length === 0) {
+      // Nothing written yet: the page is left out, and the build says so once.
+      if (node.file) leftOut.push(sec.title || s.kinds[node.kind] || node.kind);
+      return;
+    }
     if (node.kind === 'epigraph') {
       const split = splitEpigraph(sec.blocks, node);
       sec.blocks = split.blocks;
@@ -393,8 +406,9 @@ export function assembleBook(
       for (const c of node.children ?? []) visit(c, zone);
       return;
     }
-    if (node.generated && !node.file) return generated(node, zone);
-    if (node.generated && node.file && (docs.get(node.id) ?? '').trim() === '') return generated(node, zone);
+    // A page set to be built automatically is built from the book's details, even when it still has a
+    // text file from a time it was written by hand: the file is kept for "Write this page by hand instead".
+    if (node.generated) return generated(node, zone);
     if (node.kind === 'dedication' || node.kind === 'epigraph') return display(node, zone);
     if (node.type === 'chapter' || CHAPTER_LIKE.has(node.kind) || node.file) {
       return chapterLike(node, zone);
@@ -409,7 +423,8 @@ export function assembleBook(
       const sec = base({ id: 'sample-ending', type: 'doc', kind: 'generic', title: '' } as BinderNode, 'body', 'generic');
       sec.title = '';
       sec.head = '';
-      sec.blocks = [{ t: 'align', align: 'center', c: opts.sampleEnding.trim().split(/\n{2,}/).map((line) => para(smart(line.trim()))) }];
+      // Each line is a paragraph, as in the manuscript.
+      sec.blocks = [{ t: 'align', align: 'center', c: opts.sampleEnding.trim().split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line) => para(smart(line))) }];
       finish(sec);
     }
   }
@@ -429,6 +444,13 @@ export function assembleBook(
     return true;
   });
 
+  if (leftOut.length) {
+    const names = leftOut.length === 1 ? leftOut[0] : `${leftOut.slice(0, -1).join(', ')} and ${leftOut[leftOut.length - 1]}`;
+    warnings.push({
+      severity: 'info', code: 'empty-pages',
+      message: `${names} ${leftOut.length === 1 ? 'is' : 'are'} empty, so ${leftOut.length === 1 ? 'it was' : 'they were'} left out.`,
+    });
+  }
   if (stats.pendingChanges > 0) {
     warnings.push({
       severity: 'warn', code: 'pending-changes',

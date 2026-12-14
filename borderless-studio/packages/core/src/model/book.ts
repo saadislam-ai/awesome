@@ -80,6 +80,8 @@ export const OwnPdfSchema = z.object({
   heightIn: z.number().nonnegative().default(0),
   /** Interior only: nothing is printed on the last page. */
   lastPageBlank: z.boolean().default(false),
+  /** Interior of a book read from right to left: the copy for a printer that asks for reverse page order is made with the pages reversed. */
+  reverseForPrinter: z.boolean().optional(),
 });
 export type OwnPdf = z.infer<typeof OwnPdfSchema>;
 
@@ -212,6 +214,11 @@ export const BookSchema = z.object({
   id: z.string(),
   title: z.string().default('Untitled'),
   subtitle: z.string().default(''),
+  /**
+   * A shorter form of the title for the running heads (the line at the top of
+   * the pages). Empty: the title itself is used there.
+   */
+  runningTitle: z.string().default(''),
   series: z
     .object({ id: z.string().default(''), name: z.string(), number: z.number().nullable().default(null) })
     .nullable()

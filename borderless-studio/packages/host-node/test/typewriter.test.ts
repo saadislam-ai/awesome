@@ -100,6 +100,10 @@ beforeAll(async () => {
     const text = c === 1 ? `${scenes}\n\n${LETTER}\n\n***\n\n${scenes}\n` : `${scenes}\n\n***\n\n${scenes}\n`;
     await project.addNode(chapter.id, { type: 'doc', kind: 'scene', title: 'Scene', text });
   }
+  // The dedication and the back matter have text, so they are printed (a page with nothing written on it is left out).
+  for (const root of project.binder.roots.filter((r) => r.role !== 'body')) {
+    for (const n of root.children ?? []) if (n.file && !n.generated) await project.writeDoc(n.id, n.kind === 'dedication' ? 'For the keepers of the light.' : 'With thanks to the keepers of the light.');
+  }
   const paperback = project.book.formats.find((f) => f.id === 'paperback')!;
   paperback.platforms = ['kdp'];
   await project.saveBook();

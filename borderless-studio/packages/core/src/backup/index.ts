@@ -12,10 +12,13 @@
  * can read. The app only runs Git in folders you have switched it on for,
  * because settings stored inside a Git folder can start other programs.
  */
-import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Host } from '../host';
+import { BookSchema } from '../model/book';
 import type { Project } from '../project/store';
+import { prefixedId } from '../util/ids';
 import { basename, dirname, joinPath, normPath, slugify } from '../util/paths';
+import { isoDate } from '../util/text';
 
 export interface BackupInfo {
   name: string;
@@ -49,7 +52,24 @@ const stamp = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.
 
 /** The part of a backup's file name that says which book it belongs to. */
 export function backupSlug(project: Project): string {
-  return slugify(basename(project.dir), 60) || 'book';
+  return backupSlugForFolder(project.dir);
+}
+
+/** The same, from the book's folder alone (for a book that cannot be opened). */
+export function backupSlugForFolder(dir: string): string {
+  return slugify(basename(dir), 60) || 'book';
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "14 Dec 2026", the same on every computer. */
+export const backupDay = (d: Date): string => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+/** "14 Dec 2026, 09:12". */
+export const backupTime = (d: Date): string => `${backupDay(d)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+
+/** The title of a restored copy: "The Salt Road (restored copy, 14 Dec 2026)". An older "(restored copy, ...)" is replaced. */
+export function restoredCopyTitle(title: string, backupDate: Date): string {
+  const base = title.replace(/\s*\(restored copy\b[^)]*\)\s*$/i, '').trim() || 'Untitled';
+  return `${base} (restored copy, ${backupDay(backupDate)})`;
 }
 
 /** Read date, kind and note back from a backup's file name. */
@@ -126,11 +146,8 @@ export async function pruneBackups(host: Host, destDir: string, slug: string, ke
   return extra.length;
 }
 
-/**
- * Unpack a backup into a new folder inside parentDir and return that folder.
- * An existing folder is never written into: the copy gets a new name.
- */
-export async function restoreBackup(host: Host, zipPath: string, parentDir: string): Promise<string> {
+/** The entries of a backup, and which one is its book.json. */
+async function openBackupZip(host: Host, zipPath: string): Promise<{ entries: Record<string, Uint8Array>; names: string[]; bookFile: string; top: string }> {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(await host.readBinary(zipPath));
@@ -141,6 +158,48 @@ export async function restoreBackup(host: Host, zipPath: string, parentDir: stri
   const bookFile = names.find((n) => /(^|\/)book\.json$/.test(n) && n.split('/').length <= 2);
   if (!bookFile) throw new Error('This zip file is not a Borderless Studio backup: it has no book.json inside.');
   const top = bookFile.includes('/') ? bookFile.split('/')[0] : '';
+  return { entries, names, bookFile, top };
+}
+
+/** When a backup was made: from its note inside, or its file name, or the time of the file. */
+async function backupMadeAt(host: Host, zipPath: string, entries: Record<string, Uint8Array>, top: string): Promise<Date> {
+  const note = entries[top ? `${top}/backup.json` : 'backup.json'];
+  if (note) {
+    try {
+      const d = new Date((JSON.parse(strFromU8(note)) as { createdAt?: string }).createdAt ?? '');
+      if (!Number.isNaN(d.getTime())) return d;
+    } catch {
+      /* use the name */
+    }
+  }
+  const parsed = parseBackupName(basename(zipPath));
+  if (parsed) return new Date(parsed.createdAt);
+  const st = await host.stat(zipPath);
+  return st ? new Date(st.mtimeMs) : new Date();
+}
+
+export interface RestoredCopy {
+  /** The new book folder. */
+  dir: string;
+  /** The copy's title, which says that it is a restored copy (empty when its book.json could not be read). */
+  title: string;
+  /** When the backup was made. */
+  backupDate: Date;
+}
+
+/**
+ * Unpack a backup into a new folder inside parentDir and return that folder.
+ * An existing folder is never written into: the copy gets a new name.
+ * The copy is a book of its own, so it can never be taken for the original:
+ * it gets a new book id, a title that says it is a restored copy, and no
+ * number in its series.
+ */
+export async function restoreBackup(host: Host, zipPath: string, parentDir: string, opts: { now?: Date } = {}): Promise<string> {
+  return (await restoreBackupAsCopy(host, zipPath, parentDir, opts)).dir;
+}
+
+export async function restoreBackupAsCopy(host: Host, zipPath: string, parentDir: string, opts: { now?: Date } = {}): Promise<RestoredCopy> {
+  const { entries, names, top } = await openBackupZip(host, zipPath);
   const folder = slugify(top || basename(zipPath).replace(/\.zip$/i, ''), 60) || 'book';
   let target = joinPath(parentDir, `${folder}-restored`);
   for (let n = 2; await host.exists(target); n++) target = joinPath(parentDir, `${folder}-restored-${n}`);
@@ -152,7 +211,53 @@ export async function restoreBackup(host: Host, zipPath: string, parentDir: stri
     await host.mkdirp(dirname(dest));
     await host.writeBinary(dest, entries[name]);
   }
-  return normPath(target);
+  const dir = normPath(target);
+  const backupDate = await backupMadeAt(host, zipPath, entries, top);
+  let title = '';
+  const bookPath = joinPath(dir, 'book.json');
+  try {
+    const book = BookSchema.parse(JSON.parse(await host.readText(bookPath)));
+    const now = opts.now ?? new Date();
+    book.id = prefixedId('bk', 8);
+    book.title = restoredCopyTitle(book.title, backupDate);
+    if (book.series) book.series.number = null;
+    book.history.push({ date: isoDate(now), edition: book.editionNumber, formatId: '', change: `Restored as a separate copy from the backup of ${backupTime(backupDate)}.` });
+    book.updatedAt = now.toISOString();
+    await host.writeText(bookPath, JSON.stringify(book, null, 2) + '\n');
+    title = book.title;
+  } catch {
+    // A backup whose settings file cannot be read is unpacked as it is; the library then says what is wrong with it.
+  }
+  return { dir, title, backupDate };
+}
+
+/**
+ * Put back the settings file (book.json) of a book from one of its backups,
+ * for a book whose settings file is damaged. Only book.json is taken from the
+ * backup: the chapters in the folder, which are newer, stay as they are. The
+ * damaged file is kept beside it as book.damaged-<date and time>.json.
+ */
+export async function restoreBookFile(host: Host, zipPath: string, bookDir: string, opts: { now?: Date } = {}): Promise<{ title: string; backupDate: Date; keptAs: string }> {
+  const { entries, bookFile, top } = await openBackupZip(host, zipPath);
+  let book;
+  try {
+    book = BookSchema.parse(JSON.parse(strFromU8(entries[bookFile])));
+  } catch {
+    throw new Error("The settings file in this backup is damaged as well. Choose an older backup.");
+  }
+  const now = opts.now ?? new Date();
+  const backupDate = await backupMadeAt(host, zipPath, entries, top);
+  const dir = normPath(bookDir);
+  const current = joinPath(dir, 'book.json');
+  let keptAs = '';
+  if (await host.exists(current)) {
+    keptAs = `book.damaged-${stamp(now)}.json`;
+    for (let n = 2; await host.exists(joinPath(dir, keptAs)); n++) keptAs = `book.damaged-${stamp(now)}-${n}.json`;
+    await host.copy(current, joinPath(dir, keptAs));
+  }
+  book.history.push({ date: isoDate(now), edition: book.editionNumber, formatId: '', change: `Settings file put back from the backup of ${backupTime(backupDate)}.` });
+  await host.writeText(current, JSON.stringify(book, null, 2) + '\n');
+  return { title: book.title, backupDate, keptAs };
 }
 
 /** The time of the last change to the text or the settings of a book. */
