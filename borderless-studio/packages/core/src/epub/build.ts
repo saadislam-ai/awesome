@@ -205,7 +205,9 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
     };
     const hid = `${idPrefix}-h`;
     const sectionAttrs = `${t.type ? ` epub:type="${t.type}"` : ''}${t.role ? ` role="${t.role}"` : ''}`;
-    const navTitle = [sec.label, sec.title].filter(Boolean).join(': ') || strings.kinds[sec.kind] || sec.kind;
+    // A page without a title of its own (the publisher's page at the end) is named by what it shows.
+    const ownName = typeof sec.data.name === 'string' ? sec.data.name : '';
+    const navTitle = [sec.label, sec.title].filter(Boolean).join(': ') || ownName || strings.kinds[sec.kind] || sec.kind;
     let hasHeading = true;
 
     if (sec.kind === 'title-page') {
@@ -227,7 +229,8 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
       add('</section>');
     } else {
       const display = sec.kind === 'copyright' || sec.kind === 'dedication' || sec.kind === 'epigraph' || sec.kind === 'also-by';
-      hasHeading = !display || sec.kind === 'also-by';
+      // No empty heading: a page with neither a label nor a title is named for screen readers instead.
+      hasHeading = (!display || sec.kind === 'also-by') && Boolean(sec.label || sec.title);
       const labelled = hasHeading ? ` aria-labelledby="${hid}"` : ` aria-label="${escapeXml(navTitle)}"`;
       add(`<section class="${sec.kind}${sec.zone === 'body' ? ' body' : ''}"${sectionAttrs}${labelled}>`);
       if (hasHeading) {

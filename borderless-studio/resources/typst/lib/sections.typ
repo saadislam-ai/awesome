@@ -381,6 +381,18 @@
   end-section()
 }
 
+// The publisher's page at the end of the book: the imprint and its website,
+// alone on a page with no running head and no page number.
+#let publisher-page(cfg, sec) = {
+  begin-section(cfg, sec, style: "quiet", recto: false)
+  enter-zone(sec)
+  sink(cfg, 0.3)
+  set align(center)
+  set par(justify: false, first-line-indent: 0pt, spacing: 0.9em)
+  render-blocks(cfg, sec.blocks, ctx: (in-box: true))
+  end-section()
+}
+
 // ---------------------------------------------------------------- dispatcher
 
 #let render-section(cfg, sec) = {
@@ -394,5 +406,6 @@
   else if k == "part" { part-page(cfg, sec) }
   else if k == "also-by" { also-by(cfg, sec) }
   else if k == "index" { index-section(cfg, sec) }
+  else if sec.at("data", default: (:)).at("publisherPage", default: false) { publisher-page(cfg, sec) }
   else { text-section(cfg, sec) }
 }

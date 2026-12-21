@@ -474,13 +474,16 @@ export function buildInteriorSpec(
     if (isText && sec.zone === 'body') blocks = markOpening(blocks, design);
     push(sec, blocks);
   }
-  // Book level notes with no Notes section in the binder: add one at the end.
+  // Book level notes with no Notes section in the binder: add one at the end (before the publisher's page, which stays last).
   if (bookNotes.length) {
+    const last = sections[sections.length - 1];
+    const closing = last && (last.data as { publisherPage?: boolean } | undefined)?.publisherPage ? sections.pop() : undefined;
     sections.push({
       id: 'generated-notes', kind: 'endnotes', zone: 'back', title: strings.notes, subtitle: '', label: '', tocLabel: '',
       head: strings.notes, data: {}, toc: true, recto: design.chapterOpener.startOn === 'recto', firstOfZone: !zonesSeen.has('back'), showHeading: true,
       blocks: bookNotes.map((g) => ({ t: 'notes', title: g.title, items: g.items })),
     });
+    if (closing) sections.push(closing);
   }
   return { spec: { cfg, sections }, margins };
 }

@@ -124,7 +124,7 @@ export function SettingsView() {
                 <Field label="City" name="publisher.city"><input className="input" defaultValue={publisher.city} onBlur={(e) => void savePublisher({ city: e.target.value })} /></Field>
                 <Field label="Country" name="publisher.country"><input className="input" defaultValue={publisher.country} onBlur={(e) => void savePublisher({ country: e.target.value })} /></Field>
                 <Field label="Default author name" name="publisher.defaultAuthor"><input className="input" defaultValue={publisher.defaultAuthor} onBlur={(e) => void savePublisher({ defaultAuthor: e.target.value })} /></Field>
-                <Field label="Website" name="publisher.website"><input className="input" defaultValue={publisher.website} onBlur={(e) => void savePublisher({ website: e.target.value })} /></Field>
+                <Field label="Website" name="publisher.website" hint="Goes into every book that has no website of its own: copyright page, back cover and the last page of the ebook."><input className="input" dir="ltr" defaultValue={publisher.website} onBlur={(e) => void savePublisher({ website: e.target.value })} /></Field>
                 <Field label="Base currency" name="publisher.baseCurrency"><input className="input" defaultValue={publisher.baseCurrency} onBlur={(e) => void savePublisher({ baseCurrency: e.target.value.toUpperCase().slice(0, 3) })} /></Field>
               </div>
               <div style={{ height: 12 }} />

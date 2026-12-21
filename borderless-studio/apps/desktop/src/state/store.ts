@@ -434,7 +434,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async buildContext() {
-    const { host, project, specs, library } = get();
+    const { host, project, specs, library, publisher } = get();
     if (!project || !specs) throw new Error('No book is open.');
     const { resources } = await host.paths();
     // The "Also by" page can be kept up to date from the library (set on the page itself, under Book, Front and back matter).
@@ -442,7 +442,7 @@ export const useStore = create<State>((set, get) => ({
     const alsoBy = alsoByNode?.data?.auto && library
       ? alsoByFromLibrary({ id: project.book.id, series: project.book.series, author: primaryAuthor(project.book) }, await library.listBooks())
       : undefined;
-    return { host, project, specs, resourcesDir: resources, isbnRegister: library ? await library.isbnRegister() : null, alsoBy, userSpecsDir: library?.specsDir };
+    return { host, project, specs, resourcesDir: resources, isbnRegister: library ? await library.isbnRegister() : null, alsoBy, publisherWebsite: publisher?.website, userSpecsDir: library?.specsDir };
   },
 
   async askBackupPlaceOnce() {

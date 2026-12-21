@@ -301,7 +301,7 @@ async function main() {
   paperback.platformOptions = { ingramspark: { spineWidthIn: 0.47 } };
   hardcover.platformOptions = { ingramspark: { spineWidthIn: 0.5625 } };
   book.formats.find((f) => f.id === 'paperback-6x9')!.platformOptions = { ingramspark: { spineWidthIn: 0.39 } };
-  book.publisherWebsite = 'borderlesspublishing.example';
+  book.publisherWebsite = 'www.borderlesspublishing.com.au';
   book.design.chapterOpener.dropCap = { enabled: true, lines: 3 };
   book.design.toc = { depth: 1, leaders: false, includeFrontMatter: false };
   await project.saveBook();

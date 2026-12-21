@@ -6,7 +6,7 @@
  * produced from metadata.
  */
 import {
-  DEFAULT_EDITION_STATEMENT, DEFAULT_RIGHTS_STATEMENT, authorsLine, baseLanguage, getFormat, primaryAuthor, resolveImprintLogo,
+  DEFAULT_EDITION_STATEMENT, DEFAULT_RIGHTS_STATEMENT, authorsLine, baseLanguage, bookWebsite, getFormat, primaryAuthor, resolveImprintLogo, websiteHref,
   type Binder, type BinderNode, type Book, type BookFormat, type SectionKind,
 } from '../model/book';
 import { applyDesignOverride, type Design } from '../model/design';
@@ -108,6 +108,13 @@ export interface AssembleOptions {
   listAllIsbns?: boolean;
   /** Extra notice printed on the copyright page (advance reader copies). */
   notice?: string;
+  /** The publisher's website from Settings, Publisher, used when the book has none of its own. */
+  publisherSite?: string;
+  /**
+   * This is a finished book for readers (not a manuscript, a script or a sample): it ends with the page that gives
+   * the publisher's name and website, when the book's own setting asks for that page in this format.
+   */
+  publisherPage?: boolean;
 }
 
 const CHAPTER_LIKE: ReadonlySet<SectionKind> = new Set<SectionKind>([
@@ -135,7 +142,9 @@ export function copyrightBlocks(book: Book, format: BookFormat, opts: AssembleOp
   const out: Block[] = [];
   const place = [book.publisherCity, book.publisherCountry].filter(Boolean).join(', ');
   out.push(para(`${s.publishedBy} ${book.imprint}${place ? ', ' + place : ''}`));
-  if (book.publisherWebsite) out.push(para(book.publisherWebsite));
+  // The website can be pressed in an ebook; in print it is plain text.
+  const site = bookWebsite(book, opts.publisherSite);
+  if (site) out.push(para({ t: 'link', href: websiteHref(site), c: [text(site)] }));
   const holder = book.copyright.holder || primaryAuthor(book);
   out.push(para(`${s.copyrightWord} \u00A9 ${year} ${holder}`));
   if (s.moralRight) out.push(para(s.moralRight));
@@ -158,6 +167,12 @@ export function copyrightBlocks(book: Book, format: BookFormat, opts: AssembleOp
   for (const line of book.copyright.extraLines) if (line.trim()) out.push(para(line));
   if (format.type !== 'ebook' && s.typesetIn) out.push(para(`${s.typesetIn} ${design.bodyFont}`));
   return smartenBlocks(out, bookTextStyle(book));
+}
+
+/** Does this format of the book end with the publisher's page (name and website)? */
+export function wantsPublisherPage(book: Book, format: BookFormat): boolean {
+  if (book.publisherPage === 'all') return true;
+  return book.publisherPage === 'ebook' && format.type === 'ebook';
 }
 
 /** Split an epigraph into the quotation and its source ("- Author, Work" on the last line). */
@@ -433,6 +448,21 @@ export function assembleBook(
       sec.blocks = [{ t: 'align', align: 'center', c: opts.sampleEnding.trim().split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line) => para(smart(line))) }];
       finish(sec);
     }
+  }
+
+  // The last page of a finished book: the publisher's name and website, where the book asks for it in this format.
+  const site = bookWebsite(book, opts.publisherSite);
+  if (opts.publisherPage && !opts.sampleChapters && site && wantsPublisherPage(book, format)) {
+    const sec = base({ id: 'publisher-page', type: 'doc', kind: 'generic', title: '' } as BinderNode, 'back', 'generic');
+    sec.title = '';
+    sec.head = '';
+    // The page has no heading; the ebook names it by the imprint for screen readers.
+    sec.data = { name: smart(book.imprint), publisherPage: true };
+    sec.blocks = [{
+      t: 'align', align: 'center',
+      c: [para({ t: 'strong', c: [text(smart(book.imprint))] }), para({ t: 'link', href: websiteHref(site), c: [text(site)] })],
+    }];
+    finish(sec);
   }
 
   // The first page of the body always starts on a right hand page as page 1.

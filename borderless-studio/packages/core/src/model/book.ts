@@ -187,6 +187,11 @@ export type HistoryEntry = z.infer<typeof HistoryEntrySchema>;
 
 /** The imprint whose books carry the built-in mark when the logo setting is "auto". */
 export const HOUSE_IMPRINT = 'Borderless Publishing';
+/** The website of the house imprint. Every book of the house imprint carries it unless another is typed for the book. */
+export const HOUSE_WEBSITE = 'www.borderlesspublishing.com.au';
+/** Which formats end with a page that gives the publisher's name and website. */
+export const PUBLISHER_PAGE_CHOICES = ['ebook', 'all', 'none'] as const;
+export type PublisherPageChoice = (typeof PUBLISHER_PAGE_CHOICES)[number];
 
 export const IMPRINT_LOGO_SOURCES = ['auto', 'built-in', 'file', 'none'] as const;
 export type ImprintLogoSource = (typeof IMPRINT_LOGO_SOURCES)[number];
@@ -247,7 +252,10 @@ export const BookSchema = z.object({
   imprintLogo: ImprintLogoSchema.default({}),
   publisherCity: z.string().default('Sydney'),
   publisherCountry: z.string().default('Australia'),
+  /** The website printed in this book. Empty: the publisher's website from Settings, or the house website for a house imprint book. */
   publisherWebsite: z.string().default(''),
+  /** A last page with the publisher's name and website: in the ebook only, in every format, or not at all. */
+  publisherPage: z.enum(PUBLISHER_PAGE_CHOICES).default('ebook'),
   copyright: z
     .object({
       year: z.number().int().default(new Date().getFullYear()),
@@ -492,6 +500,31 @@ export function authorsLine(book: Book): string {
 export function isHouseImprint(name: string): boolean {
   const tidy = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
   return tidy(name) === tidy(HOUSE_IMPRINT);
+}
+
+/** A website as people read it in print: no "https://" in front and no slash at the end. */
+export function websiteShown(site: string): string {
+  return site.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+
+/** The address a website opens at when pressed in an ebook. */
+export function websiteHref(site: string): string {
+  const s = site.trim();
+  if (!s) return '';
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+}
+
+/**
+ * The publisher's website a book carries (copyright page, back cover, last page of the ebook): the one typed
+ * for the book; or else the publisher's own from Settings, Publisher; or else, for a book of the house imprint,
+ * the house website. So a Borderless Publishing book is never without it.
+ */
+export function bookWebsite(book: Pick<Book, 'publisherWebsite' | 'imprint'>, publisherSite?: string | null): string {
+  const own = websiteShown(book.publisherWebsite);
+  if (own) return own;
+  const fromSettings = websiteShown(publisherSite ?? '');
+  if (fromSettings) return fromSettings;
+  return isHouseImprint(book.imprint) ? HOUSE_WEBSITE : '';
 }
 
 /** The logo a book carries: the built-in mark, a picture file of its own, or nothing. */

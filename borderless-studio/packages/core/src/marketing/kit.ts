@@ -20,7 +20,7 @@ import type { PublisherProfile } from '../library/library';
 import { parseCritic } from '../markdown/critic';
 import { blocksText } from '../markdown/ir';
 import { descriptionPlain, type Listing } from '../metadata/listing';
-import { docLabel, findParent, primaryAuthor, textNodes, type Book } from '../model/book';
+import { bookWebsite, docLabel, findParent, primaryAuthor, textNodes, type Book } from '../model/book';
 import { LAYOUT } from '../project/layout';
 import { joinPath, slugify } from '../util/paths';
 import { dateInWords } from '../util/text';
@@ -159,7 +159,7 @@ export async function marketingFacts(ctx: BuildContext, assembled: AssembledBook
     series: book.series ? `${book.series.name}${book.series.number !== null ? `, book ${book.series.number}` : ''}` : '',
     imprint: book.imprint,
     place: [book.publisherCity, book.publisherCountry].filter(Boolean).join(', '),
-    website: book.publisherWebsite || publisher?.website || '',
+    website: bookWebsite(book, publisher?.website),
     // In words, as readers write it: the drafts around it are in English, so the date is too.
     publicationDate: book.publicationDate ? dateInWords(book.publicationDate, /^en\b/i.test(book.language) ? book.language : 'en-AU') : '',
     language: LANGUAGE_NAME[book.language.split('-')[0]] ?? book.language,

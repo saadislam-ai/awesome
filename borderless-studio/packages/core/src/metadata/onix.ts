@@ -12,7 +12,7 @@
  */
 import { languageInfo } from '../i18n/languages';
 import type { Book, BookFormat } from '../model/book';
-import { baseLanguage } from '../model/book';
+import { baseLanguage, bookWebsite, websiteHref } from '../model/book';
 import type { Listing } from './listing';
 import { descriptionHtml, descriptionPlain } from './listing';
 
@@ -38,6 +38,8 @@ export interface OnixInput {
   listing: Listing;
   editions: OnixEdition[];
   sender?: { name: string; contact?: string; email?: string };
+  /** The publisher's website from Settings, Publisher, for a book that has none of its own. */
+  publisherWebsite?: string;
   /** Timestamp of the message; defaults to now. */
   sent?: Date;
 }
@@ -144,7 +146,8 @@ function product(input: OnixInput, edition: OnixEdition, now: Date): string {
   // --- PublishingDetail ------------------------------------------------------
   const p: string[] = [];
   p.push(wrap('Imprint', el('ImprintName', book.imprint)));
-  p.push(`<Publisher>${el('PublishingRole', '01')}${el('PublisherName', book.imprint)}${book.publisherWebsite ? `<Website>${el('WebsiteRole', '01')}${el('WebsiteLink', /^https?:/.test(book.publisherWebsite) ? book.publisherWebsite : `https://${book.publisherWebsite}`)}</Website>` : ''}</Publisher>`);
+  const site = bookWebsite(book, input.publisherWebsite);
+  p.push(`<Publisher>${el('PublishingRole', '01')}${el('PublisherName', book.imprint)}${site ? `<Website>${el('WebsiteRole', '01')}${el('WebsiteLink', websiteHref(site))}</Website>` : ''}</Publisher>`);
   p.push(el('CityOfPublication', book.publisherCity));
   p.push(el('CountryOfPublication', COUNTRY[book.publisherCountry.trim().toLowerCase()] ?? (/^[A-Z]{2}$/.test(book.publisherCountry) ? book.publisherCountry : '')));
   p.push(el('PublishingStatus', future ? '02' : '04'));

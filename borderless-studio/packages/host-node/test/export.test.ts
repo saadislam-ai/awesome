@@ -226,6 +226,22 @@ describe('EPUB of the sample book', () => {
     expect(copyright).toContain('Published by Borderless Publishing, Sydney, Australia');
   });
 
+  it('carries the publisher website: a link on the copyright page, and a last page with the imprint and the link', () => {
+    const link = '<a href="https://www.borderlesspublishing.com.au">www.borderlesspublishing.com.au</a>';
+    const copyright = res.result.files.find((f) => f.path.includes('copyright'))!.content;
+    expect(copyright).toContain(link);
+    // The last page of the book, after everything else in the reading order, with no empty heading.
+    const zip = unzipSync(new Uint8Array(fs.readFileSync(res.epubPath)));
+    const opf = strFromU8(zip['OEBPS/content.opf']);
+    const lastRef = [...opf.matchAll(/<itemref idref="([^"]+)"/g)].pop()![1];
+    const lastPage = strFromU8(zip[`OEBPS/text/${lastRef}.xhtml`]);
+    expect(lastPage).toContain('<strong>Borderless Publishing</strong>');
+    expect(lastPage).toContain(link);
+    expect(lastPage).toContain('aria-label="Borderless Publishing"');
+    expect(lastPage).not.toMatch(/<h1[^>]*><\/h1>/);
+    expect(lastPage).toContain('<title>Borderless Publishing</title>');
+  });
+
   it('maps every chapter file back to manuscript documents', () => {
     const chapter = res.result.map.find((m) => m.title.startsWith('Chapter One'))!;
     expect(chapter.lines.length).toBeGreaterThan(10);

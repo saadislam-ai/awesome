@@ -6,7 +6,7 @@ import type { Host } from '../host';
 import { strictestRules, type InteriorRules } from '../calc/geometry';
 import { FONT_CATALOG } from '../fonts/catalog';
 import type { CriticView } from '../markdown/critic';
-import { getFormat, ownCoverInUse, ownInteriorInUse, resolveImprintLogo, type BookFormat, type OwnPdf, type PlatformId } from '../model/book';
+import { bookWebsite, getFormat, ownCoverInUse, ownInteriorInUse, resolveImprintLogo, type BookFormat, type OwnPdf, type PlatformId } from '../model/book';
 import { OWN_PDF_DIR, PDF_LOCKED, blankPagesNeeded, describeOwnPdfChanges, prepareOwnPrintPdf, readPdfPages } from '../pdf/own';
 import { displayIsbn, type IsbnRegister } from '../isbn';
 import { LAYOUT } from '../project/layout';
@@ -46,6 +46,8 @@ export interface BuildContext {
   /** The publisher's ISBN register, for hyphenated ISBNs on the copyright page. */
   isbnRegister?: IsbnRegister | null;
   alsoBy?: AlsoByGroup[];
+  /** The publisher's website from Settings, Publisher, for books that have none of their own. */
+  publisherWebsite?: string;
   /** The library's folder of personal spec file copies, when the build runs inside a library. */
   userSpecsDir?: string;
 }
@@ -64,7 +66,11 @@ export interface ExportCommon {
   variant?: string;
 }
 
-export async function assembleProject(ctx: BuildContext, opts: ExportCommon): Promise<AssembledBook> {
+/**
+ * `finishedBook`: the result is a book for readers (the ebook, the printed pages, the Word file for a store),
+ * so it may end with the publisher's page. Manuscripts, scripts and fact sheets leave it out.
+ */
+export async function assembleProject(ctx: BuildContext, opts: ExportCommon, finishedBook = false): Promise<AssembledBook> {
   const docs = await ctx.project.readAllDocs();
   return assembleBook(ctx.project.book, ctx.project.binder, docs, {
     formatId: opts.formatId,
@@ -73,6 +79,8 @@ export async function assembleProject(ctx: BuildContext, opts: ExportCommon): Pr
     sampleEnding: opts.sampleEnding,
     notice: opts.notice,
     alsoBy: ctx.alsoBy,
+    publisherSite: ctx.publisherWebsite,
+    publisherPage: finishedBook,
     isbnDisplay: (isbn) => displayIsbn(ctx.isbnRegister ?? null, isbn),
   });
 }
@@ -180,7 +188,7 @@ export async function exportInterior(ctx: BuildContext, opts: InteriorExportOpti
   // Samples, advance reader copies and reading copies with bookmarks are still typeset from the manuscript.
   const own = ownInteriorInUse(format);
   if (own && !opts.variant && !opts.sampleChapters && !opts.bookmarks) return exportOwnInterior(ctx, format, own, opts);
-  const assembled = await assembleProject(ctx, opts);
+  const assembled = await assembleProject(ctx, opts, true);
   const rules = interiorRules(spec, format.type);
   const avail = trimAvailability(spec, format);
   const pre: BuildWarning[] = [];
@@ -429,7 +437,7 @@ export async function previewInterior(ctx: BuildContext, req: InteriorPreviewReq
         : 'No print platform is ticked for this format, so general print rules are used for the preview.');
     }
   }
-  const assembled = await assembleProject(ctx, { formatId: req.formatId, criticView: req.criticView });
+  const assembled = await assembleProject(ctx, { formatId: req.formatId, criticView: req.criticView }, true);
   const known = platforms.length ? await lastPageCount(ctx, req.formatId, platforms[0]) : null;
   const res = await renderInteriorPreview(host, assembled, {
     projectDir: project.dir,
@@ -570,7 +578,7 @@ export async function exportEpub(ctx: BuildContext, opts: EpubExportOptions): Pr
   const { project, host } = ctx;
   const format = getFormat(project.book, opts.formatId);
   if (format.type !== 'ebook') throw new Error('Choose the ebook format to build an EPUB.');
-  const assembled = await assembleProject(ctx, opts);
+  const assembled = await assembleProject(ctx, opts, true);
   const warnings: BuildWarning[] = [...assembled.warnings];
   const images = await loadImages(ctx, assembled.stats.images, warnings);
   const cover = await findEbookCover(ctx);
@@ -793,7 +801,7 @@ function coverInput(ctx: BuildContext, plan: CoverPlan, format: ReturnType<typeo
   return {
     book, format, design: plan.design, geometry: plan.geometry!,
     isbnDisplay: format.isbn ? displayIsbn(ctx.isbnRegister ?? null, format.isbn) : undefined,
-    imprint: book.imprint, website: book.publisherWebsite,
+    imprint: book.imprint, website: bookWebsite(book, ctx.publisherWebsite),
     // IngramSpark names its rich black; other platforms get the converter's own dark mix.
     richBlack: plan.geometry!.platform === 'ingramspark' ? [60, 40, 40, 100] : null,
   };
@@ -928,7 +936,7 @@ export async function exportEbookCover(ctx: BuildContext, opts: { formatId?: str
   // The front layout needs no print geometry; a neutral one keeps the types simple.
   const blank = { x: 0, y: 0, w: 0, h: 0 };
   const input: CoverBuildInput = {
-    book, format, design, imprint: book.imprint, website: book.publisherWebsite,
+    book, format, design, imprint: book.imprint, website: bookWebsite(book, ctx.publisherWebsite),
     geometry: {
       platform, platformName: ctx.specs.platforms[platform]!.displayName, kind: 'paperback', direction: readingDirection(book.language), pages: 0, trimWidthIn: 5, trimHeightIn: 8,
       widthIn: 5, heightIn: 8, art: { x: 0, y: 0, w: 5, h: 8 }, onSheet: false, bleedIn: 0, trim: blank, back: blank, spine: blank, front: blank, backFlap: null, frontFlap: null, hinges: [],
@@ -1062,7 +1070,8 @@ export interface DocxExport {
  * themselves (Draft2Digital).
  */
 export async function exportDocx(ctx: BuildContext, opts: ExportCommon & { layout: DocxLayout; contact?: string[]; outFile?: string }): Promise<DocxExport> {
-  const assembled = await assembleProject(ctx, opts);
+  // The file for a store is a finished book; the manuscript for an editor is not.
+  const assembled = await assembleProject(ctx, opts, opts.layout === 'retail');
   const images = new Map<string, Uint8Array>();
   for (const src of assembled.stats.images) {
     const abs = /^([A-Za-z]:)?\//.test(src) ? src : ctx.project.path(src);

@@ -77,10 +77,11 @@ export const GETTING_STARTED: HelpEntry[] = [
     id: 'step-book',
     part: 'start',
     title: '2. Book',
-    aka: ['details', 'formats', 'editions', 'interior design'],
+    aka: ['details', 'formats', 'editions', 'interior design', 'website', 'web address', 'logo'],
     text: [
       'For everything about the book that is not the text: its details (title, author, language), its formats (paperback, hardcover, ebook, each with its page size, paper, ISBN and the platforms it goes to), the interior design with a live view of the real pages, the front and back matter, and backups.',
       'First thing to do: check the title and the author on Details, then on Formats tick the formats you want and the platforms for each.',
+      'The publisher logo and the website (www.borderlesspublishing.com.au for a Borderless Publishing book) go into every book by themselves: the website is on the copyright page, at the foot of the back cover and on the last page of the ebook. To show another address in one book, type it in the "Website" box on Details.',
     ],
     go: [{ label: 'Go to Book, Details', view: 'book', tab: 'details' }, { label: 'Go to Book, Formats', view: 'book', tab: 'editions' }],
   },

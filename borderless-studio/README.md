@@ -28,7 +28,7 @@ Built for Borderless Publishing, Sydney.
 5. [Build the installers](#build-the-installers)
 6. [Signing the installers](#signing-the-installers)
 7. [How a book is stored](#how-a-book-is-stored)
-8. [The publisher logo](#the-publisher-logo)
+8. [The publisher logo](#the-publisher-logo) and [the publisher website](#the-publisher-website)
 9. [Using your own PDF files](#using-your-own-pdf-files)
 10. [Updating the platform rules](#updating-the-platform-rules)
 11. [Platform rules you should verify yourself](#platform-rules-you-should-verify-yourself)
@@ -695,6 +695,48 @@ and is never recoloured.
 The mark is drawn by `resources/typst/lib/brand.typ`, with the same shapes
 as the brand kit. The ebook picture is `resources/brand/publisher-logo.png`;
 `npx tsx scripts/make-brand-assets.ts` makes it again from the drawing.
+
+## The publisher website
+
+Every Borderless Publishing book carries the website
+**www.borderlesspublishing.com.au** without anyone typing it.
+
+**Which website.** The app takes the first of these that is filled in:
+
+1. the "Website" box on Book, Details, for a book that should show a
+   different address;
+2. the "Website" box on Settings, Publisher;
+3. www.borderlesspublishing.com.au, when the imprint of the book is
+   Borderless Publishing (capitals and extra spaces do not matter).
+
+So a new book, a manuscript you bring in from Word or a PDF, and a book made
+with an earlier version of the app all get the website. A book under another
+imprint with no website typed anywhere prints none.
+
+**Where it appears.**
+
+* Copyright page: on its own line under "Published by Borderless Publishing,
+  Sydney, Australia", in print and in the ebook. In the ebook it is a link
+  that opens the site.
+* Back cover: at the foot, under the imprint name and next to the logo. The
+  Cover screen has a switch for it, "Website on the back".
+* Last page of the ebook: a closing page with the imprint name and the
+  website as a link, after everything else, so a reader who has just
+  finished the book can go straight to your other books. The Word file for
+  stores that convert Word files gets the same page.
+* The page a sample ends with, the marketing kit, the sell sheet and the
+  trade listing (ONIX) use the same address.
+
+**The last page in print.** Book, Details has a setting, "Publisher's page at
+the end": "In the ebook only" (the default), "In the ebook and the printed
+book", or "No last page". The printed page has no running head and no page
+number. It adds a page to the printed book, which can add a sheet of paper
+and a little printing cost, so it is off for print unless you choose it.
+Manuscripts for editors, samples and the audiobook script never get this
+page. A format that uses your own interior PDF is printed as it is; put the
+website into that file yourself.
+
+The address is printed as people read it, without "https://" in front.
 
 ## Using your own PDF files
 

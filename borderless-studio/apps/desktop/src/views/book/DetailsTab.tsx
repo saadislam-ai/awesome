@@ -1,8 +1,8 @@
 /** Book details: title, people, publisher, copyright and the house style for text. */
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import {
-  HOUSE_IMPRINT, LANGUAGES, basename, changeBookLanguage, languageInfo, resolveImprintLogo, runningHeadFit, titleLengthNote,
-  type Book, type ImprintLogoSource, type RunningHeadFit,
+  HOUSE_IMPRINT, LANGUAGES, basename, bookWebsite, changeBookLanguage, languageInfo, resolveImprintLogo, runningHeadFit, titleLengthNote,
+  type Book, type ImprintLogoSource, type PublisherPageChoice, type RunningHeadFit,
 } from '@borderless/core';
 import { LanguageNotes, LanguageSelect } from '../../ui/language';
 import { useBookEditor } from '../../ui/useBook';
@@ -33,6 +33,9 @@ export function DetailsTab() {
   const { book, update } = useBookEditor();
   const specs = useStore((s) => s.specs);
   const toast = useStore((s) => s.toast);
+  const publisherSite = useStore((s) => s.publisher)?.website;
+  // The website this book carries while its own box is empty: the publisher's from Settings, or the house website.
+  const usualSite = bookWebsite({ imprint: book.imprint, publisherWebsite: '' }, publisherSite);
   const lang = languageInfo(book.language);
   const logo = book.imprintLogo;
   const hasLogo = resolveImprintLogo(book).kind !== 'none';
@@ -150,7 +153,30 @@ export function DetailsTab() {
         <div className="grid3" style={{ marginTop: 12 }}>
           <Field label="City" name="book.publisherCity"><input className="input" value={book.publisherCity} onChange={(e) => update((b) => { b.publisherCity = e.target.value; })} /></Field>
           <Field label="Country" name="book.publisherCountry"><input className="input" value={book.publisherCountry} onChange={(e) => update((b) => { b.publisherCountry = e.target.value; })} /></Field>
-          <Field label="Website" name="book.publisherWebsite"><input className="input" value={book.publisherWebsite} onChange={(e) => update((b) => { b.publisherWebsite = e.target.value; })} /></Field>
+          <Field
+            label="Website" name="book.publisherWebsite"
+            hint={book.publisherWebsite.trim()
+              ? 'Printed on the copyright page and the back cover, and on the last page of the ebook.'
+              : usualSite
+                ? `Empty: ${usualSite} is used. It goes on the copyright page and the back cover, and on the last page of the ebook.`
+                : 'Printed on the copyright page and the back cover, and on the last page of the ebook. Empty: no website is printed.'}
+          >
+            <input className="input" dir="ltr" placeholder={usualSite} value={book.publisherWebsite} onChange={(e) => update((b) => { b.publisherWebsite = e.target.value; })} />
+          </Field>
+          <Field
+            label="Publisher's page at the end" name="book.publisherPage"
+            hint={book.publisherPage === 'all'
+              ? "A last page with the publisher's name and website. This adds a page to the printed book."
+              : book.publisherPage === 'ebook'
+                ? "A last page with the publisher's name and website, which readers of the ebook can press. The printed book gets no extra page."
+                : 'No last page. The website still goes on the copyright page and the back cover.'}
+          >
+            <select className="select" value={book.publisherPage} onChange={(e) => update((b) => { b.publisherPage = e.target.value as PublisherPageChoice; })}>
+              <option value="ebook">In the ebook only</option>
+              <option value="all">In the ebook and the printed book</option>
+              <option value="none">No last page</option>
+            </select>
+          </Field>
           <Field label="Copyright year" name="book.copyrightYear"><input className="input" type="number" value={book.copyright.year} onChange={(e) => update((b) => { b.copyright.year = Number(e.target.value) || b.copyright.year; })} /></Field>
           <Field label="Copyright holder" name="book.copyrightHolder"><input dir="auto" className="input" value={book.copyright.holder} onChange={(e) => update((b) => { b.copyright.holder = e.target.value; })} /></Field>
           <Field label="Edition number" name="book.editionNumber"><input className="input" type="number" min={1} value={book.editionNumber} onChange={(e) => update((b) => { b.editionNumber = Math.max(1, Number(e.target.value) || 1); })} /></Field>

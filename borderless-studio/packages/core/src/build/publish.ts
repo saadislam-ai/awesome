@@ -139,7 +139,7 @@ export async function exportListingFiles(ctx: BuildContext, listing: Listing, se
     });
   }
   const onixPath = ctx.project.path(LAYOUT.exportsDir, `${slugify(book.title, 40)}_onix.xml`);
-  await ctx.host.writeText(onixPath, buildOnix({ book, listing, editions }));
+  await ctx.host.writeText(onixPath, buildOnix({ book, listing, editions, publisherWebsite: ctx.publisherWebsite }));
   files.push(onixPath);
   // Listing sheets made under an earlier title go to exports/older, so that an old sheet is not used by mistake.
   const moved = await retireOlderExports(ctx.host, files);

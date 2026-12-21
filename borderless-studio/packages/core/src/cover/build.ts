@@ -13,7 +13,7 @@ import { decodePng, encodePng, flattenAlpha } from '../image/png';
 import type { Inline } from '../markdown/ir';
 import { parseMarkdown } from '../markdown/parse';
 import { bookTextStyle, smartenBlocks, smartenText } from '../markdown/typography';
-import { authorsLine, resolveImprintLogo, type Book, type BookFormat } from '../model/book';
+import { authorsLine, bookWebsite, resolveImprintLogo, websiteShown, type Book, type BookFormat } from '../model/book';
 import { finalizePrint } from '../pdf/finalize';
 import type { PdfxOptions, PdfxSummary } from '../pdf/pdfx';
 import { typstCompile, parseTypstLog } from '../typeset/interior';
@@ -300,7 +300,7 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       blurb: paragraphsOf(design.back.blurb, book),
       bio: paragraphsOf(design.back.bio, book),
       imprint: design.back.showImprint ? imprint : '',
-      website: design.back.showWebsite ? (input.website ?? book.publisherWebsite ?? '') : '',
+      website: design.back.showWebsite ? websiteShown(input.website ?? bookWebsite(book)) : '',
       logo: backLogo,
       align: design.back.align,
       /** Side of the back cover the logo, imprint and website stand on. */
@@ -586,7 +586,7 @@ export interface EbookCoverResult {
 export function ebookCoverInput(book: Book, format: BookFormat, platform: CoverGeometry['platform'], platformName: string, design: CoverDesign): CoverBuildInput {
   const blank = { x: 0, y: 0, w: 0, h: 0 };
   return {
-    book, format, design, imprint: book.imprint, website: book.publisherWebsite,
+    book, format, design, imprint: book.imprint, website: bookWebsite(book),
     geometry: {
       platform, platformName, kind: 'paperback', direction: readingDirection(book.language), pages: 0, trimWidthIn: 5, trimHeightIn: 8,
       widthIn: 5, heightIn: 8, art: { x: 0, y: 0, w: 5, h: 8 }, onSheet: false, bleedIn: 0, trim: blank, back: blank, spine: blank, front: blank, backFlap: null, frontFlap: null, hinges: [],

@@ -15,7 +15,7 @@
 import type { Host } from '../host';
 import { readJson, writeJson } from '../host';
 import { emptyRegister, type IsbnRegister } from '../isbn';
-import { BookSchema, isRestoredCopyTitle, primaryAuthor, textNodes, type Book } from '../model/book';
+import { BookSchema, HOUSE_WEBSITE, isHouseImprint, isRestoredCopyTitle, primaryAuthor, textNodes, type Book } from '../model/book';
 import { LAYOUT } from '../project/layout';
 import { createBook, openBook, type NewBookOptions, type Project } from '../project/store';
 import { bundledSpecsDir, loadSpecs, type SpecSet } from '../specs';
@@ -108,7 +108,7 @@ export const DEFAULT_PUBLISHER: PublisherProfile = {
   imprint: 'Borderless Publishing',
   city: 'Sydney',
   country: 'Australia',
-  website: '',
+  website: HOUSE_WEBSITE,
   defaultAuthor: 'Dr Saad Islam',
   authorBio: '',
   defaultLanguage: 'en-AU',
@@ -278,7 +278,10 @@ export class Library {
     // Settings that older versions kept here and no longer exist are dropped. The IngramSpark discount is
     // chosen per book on the Pricing tab (pricing settings), so the old profile value is not read.
     const { donation: _old, ingramDiscountPercent: _discount, ...rest } = raw as Partial<PublisherProfile> & { donation?: unknown; ingramDiscountPercent?: unknown };
-    return { ...structuredClone(DEFAULT_PUBLISHER), ...rest };
+    const profile = { ...structuredClone(DEFAULT_PUBLISHER), ...rest };
+    // The house imprint always has its website: an empty box from an older version reads as the house website.
+    if (!profile.website.trim() && isHouseImprint(profile.imprint)) profile.website = HOUSE_WEBSITE;
+    return profile;
   }
 
   async savePublisher(p: PublisherProfile): Promise<void> {

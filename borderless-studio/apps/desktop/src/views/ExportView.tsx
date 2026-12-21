@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeftRight, BookOpen, CheckCircle2, CircleAlert, FileText, FileType2, FileUp, FolderOpen, Image as ImageIcon, ListChecks, Loader2, Play, Square, Tablet } from 'lucide-react';
 import {
-  EPUBCHECK_MISSING, JAVA_MISSING, exportCover, exportDocx, exportEbookCover, exportEpub, exportInterior, coverKindsFor, languageProblem, ownCoverInUse,
+  EPUBCHECK_MISSING, JAVA_MISSING, bookWebsite, exportCover, exportDocx, exportEbookCover, exportEpub, exportInterior, coverKindsFor, languageProblem, ownCoverInUse,
   ownInteriorInUse, preflightCoverFile, preflightEpubFile, preflightInteriorFile, readingDirection, relativeToBook, reversesPages, rightToLeftSetupStep,
   setOwnInteriorReversed, trimAvailability, validateIsbn,
   type BookFormat, type Check, type CoverKind, type ExportRecord, type PlatformId, type PlatformSpec, type PreflightReport, type Project, type SpecSet, type ToolInfo,
@@ -437,9 +437,10 @@ export function ExportView() {
 
   // Samples and advance reader copies: the same builders with a few chapters, or with a notice and a watermark.
   const firstAuthor = project.book.contributors[0]?.name ?? '';
+  const website = bookWebsite(project.book, useStore((s) => s.publisher)?.website);
   const [sampleChapters, setSampleChapters] = useState(3);
   const [sampleEnding, setSampleEnding] = useState(
-    `This is the end of the sample.\n\n${project.book.title}${firstAuthor ? ' by ' + firstAuthor : ''} is available as an ebook and in print.${project.book.publisherWebsite ? '\n\n' + project.book.publisherWebsite : ''}`,
+    `This is the end of the sample.\n\n${project.book.title}${firstAuthor ? ' by ' + firstAuthor : ''} is available as an ebook and in print.${website ? '\n\n' + website : ''}`,
   );
   const [arcNotice, setArcNotice] = useState('Advance reader copy. Not for sale. This is an uncorrected proof: please check any quotation against the finished book.');
   const [arcMark, setArcMark] = useState('Advance reader copy');
