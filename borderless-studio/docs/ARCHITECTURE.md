@@ -60,7 +60,7 @@ borderless-studio/
     specs/                  loading and checking the platform spec files
     calc/                   units, margins, page sizes
     image/                  image size and resolution, PNG read and write
-    fonts/                  what each bundled typeface can do
+    fonts/                  what each typeface can do; reading font files; fonts of the computer copied into a book
     editor/                 typography cleaner, dash finder, style analysis, consistency check, grammar findings
     bible/                  the story bible: mentions, wrong spellings, timeline, pronunciation
     docx/                   Word files written directly (manuscript format and a file for stores)
@@ -73,7 +73,7 @@ borderless-studio/
   packages/host-node/src/   Node host, command line, development bridge
   resources/
     typst/lib/              the book layout library, written in Typst
-    fonts/                  bundled open fonts
+    fonts/                  bundled fonts, each with its licence
     icc/                    colour profile for print output
     lookups/                Thema categories, ONIX code lists
   specs/                    platform rules (editable), currency and tax tables
@@ -118,6 +118,23 @@ and `specs/` (your edited copies of the platform spec files).
 Every file is validated when it is read, and missing values are filled with
 defaults, so a book made with an older version of the app opens in a newer
 one.
+
+## Fonts
+
+`fonts/catalog.ts` is the one place that answers questions about a typeface:
+its kind, its styles, the scripts it prints, its files. It knows two sorts of
+fonts. The shipped ones are a fixed list (`resources/fonts`). The others are
+the fonts in the open book's own `fonts` folder, which `fonts/bookfonts.ts`
+reads when a book is opened and before every build.
+
+A font installed on the computer gets into a book by being copied there.
+`typst fonts --variants` lists the installed families with the file of every
+style, so the names in the app are the names Typst finds at build time, and
+no font scanner of our own is needed. `fonts/opentype.ts` reads a font file
+(names, weight, embedding permission, letter heights, features, the letters
+it has) and takes one font out of a collection file. Typst is always run
+with `--ignore-system-fonts` and the two font folders, so a build never
+depends on what happens to be installed.
 
 ## From manuscript to print PDF
 

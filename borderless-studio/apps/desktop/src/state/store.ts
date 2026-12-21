@@ -5,8 +5,9 @@
  */
 import { create } from 'zustand';
 import {
-  DEFAULT_SETTINGS, Library, alsoByFromLibrary, autoBackupIfDue, defaultLibraryDir, libraryFolderState, listBackups, loadSettings, primaryAuthor, saveSettings,
-  type AppSettings, type BookSummary, type BuildContext, type Host, type Project, type PublisherProfile, type SpecSet,
+  DEFAULT_SETTINGS, FONT_FILE_EXTENSIONS, Library, addFontFiles, addInstalledFont, alsoByFromLibrary, autoBackupIfDue, defaultLibraryDir, fontInfo, libraryFolderState, listBackups,
+  listInstalledFonts, loadBookFonts, loadSettings, primaryAuthor, saveSettings, setBookFonts,
+  type AddedFonts, type AppSettings, type BookSummary, type BuildContext, type FontFamilyFiles, type Host, type Project, type PublisherProfile, type SpecSet,
 } from '@borderless/core';
 import { createHost, isTauri } from '../host';
 import { pushToolPaths } from '../host/tauriHost';
@@ -95,6 +96,8 @@ interface State {
   jump: Jump | null;
   toasts: Toast[];
   help: { open: boolean; topic: string | null; n: number };
+  /** The fonts installed on this computer (without the ones the app ships); null until they have been listed. */
+  installedFonts: FontFamilyFiles[] | null;
 
   boot(opts?: { create?: boolean }): Promise<void>;
   /** Ask for the folder where the library is now, and open it. */
@@ -130,6 +133,16 @@ interface State {
   reloadSpecs(): Promise<void>;
   /** Everything the engine needs to build files for the open book. */
   buildContext(): Promise<BuildContext>;
+  /** List the fonts installed on this computer, once (again with `again`, after a font was installed while the app was open). */
+  listFonts(again?: boolean): Promise<void>;
+  /**
+   * A font was chosen for the open book. A font of this computer that the book does not have yet is
+   * copied into the book's fonts folder first. Returns the name to keep in the design, or null when
+   * the font could not be used (a message has then been shown).
+   */
+  chooseFont(family: string): Promise<string | null>;
+  /** Ask for font files on the disk and copy them into the open book. Returns the names of the fonts added. */
+  addFontFiles(): Promise<string[]>;
   /**
    * Once ever: when automatic backups have been made and they sit beside the
    * books, say so on the Library screen and offer to choose another folder.
@@ -178,6 +191,7 @@ export const useStore = create<State>((set, get) => ({
   zen: false,
   jump: null,
   toasts: [],
+  installedFonts: null,
   help: { open: false, topic: null, n: 0 },
 
   async boot(opts = {}) {
@@ -214,6 +228,7 @@ export const useStore = create<State>((set, get) => ({
       const [publisher, specs, books] = await Promise.all([library.publisher(), library.specs(), library.listBooks()]);
       set({ settings, library, publisher, specs, books, booting: false });
       void loadEditorFonts(host, settings.editorFont);
+      void get().listFonts();
       for (const p of specs.problems) {
         const f = specProblemText(p);
         get().toast('warn', f.text, { details: f.details, action: { label: 'Open Settings', run: () => get().setView('settings') } });
@@ -271,6 +286,8 @@ export const useStore = create<State>((set, get) => ({
     if (!library) return;
     try {
       const project = await library.openBook(path);
+      // The fonts in the book's own fonts folder, so every screen knows them like the shipped ones.
+      await loadBookFonts(host, project).catch(() => setBookFonts([]));
       const firstDoc = findFirstDoc(project);
       // Tabs chosen for this book last time (Book, Publish), from the app settings.
       const tabs: Partial<Record<View, string>> = {};
@@ -299,6 +316,7 @@ export const useStore = create<State>((set, get) => ({
   async closeBook() {
     const { project, library } = get();
     if (project && library) void library.reindexBook(project).then(() => get().refreshBooks());
+    setBookFonts([]);
     set({ project: null, view: 'library', activeDocId: null, zen: false, tabs: {} });
   },
 
@@ -445,6 +463,64 @@ export const useStore = create<State>((set, get) => ({
     return { host, project, specs, resourcesDir: resources, isbnRegister: library ? await library.isbnRegister() : null, alsoBy, publisherWebsite: publisher?.website, userSpecsDir: library?.specsDir };
   },
 
+  async listFonts(again = false) {
+    const { host, installedFonts } = get();
+    if (installedFonts && !again) return;
+    if (listingFonts) return listingFonts;
+    listingFonts = listInstalledFonts(host)
+      .then((fonts) => {
+        set({ installedFonts: fonts });
+        // Asked for by hand ("Look for new fonts"): say what was found.
+        if (again) get().toast('ok', fonts.length === 1 ? '1 font was found on this computer. It is in the typeface lists under "On this computer".' : `${fonts.length} fonts were found on this computer. They are in the typeface lists under "On this computer".`);
+      }, (e) => {
+        set({ installedFonts: get().installedFonts ?? [] });
+        if (again) get().toastError('The fonts of this computer could not be listed.', e, { todo: 'The fonts that come with the app can still be used.' });
+      })
+      .finally(() => { listingFonts = null; });
+    return listingFonts;
+  },
+
+  async chooseFont(family) {
+    const { host, project } = get();
+    if (fontInfo(family)) return fontInfo(family)!.family;
+    if (!project) return null;
+    await get().listFonts();
+    const installed = get().installedFonts ?? [];
+    const found = installed.find((f) => f.family.toLowerCase() === family.toLowerCase());
+    if (!found) {
+      get().toast('warn', `${family} was not found among the fonts of this computer. Install it, or use "Add a font from a file" under Book, Design.`);
+      return null;
+    }
+    try {
+      const added = await addInstalledFont(host, project, found, installed);
+      return fontAdded(get, added, family);
+    } catch (e) {
+      get().toastError(`${family} could not be copied into the book.`, e, { todo: 'Nothing was changed. Choose another font, or try again.' });
+      return null;
+    }
+  },
+
+  async addFontFiles() {
+    const { host, project } = get();
+    if (!project) return [];
+    let paths: string[] = [];
+    try {
+      paths = (await host.ui?.pickFiles('Choose font files (TrueType or OpenType)', [{ name: 'Fonts', extensions: FONT_FILE_EXTENSIONS }])) ?? [];
+    } catch (e) {
+      get().toastError('The file chooser could not be opened.', e);
+      return [];
+    }
+    if (!paths.length) return [];
+    try {
+      const added = await addFontFiles(host, project, paths);
+      fontAdded(get, added, '');
+      return added.fonts.map((f) => f.family);
+    } catch (e) {
+      get().toastError('The font could not be added to the book.', e, { todo: 'Nothing was changed. The app reads TrueType and OpenType fonts (.ttf, .otf, .ttc).' });
+      return [];
+    }
+  },
+
   async askBackupPlaceOnce() {
     const { host, library, settings } = get();
     if (!library || !settings.backup.auto || settings.backup.askedWhere || askingBackupPlace) return;
@@ -482,6 +558,25 @@ export const useStore = create<State>((set, get) => ({
 }));
 
 /** The first document with text in the body (or anywhere), to open when a book is opened. */
+/** One listing of the computer's fonts at a time. */
+let listingFonts: Promise<void> | null = null;
+
+/** Tell the owner what was copied into the book, and what to know about it. Returns the name to keep in the design. */
+function fontAdded(get: () => State, added: AddedFonts, asked: string): string | null {
+  const names = added.fonts.map((f) => f.family);
+  if (!names.length) {
+    get().toast('warn', `${asked || 'The font'} could not be read as a font, so it was not added.`);
+    return null;
+  }
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  const text = `${list} ${names.length === 1 ? 'is' : 'are'} now in this book: a copy is kept in the book's "fonts" folder, so the book prints the same on any computer.`;
+  get().toast(added.fonts.some((f) => f.mayEmbed === false) ? 'warn' : 'ok', [text, ...added.notes].join(' '));
+  // The book's fonts changed: every screen that lists fonts draws again.
+  get().touch();
+  const wanted = asked.toLowerCase();
+  return (added.fonts.find((f) => f.family.toLowerCase() === wanted) ?? added.fonts[0]).family;
+}
+
 function findFirstDoc(project: Project): string | null {
   let first: string | null = null;
   const visit = (nodes: Project['binder']['roots']) => {

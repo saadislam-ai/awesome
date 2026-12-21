@@ -22,6 +22,7 @@ import type { SectionKind } from '../model/book';
 import { cleanIsbn, validateIsbn } from '../isbn';
 import { escapeXml, escapeXmlText, utf8 } from '../util/text';
 import { extname } from '../util/paths';
+import { typeSigns, typedSigns } from '../fonts/catalog';
 import { renderBlocks, renderInlines, type XhtmlContext } from './xhtml';
 import { EPUB_CSS, fontFaceCss } from './css';
 
@@ -163,6 +164,15 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
     return '../' + entry.href;
   };
 
+  // A typewriter face without curly marks or long dashes types them as a typist would, in the ebook as on
+  // the printed page (fonts/catalog.ts). Only for a face that is inside the ebook: text in the reading
+  // app's own font keeps the real signs.
+  const insideEbook = new Set((opts.fonts ?? []).map((f) => f.family));
+  const bodySigns = insideEbook.has(design.bodyFont) ? typedSigns(design.bodyFont) : {};
+  const passageSigns = insideEbook.has(design.typedFont) ? typedSigns(design.typedFont) : bodySigns;
+  /** Text for the page, as the body face types it. */
+  const shown = (text: string): string => escapeXmlText(typeSigns(text, bodySigns));
+
   const built: BuiltSection[] = [];
   const files: { path: string; content: string }[] = [];
   const map: EpubFileMapEntry[] = [];
@@ -193,6 +203,7 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
     const ctx: XhtmlContext = {
       idPrefix, imageHref: usedImage, notes: [], indexAnchors: [], headings: [], missingAlt: [], hasImages: false,
       spaced: design.paragraphStyle === 'spaced',
+      signs: bodySigns, passageSigns,
       // Note numbers in the digits the book prints its chapter numbers in, as in the printed book.
       digits: (n: number) => bookDigits(n, book.language, book.style.digits),
     };
@@ -213,18 +224,18 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
     if (sec.kind === 'title-page') {
       const d = sec.data as { title: string; subtitle: string; author: string; contributors: string[]; imprint: string; imprintPlace: string; series: string };
       add(`<section class="titlepage"${sectionAttrs} aria-labelledby="${hid}">`);
-      add(`<h1 id="${hid}" class="book-title">${escapeXmlText(d.title)}</h1>`);
-      if (d.subtitle) add(`<p class="book-subtitle">${escapeXmlText(d.subtitle)}</p>`);
-      if (d.series) add(`<p class="book-series">${escapeXmlText(d.series)}</p>`);
-      add(`<p class="book-author">${escapeXmlText(d.author)}</p>`);
-      for (const c of d.contributors ?? []) add(`<p class="book-contributor">${escapeXmlText(c)}</p>`);
+      add(`<h1 id="${hid}" class="book-title">${shown(d.title)}</h1>`);
+      if (d.subtitle) add(`<p class="book-subtitle">${shown(d.subtitle)}</p>`);
+      if (d.series) add(`<p class="book-series">${shown(d.series)}</p>`);
+      add(`<p class="book-author">${shown(d.author)}</p>`);
+      for (const c of d.contributors ?? []) add(`<p class="book-contributor">${shown(c)}</p>`);
       if (logoHref) {
         // The picture is decorative (the name follows as text), so its description is empty.
         logoUsed = true;
         add(`<div class="publisher-logo"><img src="../${logoHref}" alt=""/></div>`);
-        add(`<p class="publisher-name">${escapeXmlText(d.imprint)}</p>`);
+        add(`<p class="publisher-name">${shown(d.imprint)}</p>`);
       } else {
-        add(`<p class="book-imprint">${escapeXmlText(d.imprint)}</p>`);
+        add(`<p class="book-imprint">${shown(d.imprint)}</p>`);
       }
       add('</section>');
     } else {
@@ -234,16 +245,16 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
       const labelled = hasHeading ? ` aria-labelledby="${hid}"` : ` aria-label="${escapeXml(navTitle)}"`;
       add(`<section class="${sec.kind}${sec.zone === 'body' ? ' body' : ''}"${sectionAttrs}${labelled}>`);
       if (hasHeading) {
-        const label = sec.label ? `<span class="label">${escapeXmlText(sec.label)}</span> ` : '';
-        const title = sec.title ? `<span class="title">${escapeXmlText(sec.title)}</span>` : '';
+        const label = sec.label ? `<span class="label">${shown(sec.label)}</span> ` : '';
+        const title = sec.title ? `<span class="title">${shown(sec.title)}</span>` : '';
         add(`<h1 id="${hid}">${label}${title}</h1>`);
-        if (sec.subtitle) add(`<p class="subtitle">${escapeXmlText(sec.subtitle)}</p>`);
+        if (sec.subtitle) add(`<p class="subtitle">${shown(sec.subtitle)}</p>`);
       }
       if (sec.kind === 'also-by') {
         const groups = (sec.data.groups ?? []) as { label: string; titles: string[] }[];
         for (const g of groups) {
-          if (g.label) add(`<p class="alsoby-group">${escapeXmlText(g.label)}</p>`);
-          add(`<ul class="alsoby">${g.titles.map((x) => `<li><em>${escapeXmlText(x)}</em></li>`).join('')}</ul>`);
+          if (g.label) add(`<p class="alsoby-group">${shown(g.label)}</p>`);
+          add(`<ul class="alsoby">${g.titles.map((x) => `<li><em>${shown(x)}</em></li>`).join('')}</ul>`);
         }
       } else {
         const opening =
@@ -259,7 +270,7 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
           add(l.html, { nodeId: origin?.nodeId, nodeTitle: origin?.title, srcLine: l.srcLine });
         }
         if (sec.kind === 'epigraph' && typeof sec.data.source === 'string' && sec.data.source) {
-          add(`<p class="epigraph-source">${escapeXmlText(sec.data.source)}</p>`);
+          add(`<p class="epigraph-source">${shown(sec.data.source)}</p>`);
         }
         if (ctx.notes.length) {
           noteCount += ctx.notes.length;
@@ -307,18 +318,18 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
       byTerm.set(a.term, e);
     }
     const links = (list: Anchors) =>
-      list.map((a, i) => `<a href="../${a.file}#${a.id}">${escapeXmlText(a.label || String(i + 1))}</a>`).join(', ');
+      list.map((a, i) => `<a href="../${a.file}#${a.id}">${shown(a.label || String(i + 1))}</a>`).join(', ');
     const lines: string[] = [];
     lines.push(`<section class="index" epub:type="index" role="doc-index" aria-labelledby="${hid}">`);
-    lines.push(`<h1 id="${hid}"><span class="title">${escapeXmlText(sec.title)}</span></h1>`);
+    lines.push(`<h1 id="${hid}"><span class="title">${shown(sec.title)}</span></h1>`);
     lines.push('<ul class="index-list">');
     for (const term of [...byTerm.keys()].sort((a, b) => a.localeCompare(b, lang, { sensitivity: 'base' }))) {
       const e = byTerm.get(term)!;
-      let li = `<li>${escapeXmlText(term)}${e.main.length ? ', ' + links(e.main) : ''}`;
+      let li = `<li>${shown(term)}${e.main.length ? ', ' + links(e.main) : ''}`;
       if (e.subs.size) {
         li += '<ul>';
         for (const sub of [...e.subs.keys()].sort((a, b) => a.localeCompare(b, lang, { sensitivity: 'base' }))) {
-          li += `<li>${escapeXmlText(sub)}, ${links(e.subs.get(sub)!)}</li>`;
+          li += `<li>${shown(sub)}, ${links(e.subs.get(sub)!)}</li>`;
         }
         li += '</ul>';
       }
@@ -339,7 +350,7 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
   const hid = 'nav-h';
   // The navigation document has a strict content model: no ARIA attributes on the nav element itself.
   navLines.push('<nav epub:type="toc" id="toc">');
-  navLines.push(`<h1 id="${hid}">${escapeXmlText(strings.contents)}</h1>`);
+  navLines.push(`<h1 id="${hid}">${shown(strings.contents)}</h1>`);
   navLines.push('<ol>');
   let openPart = false;
   for (const b of navItems) {
@@ -348,19 +359,19 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
       tocDepth > 1 && b.headings.some((h) => h.level < tocDepth)
         ? `<ol>${b.headings
             .filter((h) => h.level < tocDepth)
-            .map((h) => `<li><a href="${href}#${escapeXml(h.id)}">${escapeXmlText(h.text)}</a></li>`)
+            .map((h) => `<li><a href="${href}#${escapeXml(h.id)}">${shown(h.text)}</a></li>`)
             .join('')}</ol>`
         : '';
     if (b.level === 0) {
       if (openPart) navLines.push('</ol></li>');
-      navLines.push(`<li><a href="${href}">${escapeXmlText(b.navTitle)}</a><ol>`);
+      navLines.push(`<li><a href="${href}">${shown(b.navTitle)}</a><ol>`);
       openPart = true;
     } else if (b.section.zone !== 'body' && openPart) {
       navLines.push('</ol></li>');
       openPart = false;
-      navLines.push(`<li><a href="${href}">${escapeXmlText(b.navTitle)}</a>${sub}</li>`);
+      navLines.push(`<li><a href="${href}">${shown(b.navTitle)}</a>${sub}</li>`);
     } else {
-      navLines.push(`<li><a href="${href}">${escapeXmlText(b.navTitle)}</a>${sub}</li>`);
+      navLines.push(`<li><a href="${href}">${shown(b.navTitle)}</a>${sub}</li>`);
     }
   }
   if (openPart) navLines.push('</ol></li>');
@@ -374,7 +385,7 @@ export function buildEpub(assembled: AssembledBook, opts: EpubOptions = {}): Epu
   navLines.push('<ol>');
   if (opts.cover && opts.coverPage) navLines.push('<li><a epub:type="cover" href="text/cover.xhtml">Cover</a></li>');
   if (titlePage) navLines.push(`<li><a epub:type="titlepage" href="${titlePage.file}">Title page</a></li>`);
-  navLines.push(`<li><a epub:type="toc" href="nav.xhtml#toc">${escapeXmlText(strings.contents)}</a></li>`);
+  navLines.push(`<li><a epub:type="toc" href="nav.xhtml#toc">${shown(strings.contents)}</a></li>`);
   if (copyrightPage) navLines.push(`<li><a epub:type="copyright-page" href="${copyrightPage.file}">Copyright</a></li>`);
   if (firstBody) navLines.push(`<li><a epub:type="bodymatter" href="${firstBody.file}">Start of the book</a></li>`);
   navLines.push('</ol>');

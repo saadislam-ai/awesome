@@ -890,9 +890,11 @@ Where they concern a platform rule they are marked in the rule files too.
    will not take. Check the store's current list before you publish in a
    new language. The words the app prints for you (Chapter, Contents, the
    copyright page) were translated for this app; ask a native speaker to
-   read the copyright page of your first book in each language. For
-   Chinese, Japanese and Korean, put an OpenType font in the book's
-   `fonts` folder: those fonts are too large to bundle.
+   read the copyright page of your first book in each language. Fonts for
+   Chinese, Japanese and Korean are too large to bundle: under Book,
+   Interior design, choose a font for the language that is installed on
+   your computer (see "Fonts of your own"); the app copies it into the
+   book.
 
    Books read from right to left (Arabic, Hebrew, Persian, Urdu) get a
    mirrored print cover: the front lies to the left of the spine, and the
@@ -1153,17 +1155,20 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Typefaces
 
-Every typeface is bundled, so a book prints the same on any computer. The
-Book, Interior design tab, the cover builder and the editor setting list them in three
-groups:
+The app ships a set of typefaces, and a book can also be set in any font
+installed on the computer (see "Fonts of your own" below). Either way a book
+prints the same on any computer: the shipped fonts are part of the app, and
+a font of your own is copied into the book's folder. The Book, Interior
+design tab, the cover builder and the editor setting list the shipped
+typefaces in three groups:
 
 | Kind | Typefaces |
 | --- | --- |
 | Serif | EB Garamond, Crimson Pro, Libre Baskerville, Noto Serif Bengali, Tiro Bangla, Amiri, Noto Serif Hebrew, Noto Serif Devanagari |
 | Sans serif | Source Sans 3, Noto Sans Bengali, Noto Naskh Arabic |
-| Typewriter | Courier Prime, Special Elite |
+| Typewriter | Courier Prime, Special Elite, X Typewriter, Veteran Typewriter, Another Typewriter |
 
-The two typewriter faces:
+The typewriter faces:
 
 * **Courier Prime**: a clean typewriter face in which every letter has the
   same width, with a real italic, bold and bold italic. It is the face of
@@ -1172,16 +1177,35 @@ The two typewriter faces:
   titles, letters and short passages. It has no italic and no bold, so
   emphasis is underlined, as a typist would do it. Nothing is ever slanted
   or thickened by the software.
+* **X Typewriter**: a crisp typewriter with a little ink in its letters,
+  every letter the same width, in regular and bold. It has no italic, so
+  words in italics are underlined. It also prints Russian and Ukrainian.
+* **Veteran Typewriter**: an old portable, with warm, slightly uneven
+  letters of different widths. One style, so emphasis is underlined.
+* **Another Typewriter**: a heavy, rough typewriter for titles, labels and
+  short typed notes. It has English letters and figures only.
 
-Both cover the letters of English, French, Spanish, Portuguese and German
-(except the rare capital sharp s). Neither has Cyrillic or Greek letters,
-small capitals or old style figures; letters a face lacks are taken from
-DejaVu Sans Mono or EB Garamond, so nothing is ever left out.
+Courier Prime and Special Elite cover the letters of English, French,
+Spanish, Portuguese and German (except the rare capital sharp s). Apart
+from X Typewriter, which has Cyrillic, none of the typewriter faces has
+Cyrillic or Greek letters, and none has small capitals or old style
+figures; letters a face lacks are taken from Courier Prime, DejaVu Sans
+Mono or EB Garamond, so nothing is ever left out.
+
+A typewriter had no keys for curly quotation marks, long dashes or the three
+dots, and some typewriter faces have none either. In such a face the sign is
+typed as a typist would type it, not borrowed from another font: Another
+Typewriter types straight quotation marks and three full stops, and Veteran
+Typewriter types two hyphens for a long dash, one for a short dash and
+three full stops. This happens only in text set in that face (a heading in
+EB Garamond in the same book keeps its curly marks), in print and, when the
+face is inside the ebook, in the ebook. Your text is not changed.
 
 When the body face of a book is a typewriter face, the book is set the way
-typewriter faces need: 10 pt with a line height of 1.4 (Courier Prime) or
-1.45 (Special Elite), ragged right, without hyphens, drop capital or small
-capital opening words. These values come from setting real pages at 5.5 x
+typewriter faces need: 10 pt with a line height of 1.4 (Courier Prime, X
+Typewriter, and any typewriter font of your own) or 1.45 (Special Elite,
+Veteran Typewriter, Another Typewriter), ragged right, without hyphens,
+drop capital or small capital opening words. These values come from setting real pages at 5.5 x
 8.5 in and 6 x 9 in: about 48 and 55 characters a line, and notes no
 smaller than 7 pt. Each of these settings changes only while it still holds
 the template's value: one you set yourself on Book, Interior design is kept.
@@ -1208,6 +1232,45 @@ on a new page a third of the way down, scene breaks are a centred #, and
 THE END follows the last chapter. Pictures become a note in square
 brackets.
 
+### Fonts of your own
+
+Every typeface list (Book, Interior design; the cover builder) also holds
+the fonts installed on the computer, under "On this computer". The app asks
+Typst, the program that sets the pages, which fonts the computer has, so the
+list is exactly what can be printed.
+
+* **Choosing one copies it into the book.** The regular, italic, bold and
+  bold italic of the family (and its semibold, when it has one) are copied
+  into the folder `fonts` of the book, and the book uses that copy from then
+  on. The book still prints the same on any computer, a backup holds its
+  fonts, and nothing changes when the font is later removed from the
+  computer. The font is then listed under "In this book". A font kept in a
+  collection file (.ttc), as macOS and Windows keep many of theirs, is taken
+  out as a file of its own.
+* **A font you have as a file** but have not installed: "Add a font from a
+  file..." under Interior design, Type. TrueType and OpenType fonts are read
+  (.ttf, .otf, .ttc, .otc). "Look for new fonts" lists the computer's fonts
+  again after you installed one while the app was open.
+* **The app reads each font** to treat it properly: whether it is a serif,
+  sans serif or typewriter face, which styles it has, which scripts it
+  prints, its small capitals and old style figures, and the height of its
+  letters. A typewriter font of your own gets the typewriter settings, and
+  a font without an italic or bold is handled as the shipped ones are
+  (nothing is slanted or thickened by the software).
+* **The ebook** carries your font when "Embed the book's typeface" is on,
+  and the editor shows typed passages in it.
+* **The editor typeface** in Settings lists the computer's fonts too. The
+  editor uses them straight from the computer; nothing is copied for that.
+* **Licences.** Fonts belong to their makers. Fonts that came with your
+  computer or that you bought may normally be used to print books, but
+  check the licence of a font before you publish a book set in it. Each font
+  file says what its maker allows; when a font is marked "no embedding" the
+  app tells you when you choose it and with every print file, and leaves it
+  out of the ebook.
+* A font the book names but that is no longer in its `fonts` folder is
+  reported when a file is built, and another font stands in for it until
+  you choose the font again.
+
 ## Licences of bundled material
 
 * Fonts (EB Garamond, Crimson Pro, Libre Baskerville, Source Sans 3, Noto
@@ -1216,6 +1279,16 @@ brackets.
   Licence. The licence texts are in `resources/fonts/`.
 * Special Elite (Astigmatic): Apache License 2.0, text in
   `resources/fonts/SpecialElite/LICENSE.txt`.
+* X Typewriter (GGBotNet): SIL Open Font Licence, text in
+  `resources/fonts/XTypewriter/OFL.txt`.
+* Another Typewriter (Johan Holmdahl, 1999): public domain ("No rights
+  reserved"); the notes that come with it are in
+  `resources/fonts/AnotherTypewriter/LICENSE.txt`.
+* Veteran Typewriter (Koczman Bálint, 2012): free for personal and commercial
+  work by its maker's note, which asks that the font itself is not sold.
+  The note is in `resources/fonts/VeteranTypewriter/LICENSE.txt`. It is not
+  an open source licence, so read the note before you pass the app or this
+  repository on to others.
 * Typst: Apache 2.0. EPUBCheck: BSD 3 clause. Both are downloaded by
   `npm run fetch-tools` at pinned versions and checked against known
   checksums.

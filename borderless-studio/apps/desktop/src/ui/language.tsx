@@ -21,7 +21,7 @@ export function languageNotes(platformsSpecs: Parameters<typeof languageRefusals
   const refusals = languageRefusals(platformsSpecs ?? {}, language).filter((r) => !platforms || platforms.includes(r.platform));
   if (refusals.length) out.push({ text: `${languageRefusalText(refusals, lang.name)} The checks on Export look at this for every format.`, warn: true });
   if (lang.script === 'cjk') {
-    out.push({ text: `Fonts for ${lang.name} are too large to ship with the app. Put an OpenType font for ${lang.name} (for example a Noto Serif CJK font) in the book's fonts folder before exporting; the typesetter finds it there.`, warn: true });
+    out.push({ text: `Fonts for ${lang.name} are too large to ship with the app. Under Book, Interior design, choose a font for ${lang.name} that is installed on this computer as the body and heading typeface (it is listed under "On this computer"); the app copies it into the book.`, warn: true });
   }
   if (lang.dir === 'rtl') out.push({ text: `${lang.name} books are set right to left and bound on the right: page 1 is a left hand page and ebooks turn pages to the left.`, warn: false });
   return out;

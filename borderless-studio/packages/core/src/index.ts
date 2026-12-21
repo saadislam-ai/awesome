@@ -13,6 +13,8 @@ export * from './calc/geometry';
 export * from './isbn';
 export * from './fonts/catalog';
 export * from './fonts/typewriter';
+export * from './fonts/opentype';
+export * from './fonts/bookfonts';
 export * from './manuscript/pdf';
 export * from './image/png';
 export * from './image/info';

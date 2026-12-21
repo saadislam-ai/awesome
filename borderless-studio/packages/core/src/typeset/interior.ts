@@ -14,7 +14,7 @@ import {
   type InteriorRules, type ResolvedMargins,
 } from '../calc/geometry';
 import { inToPt } from '../calc/units';
-import { FONT_CATALOG, fontCaps, fontInfo, fontStack, fontStyles } from '../fonts/catalog';
+import { embeddingCautions, fontCaps, fontInfo, fontStack, fontStyles, knownFonts, typedSignsPattern } from '../fonts/catalog';
 import { typedScale } from '../fonts/typewriter';
 import type { Block, Inline } from '../markdown/ir';
 import { baseLanguage, languageRegion, primaryAuthor, authorsLine } from '../model/book';
@@ -408,7 +408,9 @@ export function buildInteriorSpec(
     },
     fontCaps: { body: fontCaps(design.bodyFont), heading: fontCaps(design.headingFont), sans: fontCaps(design.sansFont) },
     /** Which fonts lack an italic or a bold, so the Typst library can underline or borrow instead (fonts/catalog.ts). */
-    fontStyles: fontStyles(FONT_CATALOG.map((f) => f.family)),
+    fontStyles: fontStyles(knownFonts().map((f) => f.family)),
+    /** Signs a typewriter face of this book has no key for, typed as a typist would (lib/signs.typ). Empty for most books. */
+    typedSigns: typedSignsPattern([design.bodyFont, design.headingFont, design.sansFont, design.typedFont]),
     /** Size of typed passages as a share of the body size, so their small letters match the body's. */
     typedScale: typedScale(design.bodyFont, design.typedFont),
     capHeightEm: bodyInfo?.capHeightEm ?? 0.66,
@@ -505,7 +507,7 @@ export function parseTypstLog(stderr: string): BuildWarning[] {
     seen.add(key);
     let message = text;
     if (/unknown font family/.test(text)) {
-      message = `A font could not be found (${text.replace(/^unknown font family:\s*/, '')}). Choose one of the bundled fonts or add the font file to the project's fonts folder.`;
+      message = `The font ${text.replace(/^unknown font family:\s*/, '')} could not be found, so another font stands in its place. Choose it again in Design (the app then copies it from this computer into the book), or choose another font.`;
     } else if (/did not converge/.test(text)) {
       message = 'The page layout needed more attempts than usual to settle. Check the contents page and index page numbers in the preview.';
     } else if (/file not found/.test(text)) {
@@ -615,6 +617,8 @@ export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
  */
 export async function buildInterior(host: Host, assembled: AssembledBook, opts: InteriorOptions): Promise<InteriorResult> {
   const warnings: BuildWarning[] = [...assembled.warnings];
+  const faces = assembled.design;
+  for (const message of embeddingCautions([faces.bodyFont, faces.headingFont, faces.sansFont, faces.typedFont])) warnings.push({ severity: 'warn', code: 'font-no-embedding', message });
   const { rules, trim } = opts;
   const format = assembled.format;
   await host.mkdirp(opts.buildDir);

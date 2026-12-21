@@ -8,6 +8,8 @@
 // what print on demand presses expect for text, and it lets the app produce
 // PDF/X files without any colour conversion of the text.
 
+#import "signs.typ": *
+
 #let ink = cmyk(0%, 0%, 0%, 100%)
 #let tint(p) = cmyk(0%, 0%, 0%, p)
 
@@ -150,14 +152,8 @@
 
 // ---------------------------------------------------------------- styles a font does not have
 
-// What the catalogue says about the font in use here (italic, bold,
-// typewriter, sup), or none for a font the app does not know.
-#let font-facts(cfg) = {
-  let fam = text.font
-  let first = if type(fam) == array { fam.first() } else { fam }
-  if type(first) == dictionary { first = first.name }
-  cfg.at("fontStyles", default: (:)).at(lower(first), default: none)
-}
+// font-facts (what the catalogue says about the font in use) lives in
+// signs.typ, with the rule for signs a typewriter face does not have.
 
 // A typist marks emphasis by underlining. The line runs through the
 // descenders like a struck underscore, and is drawn in the text colour.

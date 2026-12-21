@@ -142,6 +142,8 @@
   show link: it => it.body
 
   show: body => untracked(cfg, body)
+  // Signs a typewriter face of this book has no key for are typed as a typist would (signs.typ).
+  show: body => typed-signs(cfg, body)
 
   for sec in data.sections {
     render-section(cfg, sec)

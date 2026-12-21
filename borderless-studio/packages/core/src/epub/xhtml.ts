@@ -10,6 +10,7 @@
 import type { Block, Inline } from '../markdown/ir';
 import { inlineText } from '../markdown/ir';
 import { escapeXml, escapeXmlText } from '../util/text';
+import { typeSigns } from '../fonts/catalog';
 
 export interface XhtmlContext {
   /** Prefix that makes ids unique inside one file, for example "s12". */
@@ -29,6 +30,15 @@ export interface XhtmlContext {
   spaced: boolean;
   /** Writes a note number in the digits of the book (Arabic, Bangla ...); plain digits when absent. */
   digits?: (n: number) => string;
+  /** Signs the embedded body face lacks and what is typed instead (fonts/catalog.ts); none for most books. */
+  signs?: Record<string, string>;
+  /** The same for the face of typed passages. */
+  passageSigns?: Record<string, string>;
+}
+
+/** Text for the page, with the signs the face in use lacks typed as a typist would. */
+function shown(text: string, ctx: XhtmlContext): string {
+  return escapeXmlText(ctx.signs ? typeSigns(text, ctx.signs) : text);
 }
 
 export function renderInlines(inlines: Inline[], ctx: XhtmlContext): string {
@@ -36,7 +46,7 @@ export function renderInlines(inlines: Inline[], ctx: XhtmlContext): string {
   for (const n of inlines) {
     switch (n.t) {
       case 'text':
-        out += escapeXmlText(n.v);
+        out += shown(n.v, ctx);
         break;
       case 'em':
         out += `<em>${renderInlines(n.c, ctx)}</em>`;
@@ -153,7 +163,7 @@ export function renderOpeningParagraph(inlines: Inline[], ctx: XhtmlContext, sty
     const afterQuote = text.slice(quote.length);
     const ch = [...afterQuote][0];
     if (ch && /\p{Lu}|\p{Ll}/u.test(ch)) {
-      capHtml = `<span class="dropcap">${escapeXmlText(quote + ch)}</span>`;
+      capHtml = `<span class="dropcap">${shown(quote + ch, ctx)}</span>`;
       text = afterQuote.slice(ch.length);
     }
   }
@@ -164,7 +174,7 @@ export function renderOpeningParagraph(inlines: Inline[], ctx: XhtmlContext, sty
     const take = Math.min(style.leadInWords, parts.length);
     const lead = parts.slice(0, take).join(' ');
     const rest = parts.slice(take).join(' ');
-    if (lead) leadHtml = `<span class="leadin">${escapeXmlText(lead)}</span>`;
+    if (lead) leadHtml = `<span class="leadin">${shown(lead, ctx)}</span>`;
     text = (rest ? ' ' : '') + rest;
     if (take === parts.length && inlines.length > 1 && !lead.endsWith(' ')) text = '';
   }
@@ -230,8 +240,16 @@ function renderBlock(b: Block, ctx: XhtmlContext, st: BlockState): string {
     }
     case 'align':
       return `<div class="${b.align === 'right' ? 'right' : 'center'}">${renderBlocksInner(b.c, ctx, st.depth + 1)}</div>`;
-    case 'typed':
-      return `<div class="typed">${renderBlocksInner(b.c, ctx, st.depth + 1)}</div>`;
+    case 'typed': {
+      // Inside the passage the typed face decides which signs are typed, not the body face.
+      const body = ctx.signs;
+      ctx.signs = ctx.passageSigns ?? body;
+      try {
+        return `<div class="typed">${renderBlocksInner(b.c, ctx, st.depth + 1)}</div>`;
+      } finally {
+        ctx.signs = body;
+      }
+    }
     case 'code':
       return `<pre><code>${escapeXmlText(b.v)}</code></pre>`;
     case 'pagebreak':

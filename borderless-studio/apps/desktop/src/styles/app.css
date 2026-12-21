@@ -879,3 +879,7 @@ button.save-sign.fail {
 /* The legend of the cover guides: the words in the text colour, each after a short line in the colour of its guide. */
 .legend { white-space: nowrap; }
 .legend > i { display: inline-block; width: 16px; height: 0; vertical-align: middle; margin: 0 4px 0 0; }
+
+/* Design tab: the note about fonts of this computer, with its two buttons. */
+.fonts-note { font-size: 12.5px; line-height: 1.5; margin: 10px 0 4px; }
+.fonts-note-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

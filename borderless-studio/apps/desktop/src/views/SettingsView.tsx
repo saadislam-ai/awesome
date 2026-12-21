@@ -97,7 +97,7 @@ export function SettingsView() {
               </Field>
               <Field label="Editor typeface" name="settings.editorFont">
                 <select className="select" value={settings.editorFont} onChange={(e) => void update({ editorFont: e.target.value })}>
-                  <FontOptions />
+                  <FontOptions installed value={settings.editorFont} />
                 </select>
               </Field>
               <Field label="Editor type size" name="settings.editorFontSize">

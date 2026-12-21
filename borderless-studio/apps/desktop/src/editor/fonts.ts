@@ -1,35 +1,37 @@
 /**
- * Loads the bundled book fonts into the web view so that the editor shows
- * text in the same typeface the book is printed in. The font files are read
- * through the Host, so nothing is fetched from the internet.
+ * Loads book fonts into the web view so that the editor shows text in the
+ * same typeface the book is printed in: the fonts shipped with the app and
+ * the ones in the open book's own fonts folder. The font files are read
+ * through the Host, so nothing is fetched from the internet. A font that is
+ * only installed on the computer needs no loading: the web view finds it by
+ * its name.
  */
-import { DEFAULT_TYPED_FONT, FONT_CATALOG, fontInfo, joinPath, type Host } from '@borderless/core';
+import { DEFAULT_TYPED_FONT, fontInfo, loadFontFiles, type Host } from '@borderless/core';
 
 const loaded = new Set<string>();
 
 async function loadFamily(host: Host, family: string): Promise<void> {
-  if (loaded.has(family)) return;
-  const info = FONT_CATALOG.find((f) => f.family === family);
+  const info = fontInfo(family);
   if (!info) return;
-  loaded.add(family);
-  const { resources } = await host.paths();
-  const add = async (file: string | undefined, style: 'normal' | 'italic', weight: '400' | '700') => {
-    if (!file) return;
-    try {
-      const data = await host.readBinary(joinPath(resources, 'fonts', info.dir, file));
-      const face = new FontFace(family, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, { style, weight });
-      await face.load();
-      document.fonts.add(face);
-    } catch {
-      /* a missing font file only means the editor falls back to a system serif */
-    }
-  };
-  await Promise.all([
-    add(info.files.regular, 'normal', '400'),
-    add(info.files.italic, 'italic', '400'),
-    add(info.files.bold, 'normal', '700'),
-    add(info.files.boldItalic, 'italic', '700'),
-  ]);
+  // A font of a book is loaded once for each book folder it comes from.
+  const key = `${info.folder ?? ''}|${info.family}`;
+  if (loaded.has(key)) return;
+  loaded.add(key);
+  try {
+    const { resources } = await host.paths();
+    const files = await loadFontFiles(host, resources, info);
+    await Promise.all(files.map(async (f) => {
+      try {
+        const face = new FontFace(info.family, f.data.buffer.slice(f.data.byteOffset, f.data.byteOffset + f.data.byteLength) as ArrayBuffer, { style: f.style, weight: String(f.weight) });
+        await face.load();
+        document.fonts.add(face);
+      } catch {
+        /* a font file the web view cannot read only means the editor falls back to a system font */
+      }
+    }));
+  } catch {
+    loaded.delete(key);
+  }
 }
 
 /**

@@ -115,8 +115,8 @@ afterAll(() => {
 });
 
 describe('the typewriter faces in the catalogue', () => {
-  it('lists Courier Prime and Special Elite as typewriter faces', () => {
-    expect(TYPEWRITER_FONTS).toEqual(['Courier Prime', 'Special Elite']);
+  it('lists Courier Prime and Special Elite first among the typewriter faces', () => {
+    expect(TYPEWRITER_FONTS.slice(0, 2)).toEqual(['Courier Prime', 'Special Elite']);
     expect(FONT_CATALOG.filter((f) => f.kind === 'typewriter').map((f) => f.family)).toEqual(TYPEWRITER_FONTS);
   });
 

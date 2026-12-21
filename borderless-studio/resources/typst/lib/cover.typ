@@ -13,6 +13,7 @@
 // Nothing here uses transparency, so the print file can become PDF/X-1a.
 
 #import "brand.typ": brand-mark
+#import "signs.typ": typed-signs
 
 #let col(spec, v) = if spec.mode == "cmyk" {
   cmyk(v.at(0) * 1%, v.at(1) * 1%, v.at(2) * 1%, v.at(3) * 1%)
@@ -453,6 +454,8 @@
   set page(width: spec.page.w * 1in, height: spec.page.h * 1in, margin: 0pt, fill: none)
   set text(font: spec.fonts.body, lang: spec.lang, fill: col(spec, spec.colors.text))
   set par(spacing: 0pt)
+  // A typewriter face without curly marks or long dashes types them as a typist would (signs.typ).
+  show: body => typed-signs(spec, body)
   let p = spec.panels
   // The cover area: the whole page, or the middle of a platform's template sheet (the rest stays white).
   let full = spec.full

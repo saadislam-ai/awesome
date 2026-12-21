@@ -12,6 +12,11 @@
  *     letters are taller, so it gets more space between lines: 10 pt with
  *     1.45. Neither goes below 10 pt, so notes, captions and labels, which
  *     follow the body size, stay at the 7 pt print on demand presses ask for.
+ *     X Typewriter is as wide as Courier Prime (0.59 em a letter) and takes
+ *     the same 10 pt with 1.4. Veteran Typewriter and Another Typewriter are
+ *     narrower (about 61 and 57 characters a line on 5.5 x 8.5 in at 10 pt)
+ *     with tall small letters, so they get 10 pt with 1.45, like Special
+ *     Elite.
  *   - Ragged right: a typewriter cannot justify, and stretching the spaces of
  *     a fixed width face shows at once as uneven gaps.
  *   - No hyphenation: with a ragged right edge it is not needed, and typists
@@ -36,10 +41,13 @@ export interface TypewriterBody {
   lineHeight: number;
 }
 
-/** Body size and line height for each bundled typewriter face. Another typewriter face gets the first. */
+/** Body size and line height for each bundled typewriter face. Any other typewriter face gets the first. */
 export const TYPEWRITER_BODY: Record<string, TypewriterBody> = {
   'Courier Prime': { fontSizePt: 10, lineHeight: 1.4 },
   'Special Elite': { fontSizePt: 10, lineHeight: 1.45 },
+  'X Typewriter': { fontSizePt: 10, lineHeight: 1.4 },
+  'Veteran Typewriter': { fontSizePt: 10, lineHeight: 1.45 },
+  'Another Typewriter': { fontSizePt: 10, lineHeight: 1.45 },
 };
 
 /** The settings a typewriter face changes, as they stand in a design. */

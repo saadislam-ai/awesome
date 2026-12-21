@@ -10,7 +10,7 @@ import { useBookEditor } from '../../ui/useBook';
 import { useStore } from '../../state/store';
 import { Field, NumberField, Seg } from '../../ui/kit';
 import { HelpLink } from '../../help/HelpLink';
-import { FontOptions } from '../../editor/FontOptions';
+import { FontSelect } from '../../editor/FontOptions';
 import { PagePreview } from './PagePreview';
 
 type D = Design;
@@ -39,13 +39,11 @@ function Sel<T extends string>(props: { label: string; value: T; options: [T, st
   );
 }
 
-/** A typeface chooser with the bundled faces grouped by kind. */
+/** A typeface chooser: the book's own fonts, the shipped ones by kind, and the fonts of this computer. */
 function FontSel(props: { label: string; value: string; kinds?: FontKind[]; hint?: string; name: string; onChange: (v: string) => void }) {
   return (
     <Field label={props.label} hint={props.hint} name={props.name}>
-      <select className="select" value={props.value} onChange={(e) => props.onChange(e.target.value)}>
-        <FontOptions kinds={props.kinds} />
-      </select>
+      <FontSelect value={props.value} kinds={props.kinds} onChange={props.onChange} />
     </Field>
   );
 }
@@ -64,6 +62,9 @@ export function DesignTab() {
   const printFormats = book.formats.filter((f) => f.type !== 'ebook');
   const rememberForBook = useStore((s) => s.rememberForBook);
   const recallForBook = useStore((s) => s.recallForBook);
+  const addFontFiles = useStore((s) => s.addFontFiles);
+  const listFonts = useStore((s) => s.listFonts);
+  const installedFonts = useStore((s) => s.installedFonts);
   // The format shown in the preview last time for this book comes back.
   const [formatId, setFormatIdIn] = useState(() => {
     const kept = recallForBook<string>('designPreviewFormat', '');
@@ -103,6 +104,15 @@ export function DesignTab() {
             <Num label="Indent (em)" name="design.indent" what="Paragraph indent" value={d.paragraphIndentEm} min={0} max={4} step={0.1} onChange={(v) => set((x) => { x.paragraphIndentEm = v; })} />
             <Sel label="Avoid hyphens" name="design.hyphenAvoidance" value={d.hyphenAvoidance} options={[['low', 'A little'], ['normal', 'Normally'], ['high', 'As much as possible']]} onChange={(v) => set((x) => { x.hyphenAvoidance = v; })} />
           </div>
+          <p className="dim fonts-note" data-field="design.fonts">
+            The typeface lists also hold every font installed on this computer, under "On this computer"
+            {installedFonts ? ` (${installedFonts.length} found)` : ''}. A font you choose is copied into this book, so the book prints the same on any computer.{' '}
+            <HelpLink topic="own-fonts" />
+            <span className="fonts-note-buttons">
+              <button className="btn small" title="For a font you have as a file but have not installed: TrueType or OpenType (.ttf, .otf, .ttc)" onClick={() => void addFontFiles()}>Add a font from a file...</button>
+              <button className="btn small" title="Look again, after you installed a font while the app was open" onClick={() => void listFonts(true)}>Look for new fonts</button>
+            </span>
+          </p>
           <div className="checks">
             <Check label="Justify the text" name="design.justify" checked={d.justify} onChange={(v) => set((x) => { x.justify = v; })} />
             <Check label="Hyphenate" name="design.hyphenate" checked={d.hyphenate} onChange={(v) => set((x) => { x.hyphenate = v; })} />

@@ -4,7 +4,8 @@
  */
 import type { Host } from '../host';
 import { strictestRules, type InteriorRules } from '../calc/geometry';
-import { FONT_CATALOG } from '../fonts/catalog';
+import { fontInfo } from '../fonts/catalog';
+import { loadBookFonts, loadFontFiles } from '../fonts/bookfonts';
 import type { CriticView } from '../markdown/critic';
 import { bookWebsite, getFormat, ownCoverInUse, ownInteriorInUse, resolveImprintLogo, type BookFormat, type OwnPdf, type PlatformId } from '../model/book';
 import { OWN_PDF_DIR, PDF_LOCKED, blankPagesNeeded, describeOwnPdfChanges, prepareOwnPrintPdf, readPdfPages } from '../pdf/own';
@@ -71,6 +72,7 @@ export interface ExportCommon {
  * so it may end with the publisher's page. Manuscripts, scripts and fact sheets leave it out.
  */
 export async function assembleProject(ctx: BuildContext, opts: ExportCommon, finishedBook = false): Promise<AssembledBook> {
+  await readyFonts(ctx);
   const docs = await ctx.project.readAllDocs();
   return assembleBook(ctx.project.book, ctx.project.binder, docs, {
     formatId: opts.formatId,
@@ -83,6 +85,15 @@ export async function assembleProject(ctx: BuildContext, opts: ExportCommon, fin
     publisherPage: finishedBook,
     isbnDisplay: (isbn) => displayIsbn(ctx.isbnRegister ?? null, isbn),
   });
+}
+
+/**
+ * Make the fonts in the book's own fonts folder known to the catalogue (fonts/bookfonts.ts). Every build
+ * starts with this, so a font copied into the book is treated like a shipped one: its styles, its kind
+ * and its files for the ebook. Costs one look at the folder when nothing in it changed.
+ */
+export async function readyFonts(ctx: BuildContext): Promise<void> {
+  await loadBookFonts(ctx.host, ctx.project);
 }
 
 export function fontDirs(ctx: BuildContext): string[] {
@@ -557,20 +568,22 @@ export async function loadEbookLogo(ctx: BuildContext, warnings: BuildWarning[])
   return { data: bytes, mediaType: info.format === 'png' ? 'image/png' : 'image/jpeg' };
 }
 
-async function loadFonts(ctx: BuildContext, family: string): Promise<EpubFont[]> {
-  const info = FONT_CATALOG.find((f) => f.family === family);
+/**
+ * The files of a font for the ebook: a shipped font or one from the book's fonts folder. A font whose
+ * maker has marked it "no embedding" is left out, with a note: the ebook is then read in the reading
+ * app's own font.
+ */
+async function loadFonts(ctx: BuildContext, family: string, warnings: BuildWarning[]): Promise<EpubFont[]> {
+  const info = fontInfo(family);
   if (!info) return [];
-  const out: EpubFont[] = [];
-  const add = async (file: string | undefined, style: 'normal' | 'italic', weight: 400 | 700) => {
-    if (!file) return;
-    const p = joinPath(ctx.resourcesDir, 'fonts', info.dir, file);
-    if (await ctx.host.exists(p)) out.push({ family, fileName: file, data: await ctx.host.readBinary(p), style, weight });
-  };
-  await add(info.files.regular, 'normal', 400);
-  await add(info.files.italic, 'italic', 400);
-  await add(info.files.bold, 'normal', 700);
-  await add(info.files.boldItalic, 'italic', 700);
-  return out;
+  if (info.mayEmbed === false) {
+    warnings.push({
+      severity: 'warn', code: 'font-no-embedding',
+      message: `${info.family} is not put inside the ebook: its maker has marked the font "no embedding". Readers see the ebook in the font of their reading app. Choose another font in Design to keep the look.`,
+    });
+    return [];
+  }
+  return (await loadFontFiles(ctx.host, ctx.resourcesDir, info)).map((f) => ({ family: info.family, fileName: f.fileName, data: f.data, style: f.style, weight: f.weight }));
 }
 
 /** Build the EPUB for an ebook format, write it to exports/, and validate it with EPUBCheck. */
@@ -582,12 +595,12 @@ export async function exportEpub(ctx: BuildContext, opts: EpubExportOptions): Pr
   const warnings: BuildWarning[] = [...assembled.warnings];
   const images = await loadImages(ctx, assembled.stats.images, warnings);
   const cover = await findEbookCover(ctx);
-  const fonts = format.ebook.embedFonts ? await loadFonts(ctx, assembled.design.bodyFont) : [];
+  const fonts = format.ebook.embedFonts ? await loadFonts(ctx, assembled.design.bodyFont, warnings) : [];
   // Typed passages bring their typewriter face too, only in the styles they use (fonts/typewriter.ts).
   const typed = assembled.sections.flatMap((s) => findBlocks(s.blocks, 'typed'));
   if (format.ebook.embedFonts && typed.length && assembled.design.typedFont !== assembled.design.bodyFont) {
     const used = typedStylesUsed(typed);
-    fonts.push(...(await loadFonts(ctx, assembled.design.typedFont)).filter((f) => used.has(`${f.style}-${f.weight}`)));
+    fonts.push(...(await loadFonts(ctx, assembled.design.typedFont, warnings)).filter((f) => used.has(`${f.style}-${f.weight}`)));
   }
   const publisherLogo = await loadEbookLogo(ctx, warnings);
   const result = buildEpub(assembled, {
@@ -767,6 +780,7 @@ export interface CoverPlan extends CoverGeometryResult {
 
 /** Work out the cover layout for an edition on a platform. */
 export async function planCover(ctx: BuildContext, target: CoverTarget): Promise<CoverPlan> {
+  await readyFonts(ctx);
   const format = getFormat(ctx.project.book, target.formatId);
   const spec = ctx.specs.platforms[target.platform];
   if (!spec?.print) throw new Error(missingRulesMessage(target.platform, 'print'));
@@ -928,6 +942,7 @@ export async function exportEbookCover(ctx: BuildContext, opts: { formatId?: str
   const platform = opts.platform ?? format.platforms.find((p) => ctx.specs.platforms[p]?.ebook) ?? 'kdp';
   const rules = ctx.specs.platforms[platform]?.ebook;
   if (!rules) throw new Error(missingRulesMessage(platform, 'ebook'));
+  await readyFonts(ctx);
   const design = opts.design ?? (await loadCoverDesign(ctx.project));
   const env: CoverEnv = {
     host: ctx.host, projectDir: ctx.project.dir, buildDir: ctx.project.path(LAYOUT.buildDir, `cover-ebook-${platform}`),
@@ -996,6 +1011,7 @@ export async function previewEbookCover(
   const platform = opts.platform ?? format.platforms.find((p) => ctx.specs.platforms[p]?.ebook) ?? 'kdp';
   const spec = ctx.specs.platforms[platform];
   if (!spec?.ebook) throw new Error(`The platform rules have no ebook cover size for ${spec?.displayName ?? platform}.`);
+  await readyFonts(ctx);
   const design = opts.design ?? (await loadCoverDesign(ctx.project));
   const env: CoverEnv = {
     host: ctx.host, projectDir: ctx.project.dir, buildDir: ctx.project.path(LAYOUT.buildDir, `cover-ebook-${platform}`),

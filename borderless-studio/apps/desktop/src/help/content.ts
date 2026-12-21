@@ -298,6 +298,13 @@ export const GLOSSARY: HelpEntry[] = [
   w('old-style-figures', 'Old style figures', [
     'Book style numbers: numbers that sit like small letters, some reaching below the line, as in older books. Ordinary numbers are all as tall as capitals. Typewriter faces have no old style figures.',
   ], { aka: ['oldstyle', 'numbers'], go: [{ label: 'Go to Interior design', view: 'book', tab: 'design', field: 'design.oldstyleFigures' }] }),
+  w('own-fonts', 'Fonts of your own', [
+    'A book can be set in any font installed on this computer, as well as in the fonts that come with the app. In every typeface list (Book, Interior design; Cover) your fonts are under "On this computer".',
+    'When you choose one, the app copies it into the folder "fonts" of the book. From then on the book uses that copy, so it prints the same on any computer, and a backup of the book holds its fonts. The font is then listed under "In this book". To stop using a font, choose another one; you may then delete its files from the "fonts" folder.',
+    'A font you have as a file but have not installed: press "Add a font from a file..." under Interior design, Type. The app reads TrueType and OpenType fonts (.ttf, .otf, .ttc).',
+    'Fonts belong to their makers. Fonts that came with your computer or that you bought may normally be used to print books, but check the licence of a font before you publish a book set in it. If the maker has marked a font "no embedding", the app tells you, and leaves it out of the ebook.',
+    'A typewriter font that has no curly quotation marks, no long dash or no three dots types straight marks, two hyphens or three full stops in their place, as a typist would.',
+  ], { aka: ['installed fonts', 'typeface', 'typewriter', 'my fonts', 'ttf', 'otf'], go: [{ label: 'Go to Interior design', view: 'book', tab: 'design', field: 'design.fonts' }, { label: 'Go to Cover', view: 'cover' }] }),
   w('widows-orphans', 'Widows and orphans', [
     'A single line of a paragraph left alone at the top of a page (a widow) or at the bottom of a page (an orphan). "Avoid widows and orphans" on Interior design moves lines so that this does not happen.',
   ], { aka: ['widow', 'orphan'], go: [{ label: 'Go to Interior design', view: 'book', tab: 'design', field: 'design.widowsOrphans' }] }),

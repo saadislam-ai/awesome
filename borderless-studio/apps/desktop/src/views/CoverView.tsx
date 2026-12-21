@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeftRight, Box, CheckCircle2, CircleAlert, FileDown, FileText, FileUp, ImagePlus, Info, Loader2, Play, Tablet, Trash2 } from 'lucide-react';
 import {
-  COVER_KIND_LABEL, COVER_LAYOUTS, COVER_LAYOUT_INFO, FONT_CATALOG, barcodePlan, basename, checkOwnCover, chooseOwnCover, coverKindsFor, ebookPictureNote, exportCover, exportEbookCover,
+  COVER_KIND_LABEL, COVER_LAYOUTS, COVER_LAYOUT_INFO, barcodePlan, basename, checkOwnCover, chooseOwnCover, coverKindsFor, ebookPictureNote, exportCover, exportEbookCover,
   exportMockup, fillBackCover, frontPictureArea, imageInfo, isbnMistakeStopsCover, joinPath, judgeEbookPicture, largestFrontPicture, loadCoverDesign, ownCoverInUse, ownCoverKey, pixelText,
   pixelsFor, preflightCoverFile, previewCover, previewEbookCover, printPictureNote, printedPictureSize, readBackCoverSources, readingDirection, saveCoverDesign, sourceStamp, stampFor,
   type BackCoverSources, type BookFormat, type CoverDesign, type CoverExport, type CoverKind, type CoverPlan, type EbookCoverResult, type PictureVerdict, type PixelSize, type PlatformId,
@@ -27,6 +27,7 @@ import { usePictureChooser } from '../ui/PdfPicture';
 import { SaveSign } from '../ui/SaveSign';
 import { saveBookNow } from '../ui/useBook';
 import { saveBeforeClose } from '../editor/closeGuard';
+import { FontSelect } from '../editor/FontOptions';
 import { coverTarget, formatChanged, insidePagesCheck, madePictureState, withInsidePages, type ShownFormat } from './coverResults';
 import { coverRecord, useExportRun } from './exportRun';
 
@@ -516,7 +517,6 @@ export function CoverView() {
     );
   }
 
-  const fonts = FONT_CATALOG.map((f) => f.family);
   const jacket = kinds.includes('dust-jacket');
   const spec = platform ? specs?.platforms[platform] : null;
   const platformName = platform ? nameOf(platform) : '';
@@ -674,8 +674,8 @@ export function CoverView() {
                 {!ebookMode && <Colour label="Back cover text" optional value={design.colors.backText} fallback={design.colors.text} onChange={(v) => change((d) => { d.colors.backText = v; })} />}
               </div>
               <div className="grid2" style={{ marginTop: 10 }}>
-                <Field label="Title typeface"><select className="select" value={design.fonts.title} onChange={(e) => change((d) => { d.fonts.title = e.target.value; })}>{fonts.map((f) => <option key={f}>{f}</option>)}</select></Field>
-                <Field label="Text typeface"><select className="select" value={design.fonts.body} onChange={(e) => change((d) => { d.fonts.body = e.target.value; })}>{fonts.map((f) => <option key={f}>{f}</option>)}</select></Field>
+                <Field label="Title typeface"><FontSelect value={design.fonts.title} onChange={(v) => change((d) => { d.fonts.title = v; })} /></Field>
+                <Field label="Text typeface"><FontSelect value={design.fonts.body} onChange={(v) => change((d) => { d.fonts.body = v; })} /></Field>
                 <Field label="Title letters"><select className="select" value={design.fonts.titleCase} onChange={(e) => change((d) => { d.fonts.titleCase = e.target.value as CoverDesign['fonts']['titleCase']; })}><option value="as-typed">As typed</option><option value="upper">Capitals</option><option value="small-caps">Small capitals</option></select></Field>
                 <Field label="Title weight"><select className="select" value={design.fonts.titleWeight} onChange={(e) => change((d) => { d.fonts.titleWeight = e.target.value as CoverDesign['fonts']['titleWeight']; })}><option value="regular">Regular</option><option value="bold">Bold</option></select></Field>
               </div>

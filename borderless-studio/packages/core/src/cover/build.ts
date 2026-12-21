@@ -4,7 +4,7 @@
  */
 import type { BuildWarning } from '../build/assemble';
 import type { Cmyk } from '../color/cmyk';
-import { fontCaps, fontStack } from '../fonts/catalog';
+import { embeddingCautions, fontCaps, fontStack, fontStyles, typedSignsPattern } from '../fonts/catalog';
 import type { Host } from '../host';
 import { imageInfo } from '../image/info';
 import { encodeJpeg } from '../image/jpeg';
@@ -278,6 +278,9 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
       // A face without small capitals of its own (the typewriter faces) gets capitals made smaller instead.
       titleSmallCaps: fontCaps(design.fonts.title).smcp,
     },
+    /** What each face lacks, so a typewriter face without curly marks types straight ones (lib/signs.typ). */
+    fontStyles: fontStyles([design.fonts.title, design.fonts.body]),
+    typedSigns: typedSignsPattern([design.fonts.title, design.fonts.body]),
     front: { title, subtitle, author, tagline: smartenText(design.front.tagline, bookTextStyle(book)) },
     spine: {
       textAllowed: g.spineTextAllowed,
@@ -311,6 +314,7 @@ export function buildCoverSpec(input: CoverBuildInput, opts: CoverRenderOptions)
     barcode,
     full,
   };
+  for (const message of embeddingCautions([design.fonts.title, design.fonts.body])) warnings.push({ severity: 'warn', code: 'font-no-embedding', message });
   if (!g.spineTextAllowed && g.spineTextReason && !opts.frontOnly) warnings.push({ severity: 'info', code: 'spine-text', message: `No text on the spine: ${g.spineTextReason}` });
   return { spec, warnings };
 }

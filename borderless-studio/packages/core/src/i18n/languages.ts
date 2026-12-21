@@ -170,8 +170,9 @@ export function toDigits(n: number | string, set: DigitSet): string {
 
 /**
  * The bundled fonts that print a script well, body face first. Chinese,
- * Japanese and Korean fonts are too large to ship; the author adds one to the
- * book's fonts folder.
+ * Japanese and Korean fonts are too large to ship; the author chooses one
+ * that is installed on the computer, and the app copies it into the book's
+ * fonts folder (fonts/bookfonts.ts).
  */
 export function fontsForScript(script: Script): { body: string; heading: string; sans: string } | null {
   switch (script) {
