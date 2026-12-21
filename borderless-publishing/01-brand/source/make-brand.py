@@ -11,6 +11,7 @@ Needs the Typst program that comes with Borderless Studio (or any Typst 0.13+
 on the PATH) and the font files that come with it (EB Garamond, Source Sans 3,
 and Noto Serif Bengali for one line of the booklet). Your details come from
 brand-details.json; an empty detail is left out wherever it would appear.
+The same file holds one switch, "printer_trim_box" (on or off): see trim_box below.
 """
 import html
 import json
@@ -68,6 +69,65 @@ def page(body, colours='screen', fill='none'):
         # A plain call such as horizontal(...) must be marked as code with a hash.
         + (body if body.lstrip().startswith('#') else '#' + body) + '\n'
     )
+
+
+# The printer's trim box: a short note inside a print file that says where the finished edge of the
+# sheet is, so that the printer's software finds the bleed without being told. It changes nothing you
+# can see. The switch is "printer_trim_box" in brand-details.json: "on" (the usual choice) or "off".
+TRIM_BOX = str(DETAILS.get('printer_trim_box', 'on')).strip().lower() not in ('off', 'no', 'false', '0')
+
+
+def trim_box(path, bleed_mm):
+    """Writes the trim box into every page of a print PDF: the page less the bleed on each side.
+    The artwork itself is not touched. A file that is not laid out the way Typst writes it is left as it is."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    bleed = bleed_mm * 72 / 25.4
+    number = lambda value: ('%.5f' % value).rstrip('0').rstrip('.')
+    try:
+        # The list of objects at the end of the file: one row of 20 characters for each object.
+        start = int(re.search(rb'startxref\s+(\d+)\s+%%EOF\s*$', data).group(1))
+        head = re.match(rb'xref\r?\n0 (\d+)\r?\n', data[start:])
+        first = start + head.end()
+        rows = [data[first + 20 * i:first + 20 * i + 20] for i in range(int(head.group(1)))]
+        tail = data[first + 20 * len(rows):]
+        if not tail.startswith(b'trailer') or not all(re.match(rb'\d{10} \d{5} [nf]\s\s$', row) for row in rows):
+            raise ValueError('an unexpected list of objects')
+        # Each page object gets the trim box straight after its page size.
+        used = sorted(int(row[:10]) for row in rows if row[17:18] == b'n')
+        inserts = []
+        for begin, end in zip(used, used[1:] + [start]):
+            piece = data[begin:end]
+            if not re.match(rb'\d+ \d+ obj\s*<<', piece) or b'stream' in piece or not re.search(rb'/Type\s*/Page(?![A-Za-z])', piece):
+                continue
+            size = re.search(rb'/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]', piece)
+            if b'/TrimBox' in piece or not size:
+                raise ValueError('a page without a plain page size')
+            x0, y0, x1, y1 = (float(v) for v in size.groups())
+            box = ' '.join(number(v) for v in (x0 + bleed, y0 + bleed, x1 - bleed, y1 - bleed))
+            inserts.append((begin + size.end(), b'/TrimBox[' + box.encode('ascii') + b']'))
+        if not inserts:
+            raise ValueError('no pages found')
+    except (AttributeError, ValueError) as problem:
+        print('Note: no trim box was written into', os.path.basename(path), '(' + (str(problem) if isinstance(problem, ValueError) else 'an unexpected file layout') + '). The file is fine to print as it is.')
+        return
+    # Put the new words in, then move every later object along in the list by the room they take.
+    moved = lambda offset: offset + sum(len(words) for at, words in inserts if at <= offset)
+    body, last = b'', 0
+    for at, words in inserts:
+        body, last = body + data[last:at] + words, at
+    body += data[last:start]
+    table = data[start:first] + b''.join(b'%010d' % moved(int(row[:10])) + row[10:] if row[17:18] == b'n' else row for row in rows)
+    tail = re.sub(rb'startxref\s+\d+', b'startxref\n%d' % moved(start), tail)
+    with open(path, 'wb') as f:
+        f.write(body + table + tail)
+
+
+def print_pdf(body, out, bleed_mm=0):
+    """A print file in the ink colours, with the printer's trim box when that is switched on."""
+    run(page(body, colours='print'), out, 'pdf')
+    if TRIM_BOX:
+        trim_box(out, bleed_mm)
 
 
 def detail(key):
@@ -265,7 +325,7 @@ card = f'''
 }})
 '''
 stationery = os.path.join(BRAND, 'stationery')
-run(page(card, colours='print'), os.path.join(stationery, 'business-card-print.pdf'), 'pdf')
+print_pdf(card, os.path.join(stationery, 'business-card-print.pdf'), bleed_mm=3)
 run(page(card), os.path.join(stationery, 'business-card-preview-{p}.png'), 'png', ppi=200)
 # The letterhead picture used by the Word documents.
 run(page('horizontal(16mm, ink: NAVY, page: NAVY, lines: GOLD, accent: GOLD)'), os.path.join(stationery, 'letterhead-logo.png'), 'png', ppi=600)
@@ -310,7 +370,7 @@ bookmark = f'''
   ))
 }})
 '''
-run(page(bookmark, colours='print'), os.path.join(stationery, 'bookmark-print.pdf'), 'pdf')
+print_pdf(bookmark, os.path.join(stationery, 'bookmark-print.pdf'), bleed_mm=3)
 run(page(bookmark), os.path.join(stationery, 'bookmark-preview-{p}.png'), 'png', ppi=200)
 
 # Compliments slip: one third of an A4 sheet, 210 x 99 mm, with 3 mm bleed on every side (216 x 105 mm).
@@ -323,7 +383,7 @@ slip = f'''
 #place(bottom + left, dx: 17mm, dy: -18mm, {foot})
 #place(bottom + left, rect(width: 216mm, height: 8mm, fill: NAVY, stroke: none))
 '''
-run(page(slip, colours='print'), os.path.join(stationery, 'compliments-slip-print.pdf'), 'pdf')
+print_pdf(slip, os.path.join(stationery, 'compliments-slip-print.pdf'), bleed_mm=3)
 run(page(slip, fill='white'), os.path.join(stationery, 'compliments-slip-preview.png'), 'png', ppi=150)
 
 # Letterhead: a blank A4 sheet (210 x 297 mm, no bleed) with the logo at the top and the details at the foot.
@@ -334,7 +394,7 @@ letterhead = f'''
 #place(bottom + left, dx: 25mm, dy: -19mm, line(length: 160mm, stroke: 0.5pt + GOLD))
 #place(top + left, dx: 25mm, dy: 281mm, {foot})
 '''
-run(page(letterhead, colours='print'), os.path.join(stationery, 'letterhead-a4.pdf'), 'pdf')
+print_pdf(letterhead, os.path.join(stationery, 'letterhead-a4.pdf'), bleed_mm=0)
 run(page(letterhead, fill='white'), os.path.join(stationery, 'letterhead-a4-preview.png'), 'png', ppi=100)
 
 # Email signature: a small table (the layout that Gmail, Outlook and Apple Mail all keep), with the logo

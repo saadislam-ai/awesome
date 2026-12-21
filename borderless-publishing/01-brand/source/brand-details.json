@@ -4,9 +4,11 @@
   "role": "Publisher",
   "city": "Sydney, Australia",
   "email": "",
-  "website": "",
+  "website": "www.borderlesspublishing.com.au",
   "phone": "",
   "abn": "",
   "tagline": "Books priced for readers.",
-  "about": "An independent publisher in Sydney. Fiction and nonfiction in English, Bangla and other languages, priced to reach as many readers as possible."
+  "about": "An independent publisher in Sydney. Fiction and nonfiction in English, Bangla and other languages, priced to reach as many readers as possible.",
+  "_note_printer_trim_box": "\"on\" or \"off\". On: each print file in the stationery folder carries a trim box, a note inside the file that tells the printer where the finished edge is. It changes nothing you can see. Off: the files are made without it. After a change, run: python3 make-brand.py.",
+  "printer_trim_box": "on"
 }

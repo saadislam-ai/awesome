@@ -115,7 +115,9 @@ All in `stationery/`. The print files use the ink colours; each has a preview pi
 | `letterhead-logo.png` | The logo at the top of the Word files of this kit |
 | `email-signature.html` | Email signature for Gmail, Outlook and Apple Mail, with its logo picture `email-signature-logo.png` and a plain text version `email-signature.txt`. How to install it: `email-signature-how-to-install.txt` |
 
-Tell the printer that a print file includes bleed and has no crop marks.
+Tell the printer that the card, the bookmark and the slip include 3 mm of bleed and have no crop marks.
+
+**The trim box.** Each print file also carries a trim box: a short note inside the file that tells the printer's software where the finished edge of the sheet is. It changes nothing you can see, and most printers like to have it. It is a switch, so you can leave it out: in `source/brand-details.json`, change `"printer_trim_box"` from `"on"` to `"off"` and run the script again (the last section of this page). Change it back to `"on"` in the same way.
 
 ## Social media
 
@@ -140,6 +142,6 @@ All in `social/`, on navy, with the logo in the middle so that nothing important
 
 ## Changing the logo or your details
 
-Everything is made by `source/make-brand.py`: the logo files, icons, stationery and social media images from `source/logo-lib.typ`, and the booklet `brand-guidelines.pdf` from `source/guidelines.typ`. Your name, role, city, email, phone, website, ABN, tagline and a few words about the press (for the back of the bookmark) are in `source/brand-details.json`. A detail you leave empty is left out wherever it would appear. After a change, run:
+Everything is made by `source/make-brand.py`: the logo files, icons, stationery and social media images from `source/logo-lib.typ`, and the booklet `brand-guidelines.pdf` from `source/guidelines.typ`. Your name, role, city, email, phone, website, ABN, tagline and a few words about the press (for the back of the bookmark) are in `source/brand-details.json`. A detail you leave empty is left out wherever it would appear. The same file holds the switch for the trim box in the print files (`"printer_trim_box"`, `"on"` or `"off"`; see Stationery). After a change, run:
 
     python3 01-brand/source/make-brand.py

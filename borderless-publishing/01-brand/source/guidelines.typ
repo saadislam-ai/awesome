@@ -12,6 +12,11 @@
   if type(value) == str { value.trim() } else { "" }
 }
 #let tagline = detail("tagline")
+// The switch for the printer's trim box in the print files (make-brand.py reads it the same way).
+#let trim-box = {
+  let value = details.at("printer_trim_box", default: "on")
+  if type(value) == bool { value } else { not ("off", "no", "false", "0").contains(lower(str(value)).trim()) }
+}
 
 // Colours used only by this booklet, beside the three brand colours of logo-lib.typ.
 #let ink = rgb("#1b1b1b")
@@ -554,7 +559,7 @@
 // ---------------------------------------------------------------------------------------------
 #pagebreak()
 #opening("07", "Stationery and social media")[
-  Ready made files, shown as they are. The print files carry the ink colours and 3~mm of bleed; the pictures are sized for each platform.
+  Ready made files, shown as they are. The print files carry the ink colours#if trim-box [, a trim box] and 3~mm of bleed; the pictures are sized for each platform.
 ]
 
 #let st = "../stationery/"
@@ -690,8 +695,8 @@
 )
 #v(3mm)
 #note[
-  All of these are made from one drawing, `source/logo-lib.typ`, by `source/make-brand.py`. To change a detail such as the email address or the website, edit `source/brand-details.json` and run the script again.
+  All of these are made from one drawing, `source/logo-lib.typ`, by `source/make-brand.py`. To change a detail such as the email address or the website, or to switch the trim box of the print files on or off, edit `source/brand-details.json` and run the script again.
   #let site = detail("website").trim(regex("^https?://"), at: start).trim("/", at: end)
   #let reach = (detail("email"), site).filter(t => t != "")
-  #if reach.len() > 0 [Questions about the brand: #reach.join(", ").]
+  #if reach.len() > 0 [#linebreak() Questions about the brand: #reach.map(t => box(t)).join(", ").]
 ]
